@@ -1,0 +1,59 @@
+{
+  "version": "0.1.2-ack-probe",
+  "date": "2026-12-05",
+  "game_sha256": "044F0C0436EA59B09C542A06CF7EFDA6D79513C6694E8718C5DFFF57745D4BF7",
+  "startup_confirmed": "2026-12-05 14:59:35",
+  "manual_key": "F9",
+  "automatic_counter_enabled": false,
+  "previous_player_observation": "近距离看见拳套动作，但Ctrl输入干扰待排除；没有激活或结束确认",
+  "native_acknowledgement_verified": false,
+  "native_completion_verified": false,
+  "native_resource_cost_verified": false,
+  "test_scenarios": 48,
+  "test_assertions": 357,
+  "tests_passed": true,
+  "scripts": [
+    {
+      "file": "bridge.lua",
+      "sha256": "3EDA90E1851A4F7A4E2A28BD243D78C9F19073DC42D18994E937A1F7DC69351C",
+      "installed_match": true
+    },
+    {
+      "file": "config.lua",
+      "sha256": "DA5CE2077FEE5F79FBBB5B68197E570A79058BA9F18816F241FDC1802E90D847",
+      "installed_match": true
+    },
+    {
+      "file": "core.lua",
+      "sha256": "C9B2DBB91EBB299B08C266ADEFF6D77ABCD7DC73293085300F8CAC8A7E07C9D5",
+      "installed_match": true
+    },
+    {
+      "file": "hud.lua",
+      "sha256": "9CEBB8C418A30DDFB65D56BDEC6D2568C82F488153C43D4D72DF3C2176DD1680",
+      "installed_match": true
+    },
+    {
+      "file": "main.lua",
+      "sha256": "107468EB6CE25AA4E21466CAFA56329D4759F245F943AD1F37D12A3ABBEF8A20",
+      "installed_match": true
+    },
+    {
+      "file": "pursuit_native.lua",
+      "sha256": "FF494289C27D1A03A2EB1B529BB420497EA0264EE9FD626E38C23CF23DA4B96C",
+      "installed_match": true
+    },
+    {
+      "file": "pursuit_validation.lua",
+      "sha256": "69A07D7A57270136E99D7F982E6DBB9F94C3CC45A7E0F5D3B935237A0CF41EDD",
+      "installed_match": true
+    },
+    {
+      "file": "pursuit.lua",
+      "sha256": "723944BDDAC26E486E7DAD9EA1E18C92F2961B178BBFF94452A1BDB22225D174",
+      "installed_match": true
+    }
+  ],
+  "raw_backup": "backups/lingshe-ack-probe-20261205",
+  "next": "一次F9单键追击专项录制"
+}
