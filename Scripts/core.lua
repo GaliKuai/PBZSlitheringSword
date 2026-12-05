@@ -133,7 +133,7 @@ function M.new(config)
     function s:setLB(down)
         down=down==true;if down==self.rawLB then return end
         if down then self.rawLB=true else self:resetStanceInput() end
-        if not down and pending(self)and self.energy>=300 and self.charge>=1 then
+        if not down and self.goldRuntimeReady~=false and pending(self)and self.energy>=300 and self.charge>=1 then
             self.mode='gold';self.goldLeft=3;self.goldUntil=self.now+self.cfg.goldActiveSeconds
             self.energy=300;self.charge=0;self.pending=0;self.boundWeapon=nil
         end
@@ -141,7 +141,7 @@ function M.new(config)
     function s:attack(weapon,isSwitch,eligible)
         if not eligible then return false end
         if pending(self)then
-            if self.rawLB and self.energy>=300 then return false end
+            if self.goldRuntimeReady~=false and self.rawLB and self.energy>=300 then return false end
             if isSwitch then return false end
             if self.mode=='red_pending'and weapon=='SlitheringSword'then self.mode='red_active'
             elseif self.mode=='blue_pending'and weapon==self.boundWeapon then self.mode='blue_active'
@@ -160,8 +160,8 @@ function M.new(config)
         self.mode='purple';self.energy=0;self.charge=0;self.pending=0
         self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.reason=reason
     end
-    function s:execution(id)
-        self:interruptStance('core_execution',id)
+    function s:execution(id,keepStance)
+        if not keepStance then self:interruptStance('core_execution',id) end
         if self.mode~='red_active'or not id or self.executions[id]then return false end
         self.executions[id]=true;self.energy=math.min(300,self.energy+3*self.cfg.executionRestorePercent);return true
     end
@@ -211,7 +211,7 @@ function M.new(config)
             self.window=nil
         end
         if pending(self)then
-            if self.rawLB and self.energy>=300 then self.charge=math.min(1,self.charge+dt/self.cfg.goldChargeSeconds)
+            if self.goldRuntimeReady~=false and self.rawLB and self.energy>=300 then self.charge=math.min(1,self.charge+dt/self.cfg.goldChargeSeconds)
             else
                 self.charge=math.max(0,self.charge-dt/self.cfg.goldRecedeSeconds)
                 self.pending=math.max(0,self.pending-dt)

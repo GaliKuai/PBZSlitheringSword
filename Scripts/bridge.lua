@@ -49,7 +49,7 @@ function M.new(core,native)
     function b:choice(c,kind,weapon)
         if c.scope~=self.scope then return false end
         local w=core.window;local target=w and w.target
-        local valid=target and need('validTarget')(c,target,core.cfg.pursuitRange)
+        local valid=kind=='pursuit' and target and need('validTarget')(c,target,core.cfg.pursuitRange)
         local t=core:requestChoice(kind,valid,weapon);if not t then return false end
         -- The native activation may call back synchronously. Queue completion
         -- until confirmChoice has committed the corresponding state transition.

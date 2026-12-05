@@ -2,13 +2,14 @@
 -- Post-counter protection is granted only for a valid pursuit opportunity.
 local M={}
 local QTE_DELAY=0.5
-function M.new(N,C,B,cfg,protection,liveCore)
+function M.new(N,C,B,cfg,protection,liveCore,red)
     local s={armed=false,note=''}
     local function restoreFrame(cast)
         local ok,why=pcall(N.restoreCounterFrame,cast.id)
         if not ok then N.log('COUNTER frame restore failed: '..tostring(why))end
     end
     function s:clear(reason,c)
+        if red then red:clear(self.core) end
         if self.cast then
             restoreFrame(self.cast)
             protection:endCounter(self.cast.id)
@@ -28,9 +29,11 @@ function M.new(N,C,B,cfg,protection,liveCore)
     local function bind(self,c,tier)
         self.armed=true;self.testTier=tier;self.scope=c.scope
         local state=tier and C.new(cfg) or liveCore
+        if red then state.goldRuntimeReady=false end
         if tier then state.scope=c.scope;state.now=c.now;state.energy=tier*100 end
         self.core=state
         self.bridge=B.new(state,{validTarget=N.validTarget,activate=function(cc,t,edge,done)
+            if t.kind=='red' then return red and red:activate(cc,state,t,done) or false end
             t.interruptCurrent=true
             return N.activate(cc,t,edge,function(completed,valid,reason)
                 done(completed,valid)
@@ -49,7 +52,7 @@ function M.new(N,C,B,cfg,protection,liveCore)
     end
     function s:arm(c,oneSegment)
         if not c or not c.alive or not N.softSword(c)then N.log('WINDOW arm rejected: equip SlitheringSword first');return false end
-        if self.cast or N.pursuit.pending or self.core and self.core.window then
+        if self.cast or N.pursuit.pending or self.core and (self.core.window or self.core.mode=='red_dance') then
             N.log('WINDOW arm rejected: native cast or choice in progress')
             return false
         end
@@ -65,6 +68,11 @@ function M.new(N,C,B,cfg,protection,liveCore)
         N.log('WINDOW equipment known='..tostring(known)..' weapon='..tostring(edge and edge.id)..' reason='..tostring(why))
         N.log('WINDOW armed tier='..tier..' synthetic_energy='..self.core.energy)
         return true
+    end
+    function s:chooseRed(c,offer)
+        if not red or not offer or not self:touch(c) or self.core.window~=offer or offer.tier~=3
+            or offer.buffered or (offer.showAt and c.now<offer.showAt) then return false end
+        return self.bridge:choice(c,'red')
     end
     function s:touch(c)
         if not self.armed then return false end
@@ -121,25 +129,32 @@ function M.new(N,C,B,cfg,protection,liveCore)
         local pursuitWindow=self.core.window
         if not pursuitWindow then self.core:settlePursuitPayment(cast.offer,false) end
         if pursuitWindow then
-            if not N.validTarget(c,pursuitWindow.target) or not N.equipped(c,cast.edge) then
+            local canPursue=N.validTarget(c,pursuitWindow.target) and N.equipped(c,cast.edge)
+            if not canPursue then
                 self.core:settlePursuitPayment(cast.offer,false)
-                self.core.window=nil
-                self.note='追击条件已失效'
-                N.log('WINDOW opening rejected: target or equipped Shadow Arm changed')
-                return false
+                if cast.offer then cast.offer.buffered=nil end
+                if not red or pursuitWindow.tier~=3 then
+                    self.core.window=nil
+                    self.note='追击条件已失效'
+                    N.log('WINDOW opening rejected: target or equipped Shadow Arm changed')
+                    return false
+                end
+                pursuitWindow.pursuitUnavailable=true
             end
             if cast.offer then
                 -- Keep the same prompt and input identity through recovery.
                 cast.offer.untilTime=pursuitWindow.untilTime
+                cast.offer.pursuitUnavailable=pursuitWindow.pursuitUnavailable
                 pursuitWindow=cast.offer
                 self.core.window=pursuitWindow
             end
             pursuitWindow.showAt=cast.showAt
+            pursuitWindow.redReady=red and red.ready and pursuitWindow.tier==3
             pursuitWindow.untilTime=pursuitWindow.untilTime+math.max(0,pursuitWindow.showAt-c.now)
             self.note=pursuitWindow.buffered and '正在接出追击' or '追击窗口'
             N.log('WINDOW opened tier='..pursuitWindow.tier..' target='..pursuitWindow.target.path
                 ..' seconds='..(pursuitWindow.untilTime-c.now))
-            protection:grant(c)
+            if canPursue then protection:grant(c) end
         elseif result and cast.success then
             self.note='反击完成，消耗一格'
             N.log('WINDOW counter spent one segment activation='..count..' energy='..self.core.energy)
@@ -159,10 +174,15 @@ function M.new(N,C,B,cfg,protection,liveCore)
             return true
         end
         local w=self.core.window
-        if not w or (offer and offer~=w) or self.core.selection or (w.showAt and c.now<w.showAt) then return false end
+        if not w or (offer and offer~=w) or w.pursuitUnavailable or self.core.selection or (w.showAt and c.now<w.showAt) then return false end
         if not N.validTarget(c,w.target) or not N.equipped(c,self.bridge.edge) then
             self.core:settlePursuitPayment(w,false)
-            self.core.window=nil
+            if red and w.tier==3 then
+                w.pursuitUnavailable=true
+                w.buffered=nil
+            else
+                self.core.window=nil
+            end
             return false
         end
         if not self.core:payPursuit(w) then return false end
@@ -199,9 +219,17 @@ function M.new(N,C,B,cfg,protection,liveCore)
             self.note='追击目标已失效'
         end
         local w=self.core.window
-        if w and not self.core.selection and not N.validTarget(c,w.target)then
+        if w and not w.pursuitUnavailable and not self.core.selection and not N.validTarget(c,w.target) then
             self.core:settlePursuitPayment(w,false)
-            self.core.window=nil;self.note='目标失效，追击取消';N.log('WINDOW target invalid; no fee')
+            if red and w.tier==3 then
+                w.pursuitUnavailable=true
+                w.buffered=nil
+                self.note='防御＋长按轻击转红'
+            else
+                self.core.window=nil
+                self.note='目标失效，追击取消'
+            end
+            N.log('WINDOW target invalid; no fee')
         elseif not w and not self.cast and self.note=='追击窗口'then self.note='窗口已结束，势能保留'end
     end
     function s:closePrompt()
@@ -210,8 +238,14 @@ function M.new(N,C,B,cfg,protection,liveCore)
             self.cast.offer=nil
         end
         if self.core and self.core.window and not self.core.selection then
-            self.core:settlePursuitPayment(self.core.window,false)
-            self.core.window=nil
+            local w=self.core.window
+            self.core:settlePursuitPayment(w,false)
+            if red and w.tier==3 then
+                w.pursuitUnavailable=true
+                w.buffered=nil
+            else
+                self.core.window=nil
+            end
             self.note='追击QTE不可用，势能保留'
         end
     end

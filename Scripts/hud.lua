@@ -68,6 +68,10 @@ function M.new(N,cfg,Visibility,Equipment)
         self.widget:SetRenderOpacity(alpha)
         self.widget:SetVisibility(alpha>0 and 4 or 2) -- no combat input interception
         local text=s.testMeter and'测试势能'or'势能'
+        if s.mode=='purple' and s.window and s.window.redReady and not s.window.buffered and not s.selection
+            and c.now>=(s.window.showAt or 0) then
+            text='防御＋长按轻击'
+        end
         if self.lastLabel~=text then self.label:SetText(FText(text));self.lastLabel=text end
         local mode=s.mode:match('^(%a+)');local color=colors[mode]or colors.purple
         local width=(cfg.hudWidth-12)/3

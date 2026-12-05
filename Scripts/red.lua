@@ -1,0 +1,207 @@
+local M={}
+local ROOT='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/Attack/'
+local function move(name)
+    local asset='GA_Hun_SlitheringSword_'..name
+    return ROOT..asset..'.'..asset..'_C'
+end
+local FLOWER=move('DA')
+local DANCE=move('Potential')
+local ATTACK_ROOT='/PBZCombatAsset/Prototypes/Abilities/Base/'
+local HEAVY=ATTACK_ROOT..'BP_HeavyAttack_Base.BP_HeavyAttack_Base_C'
+local AIR=ATTACK_ROOT..'BP_HeavyAttack_Air_Base.BP_HeavyAttack_Air_Base_C'
+local ACTION='/MagCombatAbilities/Abilities/BP_ActionAbilityBase.BP_ActionAbilityBase_C'
+local EXEC='/SGameExecution/GA/GA_ExecutionAbilityBase.GA_ExecutionAbilityBase_C'
+local TIMELINE='/Script/LegoAbility.LegoAbility:PlayTimeline'
+local INPUT='/PBZInput/InputActions/IA_AttackL_Hold.IA_AttackL_Hold'
+local HOLD_SECONDS=.3
+
+function M.new(N,live)
+    local s={hooks={},callbacks={}}
+    local function owner(c,ability)
+        return c and c.alive and N.valid(ability) and N.sameRef(N.ref(c.pawn),ability:GetAvatarActorFromActorInfo())
+    end
+    local function class(ability)
+        return N.valid(ability) and N.path(ability:GetClass()) or ''
+    end
+    local function eligibleAttack(path)
+        return path:sub(1,#ROOT)==ROOT and path~=DANCE and path~=move('SWT')
+    end
+    local function loaded(path)
+        local result=N.find(path)
+        if not result and type(LoadAsset)=='function' then result=LoadAsset(path) end
+        return N.valid(result) and result or nil
+    end
+    local function offerFor(window,c)
+        local state=window.core
+        local offer=state and state.window
+        if c and c.alive and window.scope==c.scope and offer and offer.tier==3 and not offer.buffered
+            and not state.selection and state.energy>=300 and c.now>=(offer.showAt or 0) and c.now<offer.untilTime then
+            return offer
+        end
+    end
+    local function finish(completed)
+        local entry=s.dance
+        if not entry then return end
+        s.dance=nil
+        entry.done(completed,completed)
+        N.log('RED dance ended completed='..tostring(completed)..' mode='..entry.state.mode)
+    end
+    function s:clear(state)
+        if self.dance and self.dance.state==state then finish(false) end
+        if state and (state.mode=='red_dance' or state.mode=='red_pending' or state.mode=='red_active') then
+            state:switchWeapon()
+        end
+        self.flower=nil
+        self.execution=nil
+    end
+    function s:activate(c,state,_,done)
+        local cls=loaded(DANCE)
+        local utils=N.find('/Script/SGameUtils.Default__AbilityUtils')
+        if not self.ready or not cls or not utils or self.dance then return false end
+        local handle=utils:FindAbilityByClass(c.asc,cls)
+        local entry={state=state,done=done,scope=c.scope,deadline=c.now+1}
+        self.dance=entry
+        local ok,accepted=pcall(function()
+            local flower=N.resolve(self.flower)
+            self.flower=nil
+            if owner(c,flower) and flower.bIsActive and not N.forceCancelAction(c,flower) then return false end
+            if handle and type(handle.Handle)=='number' and handle.Handle>=0 then
+                return c.asc:TryActivateAbilityByClass(cls,false)
+            end
+            local granted=c.asc:K2_GiveAbilityAndActivateOnce(cls,1,-1)
+            return granted and type(granted.Handle)=='number' and granted.Handle>=0
+        end)
+        if not ok or not accepted then
+            if self.dance==entry then self.dance=nil end
+            N.log('RED dance rejected: '..tostring(accepted))
+            return false
+        end
+        return 'pending'
+    end
+    function s:update(c,window)
+        local active=self.dance
+        if active then
+            local ability=N.resolve(active.ability)
+            if not c or not c.alive or c.scope~=active.scope or not N.softSword(c)
+                or (active.ability and (not ability or not ability.bIsActive))
+                or (not active.ability and c.now>=active.deadline) then finish(false) end
+        end
+        local offer=offerFor(window,c)
+        if not offer then self.offer=nil;self.flower=nil;return end
+        if not self.ready or not N.softSword(c) then return end
+        local game=N.find('/Script/Engine.Default__GameplayStatics')
+        if not game or game:IsGamePaused(c.pawn) then return end
+        if self.flowerOffer==offer and N.resolve(self.flower) then
+            self.flowerOffer=nil
+            window:chooseRed(c,offer)
+            return
+        end
+        if not live:wantsStance() then self.offer=nil;return end
+        local input=N.resolve(self.input)
+        if not input then
+            input=loaded(INPUT)
+            self.input=N.ref(input)
+        end
+        local utils=N.find('/Script/SGameInputSystem.Default__SGameInputUtils')
+        local component=utils and utils:GetSGameInputComponent(c.pawn)
+        if not input or not N.valid(component) then return end
+        local down=component:IsHolding(input)==true
+        if self.offer~=offer then self.offer=offer;self.blockHeld=down end
+        if not down then self.blockHeld=false end
+        if down and not self.blockHeld and component:GetHoldTime(input)>=HOLD_SECONDS then
+            self.blockHeld=true
+            window:chooseRed(c,offer)
+        end
+    end
+    function s:install(window)
+        local function hook(path,native,callback)
+            if self.hooks[path] then return true end
+            local fn=N.find(path)
+            if not fn then return false end
+            assert(((fn:GetFunctionFlags()&0x400)~=0)==native,'red hook ABI changed: '..path)
+            local wrapped=function(...)
+                local ok,result=pcall(callback,...)
+                if ok then return result end
+                if result~=self.error then self.error=result;N.log('RED hook failed: '..tostring(result)) end
+            end
+            self.callbacks[#self.callbacks+1]=wrapped
+            if native then RegisterHook(path,wrapped,function()end) else RegisterHook(path,wrapped) end
+            self.hooks[path]=true
+            return true
+        end
+        hook(FLOWER..':K2_ActivateAbility',false,function(context)
+            if not window.core or not window.core.window then return end
+            local c=N.context()
+            local offer=offerFor(window,c)
+            local ability=N.object(context)
+            if offer and owner(c,ability) then self.flower=N.ref(ability);self.flowerOffer=offer end
+        end)
+        local timeline=hook(TIMELINE,true,function(context,rawTimeline,rate)
+            local state=window.core
+            if not state or (not self.dance and state.mode~='red_pending' and state.mode~='red_active') then return end
+            local ability=N.object(context)
+            local path=class(ability)
+            if path~=DANCE and not eligibleAttack(path) then return end
+            local c=N.context()
+            if not owner(c,ability) or window.scope~=c.scope or not N.softSword(c) then return end
+            local nativeTimeline=N.object(rawTimeline)
+            if not N.valid(nativeTimeline) then return end
+            if path==DANCE then
+                local entry=self.dance
+                if entry and entry.state==state and not entry.ability and N.sameRef(N.ref(ability:GetTimelineByName('Main')),nativeTimeline) then
+                    entry.ability=N.ref(ability)
+                    entry.activation=ability.ActivationCount
+                    entry.done('started',true)
+                    N.log('RED native five-hit dance started energy='..state.energy..' activation='..entry.activation)
+                end
+                return
+            end
+            if nativeTimeline:GetFName():ToString()=='Failed' then return end
+            state:advance(c.now)
+            if state:attack('SlitheringSword',false,true) then N.log('RED first attack: '..path) end
+            if state.mode=='red_active' and state.cfg.redSpeedMultiplier~=1 then
+                local base=N.unwrap(rate)
+                if type(base)=='number' and base>0 then rate:set(base*state.cfg.redSpeedMultiplier) end
+            end
+        end)
+        local function ended(context,cancelled)
+            local entry=self.dance
+            if not entry or not entry.ability then return end
+            local ability=N.object(context)
+            if not N.sameRef(entry.ability,ability) or ability.ActivationCount~=entry.activation then return end
+            local c=N.context()
+            local valid=owner(c,ability) and c.scope==entry.scope and N.softSword(c)
+            if valid then entry.state:advance(c.now) end
+            finish(valid and N.unwrap(cancelled)==false)
+        end
+        local endHeavy=hook(HEAVY..':K2_OnEndAbility',false,ended)
+        local endAction=hook(ACTION..':K2_OnEndAbility',false,ended)
+        local function cost(context)
+            local state=window.core
+            if not state or (state.mode~='red_active' and state.mode~='red_pending') then return end
+            local ability=N.object(context)
+            if not eligibleAttack(class(ability)) then return end
+            local c=N.context()
+            if not owner(c,ability) or window.scope~=c.scope or not N.softSword(c) then return end
+            state:advance(c.now)
+            if state.mode~='red_active' and state.mode~='red_pending' then return end
+            if state.cfg.redShachiCostMultiplier==0 then return 0 end
+        end
+        local groundCost=hook(HEAVY..':Get Shachi Cost',false,cost)
+        hook(AIR..':Get Shachi Cost',false,cost)
+        hook(EXEC..':K2_OnEndAbility',false,function(context,cancelled)
+            local state=window.core
+            if not state or state.mode~='red_active' or N.unwrap(cancelled)~=false then return end
+            local c=N.context()
+            local ability=N.object(context)
+            if not owner(c,ability) or c.scope~=window.scope or not N.softSword(c) then return end
+            state:advance(c.now)
+            local id=ability:GetAddress()..'/'..tostring(ability.ActivationCount)
+            if state:execution(id,true) then N.log('RED execution restored energy='..state.energy) end
+        end)
+        self.ready=timeline and endHeavy and endAction and groundCost
+        if self.ready and not self.announced then self.announced=true;N.log('RED native dance and attack hooks ready') end
+    end
+    return s
+end
+return M

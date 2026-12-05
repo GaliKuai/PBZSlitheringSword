@@ -1,4 +1,4 @@
--- 0.2.24-momentum-dev. Slithering Sword live momentum.
+-- 0.2.25-red-dev. Slithering Sword red momentum.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -6,7 +6,8 @@ local Core=dofile(dir..'core.lua');local core=Core.new(cfg)
 local Bridge=dofile(dir..'bridge.lua')
 local validation=dofile(dir..'pursuit_validation.lua').new(Native,Core,Bridge,cfg)
 local protection=dofile(dir..'pursuit_protection.lua').new(Native,dofile(dir..'spec_bridge.lua'))
-local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg,protection,core)
+local red=dofile(dir..'red.lua').new(Native,core)
+local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg,protection,core,red)
 local momentum=dofile(dir..'momentum.lua').new(Native,core)
 local counter=dofile(dir..'counter_native.lua').new(Native,window,function(ability,result)
     momentum:guard(ability,result)
@@ -56,6 +57,7 @@ LoopInGameThreadWithDelay(50,function()
         c=Native.context()
         protection:update(c)
         if window.armed then window:update(c)end
+        red:update(c,window)
         Native.update(c)
     end)
     if not ok then Native.log('WINDOW update failed: '..tostring(err));window:clear('update failed',c)end
@@ -129,6 +131,13 @@ LoopInGameThreadWithDelay(1000,function()
             if not momentum.ready then momentum:install() end
             momentum:syncPassive(c)
         end)
+        if not red.ready then
+            local redOK,redWhy=pcall(function()red:install(window)end)
+            if not redOK and redWhy~=red.installError then
+                red.installError=redWhy
+                Native.log('RED install failed: '..tostring(redWhy))
+            end
+        end
         if not momentumOK and momentumWhy~=momentum.syncError then
             momentum.syncError=momentumWhy
             Native.log('MOMENTUM passive or hook setup failed: '..tostring(momentumWhy))
@@ -157,4 +166,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.24-momentum-dev loaded; pursuit spends a segment on accepted input')
+Native.log('0.2.25-red-dev loaded; Sword Blossom can select red from the three-segment window')
