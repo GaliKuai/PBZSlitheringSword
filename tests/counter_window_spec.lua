@@ -39,14 +39,15 @@ return function(W,C,B,cfg)
         s:arm(c);eq(s.core.energy,200);eq(live.energy,25)
         s:arm(c);s:arm(c);eq(s.core,live);eq(live.energy,25)
     end)
-    test('真实完美反击结束前无窗口，结束后同目标且正常追击扣一格',function()
+    test('收招后按追击键立即扣一格，开始和完成均不重复扣费',function()
         local s,n,c,a,t,b=setup();s:arm(c);eq(s.core.energy,200)
         s:begin(c,a,1);s:perfect(c,a,1,t,b);eq(s.core.window,nil);eq(s:choose(c),false);eq(n.grants,nil)
         eq(n.protected,s.cast.id);local castId=s.cast.id
         c.now=2;s:ended(c,a,1,false);eq(s.core.window.target.object,t);eq(s.core.window.tier,2);eq(s.core.window.untilTime,2+cfg.pursuitSeconds)
         eq(n.grants,1);eq(n.protected,nil);eq(n.restoredFrame,castId)
-        eq(s:choose(c),true);eq(n.token.target.object,t);eq(s.core.energy,200)
-        n.done('started',true);n.done(true,true);eq(s.core.energy,100);eq(s.core.window,nil)
+        eq(s:choose(c),true);eq(n.token.target.object,t);eq(s.core.energy,100)
+        eq(s:choose(c),false);eq(s.core.energy,100)
+        n.done('started',true);eq(s.core.energy,100);n.done(true,true);eq(s.core.energy,100);eq(s.core.window,nil)
     end)
     test('普通失败、取消、错误实例和旧施放不能开启窗口',function()
         local s,n,c,a,t,b=setup();s:arm(c);s:begin(c,a,1)
@@ -114,17 +115,17 @@ return function(W,C,B,cfg)
         eq(offer.target.object,t);eq(offer.untilTime,nil);eq(n.grants,nil)
         eq(offer.showAt,1.5);c.now=1.499;eq(s:choose(c,offer),false);c.now=1.5
         eq(s:choose(c,offer),true);eq(s:choose(c,offer),false)
-        eq(n.token,nil);eq(s.core.energy,200)
+        eq(n.token,nil);eq(s.core.energy,100)
         c.now=3;s:ended(c,a,1,false)
         eq(n.token,nil);eq(s.core.window,offer);eq(offer.buffered,true)
         eq(offer.untilTime,3+cfg.pursuitSeconds);eq(n.grants,1)
         eq(s:choose(c,offer),true);eq(offer.buffered,nil)
-        eq(s.core.energy,200);n.done('started',true);n.done(true,true);eq(s.core.energy,100)
+        eq(s.core.energy,100);n.done('started',true);n.done(true,true);eq(s.core.energy,100)
     end)
     test('反击取消或目标失效会丢弃预输入',function()
         for _,cancelled in ipairs({true,false}) do
             local s,n,c,a,t,b=setup();s:arm(c);s:begin(c,a,1);s:perfect(c,a,1,t,b)
-            local offer=s.cast.offer;c.now=offer.showAt;eq(s:choose(c,offer),true)
+            local offer=s.cast.offer;c.now=offer.showAt;eq(s:choose(c,offer),true);eq(s.core.energy,100)
             if not cancelled then n.validTarget=function()return false end end
             s:ended(c,a,1,cancelled)
             eq(s:choose(c,offer),false);eq(n.token,nil);eq(n.grants,nil);eq(s.core.energy,200)
@@ -143,7 +144,28 @@ return function(W,C,B,cfg)
             s:interrupt(c,offer);s:interrupt(c,offer);eq(attempts,1);eq(n.token,nil)
             if not confirmed then s:ended(c,a,1,true)end
             eq(s:choose(c,offer),confirmed)
-            eq(n.grants,confirmed and 1 or nil);eq(s.core.energy,200)
+            eq(n.grants,confirmed and 1 or nil);eq(s.core.energy,confirmed and 100 or 200)
+        end
+    end)
+    test('原生拒绝或中断追击时只返还一次已扣势能',function()
+        for _,outcome in ipairs({'rejected','unconfirmed','cancelled','prompt_failed'}) do
+            local s,n,c,a,target,bullet=setup();s:arm(c)
+            if outcome=='prompt_failed' then
+                s:begin(c,a,1);s:perfect(c,a,1,target,bullet)
+                local offer=s.cast.offer;c.now=offer.showAt
+                eq(s:choose(c,offer),true);eq(s.core.energy,100)
+                s:closePrompt();s:closePrompt()
+            else
+                success(s,c,a,target,bullet);c.now=s.core.window.showAt
+                if outcome=='rejected' then n.activate=function()eq(s.core.energy,100);return false end end
+                eq(s:choose(c),outcome~='rejected')
+                if outcome~='rejected' then
+                    eq(s.core.energy,100)
+                    if outcome=='cancelled' then n.done('started',true) end
+                    n.done(false,false);n.done(false,false)
+                end
+            end
+            eq(s.core.energy,200);eq(s.core.pursuitPayment,nil)
         end
     end)
     return rows,count

@@ -127,10 +127,7 @@ function M.new(N,window,UI)
     function s:fail(c,why)
         UI:remove();self.visible=false;self.window=nil
         self.previewWindow=nil
-        if window.cast then window.cast.offer=nil end
-        if window.core and window.core.window and not window.core.selection then
-            window.core.window=nil;window.note='追击QTE不可用，势能保留'
-        end
+        window:closePrompt()
         if self.lastError~=tostring(why)then self.lastError=tostring(why);N.log('QTE closed without fee: '..self.lastError)end
     end
     function s:preview(c)

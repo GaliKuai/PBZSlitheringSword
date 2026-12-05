@@ -37,6 +37,7 @@ return function(Q)
         window.choose=function(self,context)
             eq(context,c);self.choices=self.choices+1;self.core.selection={};n.pursuit.pending={};return true
         end
+        function window:closePrompt() self.core.window=nil end
         local hooks={}
         RegisterHook=function(path,pre,post)hooks[path]={pre=pre,post=post};return 1,2 end
         local q=Q.new(n,window,ui)

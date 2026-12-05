@@ -15,6 +15,7 @@ function M.new(N,C,B,cfg,protection,liveCore)
         end
         if self.armed then N.restore(c)end
         if self.core then
+            self.core:settlePursuitPayment(self.core.pursuitPayment,false)
             self.core.counter=nil
             self.core.window=nil
             self.core.selection=nil
@@ -118,8 +119,10 @@ function M.new(N,C,B,cfg,protection,liveCore)
         if forcedHandoff then N.log('WINDOW accepted pursuit interruption activation='..count)end
         local result=self.core:finishCounter(cast.id,cast.unknownLoadout or cancelled and not forcedHandoff)
         local pursuitWindow=self.core.window
+        if not pursuitWindow then self.core:settlePursuitPayment(cast.offer,false) end
         if pursuitWindow then
             if not N.validTarget(c,pursuitWindow.target) or not N.equipped(c,cast.edge) then
+                self.core:settlePursuitPayment(cast.offer,false)
                 self.core.window=nil
                 self.note='追击条件已失效'
                 N.log('WINDOW opening rejected: target or equipped Shadow Arm changed')
@@ -149,20 +152,28 @@ function M.new(N,C,B,cfg,protection,liveCore)
         if offer and cast and offer==cast.offer then
             if c.now<offer.showAt then return false end
             if offer.buffered or not N.validTarget(c,offer.target) or not N.equipped(c,cast.edge) then return false end
+            if not self.core:payPursuit(offer) then return false end
             offer.buffered=true
             self.note='正在接出追击'
-            N.log('WINDOW accepted Shadow Arm input activation='..cast.count)
+            N.log('WINDOW paid on pursuit input activation='..cast.count..' energy='..self.core.energy)
             return true
         end
         local w=self.core.window
-        if offer and offer~=w then return false end
-        if w and w.showAt and c.now<w.showAt then return false end
-        if w then
-            w.buffered=nil
-            self.note='追击窗口'
+        if not w or (offer and offer~=w) or self.core.selection or (w.showAt and c.now<w.showAt) then return false end
+        if not N.validTarget(c,w.target) or not N.equipped(c,self.bridge.edge) then
+            self.core:settlePursuitPayment(w,false)
+            self.core.window=nil
+            return false
         end
+        if not self.core:payPursuit(w) then return false end
+        if not w.buffered then N.log('WINDOW paid on pursuit input energy='..self.core.energy) end
+        w.buffered=nil
+        self.note='追击窗口'
         local accepted=self.bridge:choice(c,'pursuit')
-        if not accepted then N.log('WINDOW pursuit rejected: no valid unexpired choice')end
+        if not accepted then
+            self.core:settlePursuitPayment(w,false)
+            N.log('WINDOW pursuit rejected: no valid unexpired choice')
+        end
         return accepted
     end
     function s:interrupt(c,offer)
@@ -183,13 +194,26 @@ function M.new(N,C,B,cfg,protection,liveCore)
         if not self:touch(c)then return end
         local cast=self.cast
         if cast and cast.offer and not N.validTarget(c,cast.offer.target) then
+            self.core:settlePursuitPayment(cast.offer,false)
             cast.offer=nil
             self.note='追击目标已失效'
         end
         local w=self.core.window
         if w and not self.core.selection and not N.validTarget(c,w.target)then
+            self.core:settlePursuitPayment(w,false)
             self.core.window=nil;self.note='目标失效，追击取消';N.log('WINDOW target invalid; no fee')
         elseif not w and not self.cast and self.note=='追击窗口'then self.note='窗口已结束，势能保留'end
+    end
+    function s:closePrompt()
+        if self.cast then
+            self.core:settlePursuitPayment(self.cast.offer,false)
+            self.cast.offer=nil
+        end
+        if self.core and self.core.window and not self.core.selection then
+            self.core:settlePursuitPayment(self.core.window,false)
+            self.core.window=nil
+            self.note='追击QTE不可用，势能保留'
+        end
     end
     function s:prompt(c)
         if not self.testTier or not c then return ''end

@@ -14,7 +14,7 @@ function M.new(config)
         setStanceLocked(false,'core_reset',reason)
         self.generation=self.generation+1;self.scope=scope;self.reason=reason
         self.mode='purple';self.energy=0;self:resetStanceInput()
-        self.counter=nil;self.window=nil;self.selection=nil;self.protected=false
+        self.counter=nil;self.window=nil;self.selection=nil;self.pursuitPayment=nil;self.protected=false
         self.charge=0;self.pending=0;self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil
         self.awards={};self.awardQueue={};self.groups={};self.groupCount=0;self.reserved=0
         self.executions={};self.now=0
@@ -73,14 +73,32 @@ function M.new(config)
         local duration=c.tier==3 and self.cfg.choiceSeconds or self.cfg.pursuitSeconds
         self.window={tier=c.tier,target=c.target,untilTime=self.now+duration};return true
     end
-    -- Two-phase route transaction: request reserves choice; only accepted native
-    -- activation commits it. Failure preserves the original, unextended deadline.
+    function s:payPursuit(offer)
+        if not offer then return false end
+        if self.pursuitPayment==offer then return true end
+        if self.pursuitPayment or self.energy<M.SEGMENT then return false end
+        self.energy=self.energy-M.SEGMENT
+        self.pursuitPayment=offer
+        return true
+    end
+    function s:settlePursuitPayment(offer,completed)
+        if not offer or self.pursuitPayment~=offer then return false end
+        self.pursuitPayment=nil
+        if not completed then self.energy=math.min(M.CAPACITY,self.energy+M.SEGMENT) end
+        return true
+    end
+    -- Native activation commits the route. A rejected activation releases it
+    -- without extending the original deadline.
     function s:requestChoice(kind,targetValid,weapon)
         local w=self.window
         if not w or self.selection or self.now>=w.untilTime then return end
         if kind~='pursuit'and kind~='red'and kind~='blue'then return end
         if kind~='pursuit'and(w.tier~=3 or self.energy<300)then return end
-        if kind=='pursuit'and not targetValid then self.window=nil;return end
+        if kind=='pursuit'and not targetValid then
+            self:settlePursuitPayment(w,false)
+            self.window=nil
+            return
+        end
         if kind=='blue'and(not weapon or weapon=='SlitheringSword')then return end
         self.sequence=self.sequence+1
         local t={id=self.sequence,kind=kind,target=w.target,weapon=weapon,generation=self.generation,window=w}
@@ -88,7 +106,11 @@ function M.new(config)
     end
     function s:confirmChoice(token,accepted)
         if not token or self.selection~=token or token.generation~=self.generation then return false end
-        if not accepted then self.selection=nil;return false end
+        if not accepted then
+            self:settlePursuitPayment(token.window,false)
+            self.selection=nil
+            return false
+        end
         self.window=nil
         if token.kind=='pursuit'then self.mode='pursuit';return true end
         self.selection=nil;self.charge=0;self.boundWeapon=token.weapon
@@ -98,7 +120,9 @@ function M.new(config)
     end
     function s:finishPursuit(token,completed,targetValid)
         if self.mode~='pursuit'or self.selection~=token or token.generation~=self.generation then return false end
-        if completed and targetValid then self.energy=math.max(0,self.energy-100)end
+        local success=completed and targetValid
+        local paid=self:settlePursuitPayment(token.window,success)
+        if success and not paid then self.energy=math.max(0,self.energy-M.SEGMENT) end
         self.selection=nil;self.mode='purple';return true
     end
     function s:finishDance(completed)
@@ -182,7 +206,10 @@ function M.new(config)
         assert(type(now)=='number'and now==now and now<math.huge,'finite game time required')
         if now<self.now then self:reset('time discontinuity',self.scope);self.now=now;return end
         local dt=now-self.now;self.now=now
-        if self.window and now>=self.window.untilTime and not self.selection then self.window=nil end
+        if self.window and now>=self.window.untilTime and not self.selection then
+            self:settlePursuitPayment(self.window,false)
+            self.window=nil
+        end
         if pending(self)then
             if self.rawLB and self.energy>=300 then self.charge=math.min(1,self.charge+dt/self.cfg.goldChargeSeconds)
             else
