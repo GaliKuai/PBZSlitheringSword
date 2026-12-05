@@ -1,4 +1,4 @@
--- 0.2.14-counter-dev. Opt-in borrowed-force validation.
+-- 0.2.15-counter-dev. Opt-in borrowed-force validation.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -100,4 +100,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.14-counter-dev loaded; F10 two/three segments; Shift+F10 one segment; matched attack cancellation after deflect callback')
+Native.log('0.2.15-counter-dev loaded; F10 two/three segments; Shift+F10 one segment; native PerfectCounter on the energized melee deflect frame')

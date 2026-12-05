@@ -50,22 +50,28 @@ return function(CN)
         h[TIMELINE](p(a));eq(w.began[2],a);eq(w.began[3],7)
         h[END](p(a),p(false));eq(w.finished[4],false);eq(w.failure,nil)
     end)
-    test('敌方打断只取消实际攻击者同一个能力实例及激活代次',function()
-        local s,n,w,h,c,a,target,b,p,weak,klass,functions,obj=setup()
-        target.AttributeSetBase={Health={CurrentValue=100}}
-        local attack=obj('EnemyAttack',{ActivationCount=3,bIsActive=true,
-            GetAvatarActorFromActorInfo=function()return target end})
-        b.BulletOwnerAvatar=weak(target);b.BulletSourceAbility=weak(attack)
-        local saved=n.captureCounterAttack(target,b);eq(saved.ability,attack);eq(saved.count,3)
-        local cancellations=0
-        n.forceCancelAction=function(owner,ability)
-            eq(owner.pawn,target);eq(ability,attack);cancellations=cancellations+1;return true
-        end
-        eq(n.breakCounterTarget(c,target,saved),true);eq(cancellations,1)
-        attack.ActivationCount=4;eq(n.breakCounterTarget(c,target,saved),false);eq(cancellations,1)
-        attack.ActivationCount=3;attack.bIsActive=false
-        eq(n.breakCounterTarget(c,target,saved),true);eq(cancellations,1)
-        b.BulletOwnerAvatar=weak(c.pawn);eq(n.captureCounterAttack(target,b),nil)
+    test('只升级本地有势能的反击帧，并在帧结束后回收',function()
+        local s,n,w,h,c,a,t,b,p,weak,klass,functions,obj=setup()
+        local begin='/PBZDeflectSystem/Actions/GAA_DeflectFrame.GAA_DeflectFrame_C:Received_ActionBegin'
+        local finish='/PBZDeflectSystem/Actions/GAA_DeflectFrame.GAA_DeflectFrame_C:Received_ActionEnd'
+        local timeline=obj('Timeline',{GetOuter=function()return a end})
+        local action=obj('Frame',{GetAbility=function()return a end,GetOuter=function()return timeline end,
+            ['Prepare Event']={TagName='GameplayEvent.Ability.Action.SlitheringSword.DeflectAttack.Prepare'},
+            ['Melee Result']={TagName='Deflect.Result.Perfect'},
+            ['Projectile Result']={TagName='Deflect.Result.Perfect'}})
+        w.cast={id='cast',count=7,ref=a};w.core={counter={tier=0}}
+        h[begin](p(action));eq(action['Melee Result'].TagName,'Deflect.Result.Perfect')
+        w.core.counter.tier=1
+        local foreign=obj('ForeignOuter',{GetOuter=function()return t end})
+        action.GetOuter=function()return foreign end
+        h[begin](p(action));eq(action['Melee Result'].TagName,'Deflect.Result.Perfect')
+        action.GetOuter=function()return timeline end
+        h[begin](p(action));eq(action['Melee Result'].TagName,'Deflect.Result.PerfectCounter')
+        eq(action['Projectile Result'].TagName,'Deflect.Result.Perfect')
+        n.restoreCounterFrame('old');eq(action['Melee Result'].TagName,'Deflect.Result.PerfectCounter')
+        h[finish](p(action));eq(action['Melee Result'].TagName,'Deflect.Result.Perfect')
+        h[begin](p(action));n.restoreCounterFrame('cast')
+        eq(action['Melee Result'].TagName,'Deflect.Result.Perfect')
     end)
     test('补偿倍率只应用到本次反击的原生判定且不重复叠加',function()
         local s,n,w,h,c,a,t,b,p,weak,klass,functions,obj=setup()

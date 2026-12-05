@@ -5,6 +5,10 @@ local BASE='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/Base
 local CLASSES={}
 for i=1,5 do local name='GA_Hun_SlitheringSword_DB'..i;CLASSES[ROOT..name..'.'..name..'_C']=true end
 local IMPACT='/PBZDeflectSystem/BPL_DeflectUtils.BPL_DeflectUtils_C:Play Impact'
+local FRAME='/PBZDeflectSystem/Actions/GAA_DeflectFrame.GAA_DeflectFrame_C'
+local PREPARE='GameplayEvent.Ability.Action.SlitheringSword.DeflectAttack.Prepare'
+local PERFECT='Deflect.Result.Perfect'
+local STRONG='Deflect.Result.PerfectCounter'
 local END=BASE..':K2_OnEndAbility'
 local BULLET_ROOT='/PBZCombatAsset/ActorData/Players/Hun/BulletData/SlitheringSword/Attack/'
 local DAMAGE_TAGS={'Damage.Attack.Target.PhysicalDamage','Damage.Attack.Target.ElementDamage'}
@@ -18,33 +22,38 @@ function M.new(N,window)
     local function own(a,c)
         return N.valid(a)and CLASSES[N.path(a:GetClass())]==true and same(a:GetAvatarActorFromActorInfo(),c.pawn)
     end
-    function N.captureCounterAttack(target,bullet)
-        -- These are fields on the original bullet, read while its result owns it.
-        local owner=N.object(bullet.BulletOwnerAvatar)
-        local ability=N.object(bullet.BulletSourceAbility)
-        if not same(owner,target) or not N.valid(ability)
-            or not same(ability:GetAvatarActorFromActorInfo(),target) then return end
-        local count=ability.ActivationCount
-        if type(count)~='number' then return end
-        return {ability=N.ref(ability),count=count}
+    function N.restoreCounterFrame(castId)
+        local frame=s.frame
+        if not frame or frame.castId~=castId then return end
+        local action=N.resolve(frame.action)
+        if action and N.text(action['Melee Result'].TagName)==STRONG then
+            action['Melee Result']={TagName=FName(PERFECT)}
+            assert(N.text(action['Melee Result'].TagName)==PERFECT,'counter frame restore failed')
+        end
+        s.frame=nil
     end
-
-    function N.breakCounterTarget(c,targetRef,attack)
-        local target=N.resolve(targetRef)
-        local ability=N.resolve(attack.ability)
-        if not N.valid(target) or same(target,c.pawn) or not same(target:GetWorld(),c.world)
-            or target.AttributeSetBase.Health.CurrentValue<=0 or not N.valid(ability)
-            or ability.ActivationCount~=attack.count
-            or not same(ability:GetAvatarActorFromActorInfo(),target) then return false end
-        if not ability.bIsActive then
-            N.log('COUNTER source attack already ended: '..attack.ability.path)
-            return true
+    local function counterFrame(context,ending)
+        local action=N.object(context)
+        if ending then
+            if s.frame and N.sameRef(s.frame.action,action) then N.restoreCounterFrame(s.frame.castId)end
+            return
         end
-        local stopped,why=N.forceCancelAction({pawn=target},ability)
-        if stopped then
-            N.log('COUNTER interrupted source attack: '..attack.ability.path..' activation='..attack.count)
-        end
-        return stopped,why
+        local cast=window.cast
+        local counter=window.core and window.core.counter
+        if not cast or not counter or counter.tier<1 or not N.valid(action) then return end
+        local ability=N.object(action:GetAbility())
+        if not N.sameRef(cast.ref,ability) or ability.ActivationCount~=cast.count then return end
+        local c=N.context()
+        if not c or not c.alive or c.scope~=window.scope or not own(ability,c) then return end
+        local timeline=action:GetOuter()
+        if not N.valid(timeline) or not same(timeline:GetOuter(),ability) then return end
+        if N.text(action['Prepare Event'].TagName)~=PREPARE
+            or N.text(action['Melee Result'].TagName)~=PERFECT then return end
+        if s.frame then N.restoreCounterFrame(s.frame.castId)end
+        s.frame={action=N.ref(action),castId=cast.id}
+        action['Melee Result']={TagName=FName(STRONG)}
+        assert(N.text(action['Melee Result'].TagName)==STRONG,'counter result write failed')
+        N.log('COUNTER armed native PerfectCounter activation='..cast.count)
     end
 
     local function scaleCounterBullet(context,newLifetime)
@@ -102,13 +111,17 @@ function M.new(N,window)
             else
                 local f=N.unwrap(data);local result=N.text(f.DeflectResult.TagName)
                 N.log('COUNTER impact result='..result..' activation='..tostring(a.ActivationCount))
-                if result~='Deflect.Result.Perfect'and result~='Deflect.Result.PerfectCounter'then return end
+                if result~=PERFECT and result~=STRONG then return end
                 local defender=N.object(f.DefenderAvatar);local target=N.object(f.SourceAvatar);local bullet=N.object(f.SourceBullet)
                 if not same(defender,c.pawn)or not N.valid(target)or same(target,c.pawn)or not same(target:GetWorld(),c.world)or not N.valid(bullet)then return end
                 window:perfect(c,a,a.ActivationCount,target,bullet)
             end
         end)
         if not ok then N.log('COUNTER callback failure: '..tostring(err));window:clear('callback failure')end
+    end
+    local function frameEvent(context,ending)
+        local ok,why=pcall(counterFrame,context,ending)
+        if not ok then N.log('COUNTER frame update failed: '..tostring(why))end
     end
     local function install(path,callback,expectedNative,pre)
         if s.hooks[path]then return true end
@@ -145,6 +158,8 @@ function M.new(N,window)
         end
         local impact=install(IMPACT,function(_,ability,handle,data)capture('perfect',ability,data)end,false)
         local ended=install(END,function(context,cancelled)capture('end',context,nil,cancelled)end,false)
+        local frameEnd=install(FRAME..':Received_ActionEnd',function(context)frameEvent(context,true)end,false)
+        if frameEnd then install(FRAME..':Received_ActionBegin',function(context)frameEvent(context,false)end,false)end
         -- Nonempty Blueprint event bodies verified in the offline capture.
         -- Read-only diagnostics: do not equate an arbitrary event with success.
         install(BASE..':EventReceived_25CB3F1A437D802844DC89B1E1C792DA',observeEvent,false)
