@@ -19,6 +19,7 @@ local loadCandidates={
     {name='BP_GameInstance.EndPBZLoadingScreen',path='/Game/PBZContent/Blueprint/BP_GameInstance.BP_GameInstance_C:EndPBZLoadingScreen',script=true},
     {name='PlayerController.ClientRestart',path='/Script/Engine.PlayerController:ClientRestart',localPlayer=true},
 }
+local qteBindings={} -- process-lifetime; stop only disconnects the active recording
 local session,finishing,unhookFailed
 local serial=0
 local limit=256
@@ -177,7 +178,7 @@ local function export(s)
     for _,row in ipairs(s.hooks) do
         header[#header+1]=Log.line(row.name,row.status,row.pre,row.post,row.localHits,row.readErrors,row.firstError,row.unhook)
     end
-    if mode=='qte' then for _,row in ipairs(s.hooks)do header[#header+1]=Log.line('suppressed.'..row.name,row.suppressed or 0)end end
+    if mode=='qte' then for _,row in ipairs(s.hooks)do header[#header+1]=Log.line('suppressed.'..row.name,row.suppressed or 0)..Log.line('flags.'..row.name,row.flags or 'unavailable')end end
     Log.write(s.path..'/summary.tsv',table.concat(header))
 end
 
@@ -187,7 +188,9 @@ local function stop(reason)
     session=nil;finishing=true
     s.stop=os.time();s.reason=reason;s.complete=true
     for _,row in ipairs(s.hooks) do
-        if row.preId then
+        if row.binding then
+            row.binding.active=nil;row.unhook='retained_inert'
+        elseif row.preId then
             local ok,err=pcall(UnregisterHook,row.path,row.preId,row.postId)
             row.unhook=ok and 'requested' or tostring(err)
             if not ok then s.complete=false;unhookFailed=true end
@@ -241,20 +244,41 @@ local function start()
         for _,candidate in ipairs(QTE.candidates)do
             local row={};for k,v in pairs(candidate)do row[k]=v end
             row.pre=0;row.post=0;row.localHits=0;row.readErrors=0
-            local function captureQTE(phase,...)
-                if session~=s then return end
-                row[phase]=row[phase]+1
-                if #s.events>=limit then s.skipped=s.skipped+1;return end
-                local ok,event=pcall(QTE.capture,row,phase,...)
-                if not ok then row.readErrors=row.readErrors+1;row.firstError=row.firstError or tostring(event)
-                elseif event then
-                    row.localHits=row.localHits+1
-                    s.events[#s.events+1]=Log.line(#s.events+1,os.time(),phase,row.name,nil,event.pawn,event.object,event.value,nil,nil,nil,nil,nil)
-                end
+            local binding=qteBindings[row.path]
+            if not binding then
+                local fn=StaticFindObject(row.path)
+                local ok,flags=pcall(function()return fn:GetFunctionFlags()end)
+                if ok and type(flags)=='number'then
+                    binding={flags=flags,script=(flags&0x400)==0}
+                    local function captureQTE(phase,...)
+                        local active=binding.active
+                        if not active or session~=active.session then return end
+                        local current=active.row;local recording=active.session
+                        current[phase]=current[phase]+1
+                        if #recording.events>=limit then recording.skipped=recording.skipped+1;return end
+                        local good,event=pcall(QTE.capture,current,phase,...)
+                        if not good then current.readErrors=current.readErrors+1;current.firstError=current.firstError or tostring(event)
+                        elseif event then
+                            current.localHits=current.localHits+1
+                            recording.events[#recording.events+1]=Log.line(#recording.events+1,os.time(),phase,current.name,nil,event.pawn,event.object,event.value,nil,nil,nil,nil,nil)
+                        end
+                    end
+                    binding.pre=function(...)captureQTE('pre',...)end
+                    binding.post=function(...)captureQTE('post',...)end
+                    local good,pre,post
+                    if binding.script then good,pre,post=pcall(RegisterHook,row.path,binding.post)
+                    else good,pre,post=pcall(RegisterHook,row.path,binding.pre,binding.post)end
+                    if good and type(pre)=='number'and type(post)=='number'then
+                        binding.preId=pre;binding.postId=post;qteBindings[row.path]=binding
+                    else row.firstError=tostring(pre);binding=nil end
+                else row.firstError='exact UFunction flags unavailable; registration skipped';binding=nil end
             end
-            local post=function(...)captureQTE('post',...)end
-            if row.script then register(row,post)
-            else register(row,function(...)captureQTE('pre',...)end,post)end
+            s.hooks[#s.hooks+1]=row
+            if binding then
+                row.binding=binding;row.script=binding.script;row.flags=binding.flags;row.status='registered'
+                row.preId=binding.preId;row.postId=binding.postId
+                binding.active={row=row,session=s};registered=registered+1
+            else row.status='unavailable'end
         end
     elseif mode~='weapons' then
         s.mapRows={}
@@ -328,4 +352,4 @@ else
     bind(hotkeys.start,startIfIdle)
     bind(hotkeys.stop,function()stop('hotkey')end)
 end
-announce('READY start='..hotkeys.start.label..' stop='..hotkeys.stop.label..'; mode='..mode..'; idle with capture inactive; version=1.3.0-qte')
+announce('READY start='..hotkeys.start.label..' stop='..hotkeys.stop.label..'; mode='..mode..'; idle with capture inactive; version=1.3.1-qte')

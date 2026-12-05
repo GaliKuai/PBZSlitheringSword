@@ -1,22 +1,20 @@
 {
-  "version": "1.3.0-qte",
-  "mode": "qte",
-  "candidates": 28,
-  "max_seconds": 90,
-  "event_cap": 1024,
-  "per_candidate_cap": 128,
-  "hotkeys": "[ start / ] stop",
-  "existing_recordings_preserved": true,
-  "hotkeys_byte_preserved": true,
-  "backup": "D:\\CodeXWork\\影之刃零mod\\backups\\hook-qte-20261205-112415",
+  "version": "1.3.1-qte",
+  "candidates": 16,
   "game_sha256": "044f0c0436ea59b09c542a06cf7efda6d79513c6694e8718c5dfff57745d4bf7",
-  "installed_verified": true,
-  "runtime_started": false,
-  "tests": [
-    "existing weapons/load/batch regression passed",
-    "qte fixture start/stop/export passed"
+  "ue4ss_sha256": "e1fb9a7e1d868afef6a091c2012e711c3ec47f05d100ba37f9631a4f75f31df2",
+  "changes": [
+    "exclude all mixed-widget and unloaded-QTE-action hooks",
+    "classify by actual UFunction Native flag",
+    "register QTE hook once per process, retain inert on stop",
+    "preserve false when unwrapping native returns"
   ],
-  "package_sha256": "fdabf049279b221acf028d9a3dbf3610ff533d336f34c5e55bc5bf3c20618fb9",
+  "legacy_regression": "passed",
+  "qte_regression": "passed including two sessions without re-registration or unregister",
+  "installed": false,
+  "blocker": "UE MM PID25164 closure requested but still running; termination Access denied",
+  "combat_retest": "pending",
+  "package_sha256": "34e7f708bf9586c2fb7161ec328ab8fea4bab8c5e396fbba61aaf70234fe53c4",
   "files": [
     {
       "path": "Scripts/feedback.lua",
@@ -35,8 +33,8 @@
     },
     {
       "path": "Scripts/main.lua",
-      "size": 16439,
-      "sha256": "48cd9ceae0c91c7eef5347865ab5ae92dffd3043abd9aa663d30c9851a302513"
+      "size": 18285,
+      "sha256": "d1933bab11a2d5795809b02d505fd4cd7f36d9e8fd1f4a2b71aeb9330d2dcbfe"
     },
     {
       "path": "Scripts/probe_candidates.lua",
@@ -45,8 +43,8 @@
     },
     {
       "path": "Scripts/qte_probe.lua",
-      "size": 7614,
-      "sha256": "0ce229ae810ec2aa6f06777de8ff9ac84103593c3b9c1205ea60cd742bc506b1"
+      "size": 7061,
+      "sha256": "50ffb5c5581d9d39094f9631877523dc1a43792719c75d7a3a14e43ff66aa459"
     },
     {
       "path": "Tools/RecorderFeedback.exe",
@@ -59,19 +57,29 @@
       "sha256": "77af372210e15d35ba674292f2028c43a37e14ee6d32689831b010fc8921ce5a"
     },
     {
+      "path": "配置工具/录制器开关.exe",
+      "size": 9216,
+      "sha256": "bb8b21d578e6e42de4913eccde9f9b74d3e50b9ee2ac7c93cee25b398c006f21"
+    },
+    {
       "path": "使用说明.md",
-      "size": 4331,
-      "sha256": "bfc19c7f1e98d04eb6867689212a8b3526a1daf6a0f747e9d3d043d860921630"
+      "size": 4437,
+      "sha256": "551f24cc5d79c3dee72a67368f414e0438a9989bad6db470d355263f2438fe4a"
     },
     {
       "path": "QTE录制清单.md",
-      "size": 3462,
-      "sha256": "ba79f92c950079aed5053835627b22e912ff67179fd2c032ba105995e01cef6f"
+      "size": 3672,
+      "sha256": "76c63b87d25b05f938cf1b6f164c890c61d9a44fb4b95fd9ba352cc1d6801078"
     },
     {
       "path": "probe.ini",
       "size": 10,
       "sha256": "4fbe02210a98b20051657120b011117845e29a458b4615308d40015a7e73a051"
+    },
+    {
+      "path": "hotkeys.ini",
+      "size": 106,
+      "sha256": "20ecf63223e070ac0c901ca5b6b123b162e82b4c1e262aa66c550fc1c53029c9"
     }
   ]
 }

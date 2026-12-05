@@ -178,7 +178,7 @@ with TemporaryDirectory() as folder:
     assert load_rows[-1]['hook'] == 'BP_GameInstance.EndPBZLoadingScreen'
 
     (out / 'probe.ini').unlink()
-    shutil.copy2(ROOT / 'probe.ini', scripts.parent / 'probe.ini')
+    (scripts.parent / 'probe.ini').write_text('Mode=batch\n', encoding='ascii')
     helper = scripts.parent / 'Tools/RecorderFeedback.exe'
     helper.parent.mkdir()
     helper.write_bytes(b'fixture')

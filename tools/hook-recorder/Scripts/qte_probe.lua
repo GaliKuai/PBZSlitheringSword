@@ -17,21 +17,12 @@ M.candidates={
     {name='Controller.QTEPressed',path=P..'PBZPlayerController:ChangeParam_QTEPressed',kind='controller'},
     {name='Controller.FinishByInput',path=P..'PBZPlayerController:FinishQTEByInputAction',kind='controller'},
     {name='Controller.FinishObject',path=P..'PBZPlayerController:FinishQTEObject',kind='controller'},
-    {name='ShachiWidget.Construct',path=W..'Construct',kind='widget',script=true},
-    {name='ShachiWidget.Shown',path=W..'OnExecutionWidgetShown',kind='widget',script=true},
-    {name='ShachiWidget.Destruct',path=W..'Destruct',kind='widget',script=true},
-    {name='ShachiWidget.StartVFX',path=W..'NS_QTE_Start_Event',kind='widget',script=true},
-    {name='ShachiWidget.SuccessVFX',path=W..'NS_QTE_Finish_Event',kind='widget',script=true},
-    {name='ShachiWidget.FailVFX',path=W..'NS_QTE_Fail_Event',kind='widget',script=true},
     {name='ShachiAbility.Activate',path='/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C:K2_ActivateAbility',kind='ability',script=true},
     {name='ShachiAbility.End',path='/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C:K2_OnEndAbility',kind='ability',script=true},
 }
-for _,name in ipairs({'GAA_ExecutionQTE','GAA_QTE','GAA_WaitQTEInput'})do
-    for _,event in ipairs({'Received_ActionBegin','Received_ActionEnd'})do
-        M.candidates[#M.candidates+1]={name=name..'.'..event,path=A..name..'.'..name..'_C:'..event,kind='action',script=true}
-    end
-end
-local function unwrap(x)local ok,v=pcall(function()return x:get()end);return ok and v or x end
+-- PuerTS-mixed widget hooks and unloaded QTE action stubs are excluded.
+-- A native wrapper around a forwarded/empty script thunk can crash before Lua.
+local function unwrap(x)local ok,v=pcall(function()return x:get()end);if ok then return v end;return x end
 local function valid(x)local ok,v=pcall(function()return x:IsValid()end);return ok and v==true end
 local function get(o,k)local ok,v=pcall(function()return o[k]end);if ok then return unwrap(v)end end
 local function text(x)
