@@ -122,30 +122,6 @@ function M.new(N,onDodgeStarted)
         return animation,length
     end
 
-    function self:prepareSidestep(c,attacker)
-        updateScope(c)
-        local direction=inputDirection(c)
-        if not direction then
-            local here,there=c.pawn:K2_GetActorLocation(),attacker:K2_GetActorLocation()
-            local right=c.pawn:GetActorRightVector()
-            local lateral=(there.X-here.X)*right.X+(there.Y-here.Y)*right.Y
-            direction=lateral>0 and 'left' or 'right'
-        end
-        local anim=N.valid(c.pawn.Mesh) and c.pawn.Mesh:GetAnimInstance()
-        if not N.valid(anim) then return end
-        local animation=donor(c,direction)
-        if not animation then return end
-        local animRef,assetRef=N.ref(anim),N.ref(animation)
-        return function()
-            local current=N.context()
-            if not current or not current.alive or current.scope~=c.scope or not N.softSword(current) then return end
-            local instance,asset=N.resolve(animRef),N.resolve(assetRef)
-            if not instance or not asset then return end
-            local montage=instance:PlaySlotAnimationAsDynamicMontage(asset,FName('DefaultSlot'),.035,.10,1,1,0,0)
-            if N.valid(montage) then N.log('AUTO DODGE side animation='..direction) end
-        end
-    end
-
     local function activeMontage(c,ability)
         local info=c.asc.LocalAnimMontageInfo
         if not info or not matches(N.object(info.AnimatingAbility),ability) then return end

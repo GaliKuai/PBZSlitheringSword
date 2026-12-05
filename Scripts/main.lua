@@ -1,4 +1,4 @@
--- 0.2.33-auto-dodge-dev. Spend momentum on an automatic sidestep.
+-- 0.2.32-stance-dodge-dev. Prioritize manual dodge from stance.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -16,7 +16,6 @@ end,function(context)
 end)
 local stance=dofile(dir..'stance_lock.lua').new(Native,core)
 local dodge=dofile(dir..'elegant_dodge.lua').new(Native,function(ability)stance:dodgeStarted(ability)end)
-local autoDodge=dofile(dir..'auto_dodge.lua').new(Native,core,dodge)
 local prompt=dofile(dir..'counter_prompt.lua').new(Native)
 local qteUI=dofile(dir..'pursuit_qte_ui.lua').new(Native)
 local qte=dofile(dir..'pursuit_qte.lua').new(Native,window,qteUI)
@@ -57,7 +56,6 @@ LoopInGameThreadWithDelay(50,function()
     end
     local c
     local ok,err=pcall(function()
-        autoDodge:cleanup()
         c=Native.context()
         protection:update(c)
         if window.armed then window:update(c)end
@@ -119,13 +117,6 @@ LoopInGameThreadWithDelay(1000,function()
             scope=c.scope;signature=nil;attempts=0
         end
         Native.update(c)
-        if not autoDodge.ready or not autoDodge.effect then
-            local installed,why=pcall(function()autoDodge:install()end)
-            if not installed and why~=autoDodge.installError then
-                autoDodge.installError=why
-                Native.log('AUTO DODGE install retry: '..tostring(why))
-            end
-        end
         if not stance.ready or not stance.breakHookReady then
             local installed,why=pcall(function()stance:install()end)
             if not installed and stanceError~=tostring(why) then
@@ -179,4 +170,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.33-auto-dodge-dev loaded; automatic momentum sidestep')
+Native.log('0.2.32-stance-dodge-dev loaded; manual dodge takes priority over stance')
