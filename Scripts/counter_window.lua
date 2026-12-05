@@ -35,11 +35,12 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         self.bridge=B.new(state,{validTarget=N.validTarget,activate=function(cc,t,edge,done)
             if t.kind=='red' then return red and red:activate(cc,state,t,done) or false end
             t.interruptCurrent=true
-            return N.activate(cc,t,edge,function(completed,valid,reason)
-                done(completed,valid)
+            return N.activate(cc,t,edge,function(completed,valid,reason,keepPayment)
+                done(completed,valid,keepPayment)
                 if self.core~=state then return end
                 self.note=completed=='started'and'追击中'or completed==true and'追击完成'or'追击取消'
-                N.log('WINDOW pursuit event='..tostring(completed)..' reason='..tostring(reason)..' energy='..state.energy)
+                N.log('WINDOW pursuit event='..tostring(completed)..' reason='..tostring(reason)
+                    ..' energy='..state.energy..' keep_payment='..tostring(keepPayment==true))
             end)
         end})
         self.bridge.scope=c.scope

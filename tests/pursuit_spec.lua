@@ -21,7 +21,7 @@ return function(P,C,B,cfg)
         local p,n,c,e,t,a,i,f,done=setup();p:request(c,t,e,done)
         eq(p:activated(c,{},i),false);eq(p:activated(c,a,{target={},activation=2}),false)
         p:activated(c,a,i);eq(p:ended(c,a,{target=t.target,activation=3},false),false);eq(#f,1)
-        p:ended(c,a,i,true);eq(f[2][1],false)
+        p:ended(c,a,i,true);eq(f[2][1],false);eq(f[2][4],true)
     end)
     test('激活前目标死亡无敌超距、装备变化均不提交',function()
         for _,reason in ipairs({'dead','invulnerable','range','equipment'})do
@@ -36,8 +36,12 @@ return function(P,C,B,cfg)
     end)
     test('确认超时释放，完成超时只取消自身施放',function()
         local p,n,c,e,t,a,i,f,done=setup();p:request(c,t,e,done);c.now=2;p:update(c);eq(f[1][1],false);eq(p.pending,nil)
-        p,n,c,e,t,a,i,f,done=setup();local cancels=0;n.cancelOwned=function(_,r)eq(r.activation,2);cancels=cancels+1 end
-        p:request(c,t,e,done);p:activated(c,a,i);c.now=32;p:update(c);eq(cancels,1);eq(f[2][1],false)
+        p,n,c,e,t,a,i,f,done=setup();local cancels=0;n.cancelOwned=function(ctx,r)
+            eq(r.activation,2);cancels=cancels+1
+            eq(p:ended(ctx,a,i,true),true)
+        end
+        p:request(c,t,e,done);p:activated(c,a,i);c.now=32;p:update(c);eq(cancels,1);eq(f[2][1],false);eq(f[2][4],nil)
+        eq(f[2][3],'completion timeout');eq(#f,2)
     end)
     test('死亡换世界释放，迟到回调不能影响新事务',function()
         local p,n,c,e,t,a,i,f,done=setup();p:request(c,t,e,done);c.scope='world2';p:update(c)

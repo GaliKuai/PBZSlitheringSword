@@ -1,13 +1,13 @@
--- One native pursuit transaction. Only a matching activation and noncancelled
--- end can settle the caller's resource transaction. No timers count as success.
+-- One native pursuit transaction. A matching activation authenticates the
+-- move even if its end callback carries a cancellation flag.
 local M={}
 function M.new(N)
     local p={serial=0}
-    local function finish(self,ok,reason)
+    local function finish(self,ok,reason,keepPayment)
         local r=self.pending;if not r then return end
         self.pending=nil
         N.release(r)
-        r.done(ok,ok,reason)
+        r.done(ok,ok,reason,keepPayment)
     end
     function p:request(c,token,edge,done)
         if self.pending or token.kind~='pursuit' or not edge or edge.scope~=c.scope then return false end
@@ -42,7 +42,8 @@ function M.new(N)
             or info.activation~=r.activation then return false end
         -- Activation already authenticated class, source, executor and target.
         -- Blueprint cleanup may clear those fields before this post callback.
-        if cancelled then finish(self,false,'native cancelled')
+        if r.cancelReason then finish(self,false,r.cancelReason)
+        elseif cancelled then finish(self,false,'native cancelled after verified start',true)
         elseif N.completed and not N.completed(c,r)then finish(self,false,'native completion audit failed')
         else finish(self,true,'native completed')end
         return true
@@ -56,13 +57,14 @@ function M.new(N)
             if c.now>=r.ackDeadline then finish(self,false,'activation unconfirmed')end
         elseif c.now>=r.finishDeadline then
             -- Cancel only our confirmed instance+activation, never another cast.
-            N.cancelOwned(c,r);finish(self,false,'completion timeout')
+            self:cancel(c,'completion timeout')
         end
     end
     function p:cancel(c,reason)
         local r=self.pending;if not r then return end
+        r.cancelReason=reason or 'cancelled'
         if c and c.scope==r.scope and r.started then N.cancelOwned(c,r)end
-        finish(self,false,reason or'cancelled')
+        if self.pending==r then finish(self,false,r.cancelReason) end
     end
     return p
 end

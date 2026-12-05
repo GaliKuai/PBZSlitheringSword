@@ -184,7 +184,7 @@ return function(W,C,B,cfg)
             eq(n.grants,confirmed and 1 or nil);eq(s.core.energy,confirmed and 100 or 200)
         end
     end)
-    test('原生拒绝或中断追击时只返还一次已扣势能',function()
+    test('追击起手前失败只返还一次，确认起手后的原生取消保留扣费',function()
         for _,outcome in ipairs({'rejected','unconfirmed','cancelled','prompt_failed'}) do
             local s,n,c,a,target,bullet=setup();s:arm(c)
             if outcome=='prompt_failed' then
@@ -199,10 +199,11 @@ return function(W,C,B,cfg)
                 if outcome~='rejected' then
                     eq(s.core.energy,100)
                     if outcome=='cancelled' then n.done('started',true) end
-                    n.done(false,false);n.done(false,false)
+                    local keepPayment=outcome=='cancelled'
+                    n.done(false,false,'native end',keepPayment);n.done(false,false,'native end',keepPayment)
                 end
             end
-            eq(s.core.energy,200);eq(s.core.pursuitPayment,nil)
+            eq(s.core.energy,outcome=='cancelled' and 100 or 200);eq(s.core.pursuitPayment,nil)
         end
     end)
     return rows,count

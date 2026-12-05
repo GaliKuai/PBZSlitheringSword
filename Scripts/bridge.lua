@@ -54,10 +54,10 @@ function M.new(core,native)
         -- The native activation may call back synchronously. Queue completion
         -- until confirmChoice has committed the corresponding state transition.
         self.pending[t.id]={token=t,scope=c.scope,arming=true,results={}}
-        local ok,accepted=pcall(need('activate'),c,t,self.edge,function(completed,targetValid)
+        local ok,accepted=pcall(need('activate'),c,t,self.edge,function(completed,targetValid,keepPayment)
             local p=self.pending[t.id];if not p or p.scope~=self.scope then return end
-            if p.arming then p.results[#p.results+1]={completed,targetValid};return end
-            self:choiceEnd(t,completed,targetValid)
+            if p.arming then p.results[#p.results+1]={completed,targetValid,keepPayment};return end
+            self:choiceEnd(t,completed,targetValid,keepPayment)
         end)
         local p=self.pending[t.id]
         if not ok or(accepted~=true and accepted~='pending')then
@@ -65,11 +65,11 @@ function M.new(core,native)
         end
         if accepted==true then core:confirmChoice(t,true);p.started=true end
         p.arming=false
-        for _,result in ipairs(p.results)do self:choiceEnd(t,result[1],result[2])end
+        for _,result in ipairs(p.results)do self:choiceEnd(t,result[1],result[2],result[3])end
         p.results={}
         return true
     end
-    function b:choiceEnd(t,completed,targetValid)
+    function b:choiceEnd(t,completed,targetValid,keepPayment)
         local p=self.pending[t.id];if not p then return end
         if completed=='started'then
             if not p.started then p.started=core:confirmChoice(t,true)end
@@ -80,7 +80,7 @@ function M.new(core,native)
             core:confirmChoice(t,false);self.pending[t.id]=nil;return
         end
         self.pending[t.id]=nil
-        if t.kind=='pursuit'then core:finishPursuit(t,completed,targetValid)
+        if t.kind=='pursuit'then core:finishPursuit(t,completed,targetValid,keepPayment)
         elseif t.kind=='red'then core:finishDance(completed)end
     end
     function b:damageBegin(c,segment,weapon,eligible,isCounter,castId)

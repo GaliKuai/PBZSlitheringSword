@@ -134,10 +134,10 @@ function M.new(config)
         else self.mode='blue_pending';self.pending=self.cfg.pendingSeconds end
         return true
     end
-    function s:finishPursuit(token,completed,targetValid)
+    function s:finishPursuit(token,completed,targetValid,keepPayment)
         if self.mode~='pursuit'or self.selection~=token or token.generation~=self.generation then return false end
         local success=completed and targetValid
-        local paid=self:settlePursuitPayment(token.window,success)
+        local paid=self:settlePursuitPayment(token.window,success or keepPayment==true)
         if success and not paid then self.energy=math.max(0,self.energy-M.SEGMENT) end
         self.selection=nil;self.mode='purple';return true
     end
