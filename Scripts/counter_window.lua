@@ -2,6 +2,7 @@
 -- perfect result, target, end and pursuit completion must come from native events.
 -- Post-counter protection is granted only for a valid pursuit opportunity.
 local M={}
+local QTE_DELAY=0.5
 function M.new(N,C,B,cfg,protection)
     local s={armed=false,note=''}
     function s:clear(reason,c)
@@ -60,8 +61,9 @@ function M.new(N,C,B,cfg,protection)
         cast.success=true;cast.edge=edge;cast.bullet=bulletRef;self.note='完美反击中'
         N.log('WINDOW counter perfect target='..targetRef.path..' activation='..count..' weapon='..edge.id)
         local tier=self.core.counter.tier
+        if tier>=2 then cast.showAt=c.now+QTE_DELAY end
         if tier>=2 and N.validTarget(c,targetRef) then
-            cast.offer={target=targetRef,tier=tier}
+            cast.offer={target=targetRef,tier=tier,showAt=cast.showAt}
             N.log('WINDOW early QTE available activation='..count)
         end
         return true
@@ -88,6 +90,8 @@ function M.new(N,C,B,cfg,protection)
                 pursuitWindow=cast.offer
                 self.core.window=pursuitWindow
             end
+            pursuitWindow.showAt=cast.showAt
+            pursuitWindow.untilTime=pursuitWindow.untilTime+math.max(0,pursuitWindow.showAt-c.now)
             self.note=pursuitWindow.buffered and '正在接出追击' or '追击窗口'
             N.log('WINDOW opened tier='..pursuitWindow.tier..' target='..pursuitWindow.target.path
                 ..' seconds='..(pursuitWindow.untilTime-c.now))
@@ -99,6 +103,7 @@ function M.new(N,C,B,cfg,protection)
         if not self:touch(c)then return false end
         local cast=self.cast
         if offer and cast and offer==cast.offer then
+            if c.now<offer.showAt then return false end
             if offer.buffered or not N.validTarget(c,offer.target) or not N.equipped(c,cast.edge) then return false end
             offer.buffered=true
             self.note='正在接出追击'
@@ -107,6 +112,7 @@ function M.new(N,C,B,cfg,protection)
         end
         local w=self.core.window
         if offer and offer~=w then return false end
+        if w and w.showAt and c.now<w.showAt then return false end
         if w then
             w.buffered=nil
             self.note='追击窗口'
@@ -145,9 +151,11 @@ function M.new(N,C,B,cfg,protection)
         if not self.armed then return ''end
         local core=self.core;local w=core.window
         local message=self.note
-        if w and not core.selection and not w.buffered then
-            message=string.format('追击 · 影之武装  %.1fs',math.max(0,w.untilTime-c.now))
-        elseif self.cast and self.cast.offer and not self.cast.offer.buffered then
+        if w and w.showAt and c.now<w.showAt then
+            message='完美反击'
+        elseif w and not core.selection and not w.buffered then
+            message='追击 · 影之武装'
+        elseif self.cast and self.cast.offer and c.now>=self.cast.offer.showAt and not self.cast.offer.buffered then
             message='追击 · 按影之武装立即接招'
         end
         return string.format('追击窗口测试 · 势能 %.0f/300\n%s',core.energy,message)

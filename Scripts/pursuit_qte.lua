@@ -17,6 +17,7 @@ function M.new(N,window,UI)
         local core=window.core
         local w=core and (core.window or window.cast and window.cast.offer)
         return window.armed and c and c.alive and c.scope==window.scope and w and not core.selection
+            and (not w.showAt or c.now>=w.showAt)
             and (not w.untilTime or c.now<w.untilTime) and N.validTarget(c,w.target)and not self.paused and w or nil
     end
     function s:choose(c,source,fromBuffer)

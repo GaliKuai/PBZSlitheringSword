@@ -1,7 +1,5 @@
--- The native countdown and the immediately visible binding use distinct
--- owned widgets so the countdown animation cannot fade the binding in.
+-- Render the native binding and remaining time without an entrance animation.
 local M={}
-local COUNTDOWN='/PBZCombatAsset/Config/WG_ExecutePoint_ShachiWeapon.WG_ExecutePoint_ShachiWeapon_C'
 local GLYPH='/Game/PBZContent/UI/Foundation/Widgets/InputActionWidget.InputActionWidget_C'
 function M.new(N)
     local s={serial=0}
@@ -19,8 +17,7 @@ function M.new(N)
     end
     function s:remove()
         if N.valid(self.widget)then self.widget:RemoveFromParent()end
-        if N.valid(self.countdown)then self.countdown:RemoveFromParent()end
-        self.widget=nil;self.countdown=nil;self.window=nil;self.scope=nil;self.projected=nil
+        self.widget=nil;self.timer=nil;self.lastTime=nil;self.window=nil;self.scope=nil;self.projected=nil
     end
     function s:show(c,w,input,preview)
         self:remove()
@@ -43,6 +40,18 @@ function M.new(N)
         slot:SetPosition({X=32,Y=32})
         slot:SetAlignment({X=.5,Y=.5})
         slot:SetSize({X=40,Y=40})
+        if not preview then
+            local timer=make(asset('/Script/UMG.TextBlock'),tree,'Timer')
+            timer.Font.Size=14
+            timer:SetJustification(1)
+            timer:SetShadowColorAndOpacity({R=0,G=0,B=0,A=1})
+            timer:SetShadowOffset({X=1,Y=1})
+            timer:SetVisibility(2)
+            local timerSlot=canvas:AddChildToCanvas(timer)
+            timerSlot:SetPosition({X=0,Y=54})
+            timerSlot:SetSize({X=64,Y=22})
+            self.timer=timer
+        end
         attach(widget,64,10)
         icon:SetPBZInputAction(input)
         icon:SetVisibility(4)
@@ -50,26 +59,18 @@ function M.new(N)
         self.scope=c.scope;self.window=w
         N.log('QTE independent glyph created; preview='..tostring(preview==true)..'; early='..tostring(w.untilTime==nil))
     end
-    function s:startCountdown(c,w)
-        local lib=assert(N.find('/Script/UMG.Default__WidgetBlueprintLibrary'))
-        local countdown=lib:Create(c.pc,asset(COUNTDOWN),c.pc)
-        assert(N.valid(countdown),'native pursuit countdown creation failed')
-        self.countdown=countdown
-        attach(countdown,160,9)
-        local nativeIcon=countdown.InputActionWidget
-        if N.valid(nativeIcon)then nativeIcon:SetVisibility(1)end
-        local animation=countdown.AI_ExecutePointTriggerCountdownStart
-        assert(N.valid(animation),'native pursuit countdown animation unavailable')
-        local length=animation:GetEndTime()
-        assert(length>0,'native pursuit countdown has no duration')
-        local remaining=math.max(.001,w.untilTime-c.now)
-        countdown:PlayAnimation(animation,0,1,0,length/remaining,false)
-    end
     function s:update(c,w,input,paused,preview)
-        if self.window~=w or self.scope~=c.scope or not N.valid(self.widget)then self:show(c,w,input,preview)end
         local actor=N.resolve(w.target)
         if not actor then self:remove();return false end
-        if not preview and w.untilTime and not self.countdown then self:startCountdown(c,w)end
+        if self.window~=w or self.scope~=c.scope or not N.valid(self.widget)then self:show(c,w,input,preview)end
+        if self.timer and w.untilTime then
+            local remaining=string.format('%.1f',math.ceil(math.max(0,w.untilTime-c.now)*10)/10)
+            if self.lastTime~=remaining then
+                self.timer:SetText(FText(remaining))
+                self.timer:SetVisibility(4)
+                self.lastTime=remaining
+            end
+        end
         local position=actor:K2_GetActorLocation();position.Z=position.Z+100
         local screen={X=0,Y=0}
         local projected
@@ -79,10 +80,8 @@ function M.new(N)
         else projected=c.pc:ProjectWorldLocationToScreen(position,screen,true)end
         local visibility=projected and not paused and 4 or 2
         self.widget:SetVisibility(visibility)
-        if self.countdown then self.countdown:SetVisibility(visibility)end
         if projected then
             self.widget:SetPositionInViewport(screen,true)
-            if self.countdown then self.countdown:SetPositionInViewport(screen,true)end
             if not self.projected then N.log('QTE positioned x='..screen.X..' y='..screen.Y..' preview='..tostring(preview==true));self.projected=true end
         end
         return projected and not paused

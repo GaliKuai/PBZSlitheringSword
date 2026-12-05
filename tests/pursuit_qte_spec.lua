@@ -93,7 +93,7 @@ return function(Q)
     end)
     test('早亮提示接收一次武装输入，收招后的第一轮更新交给追击',function()
         local q,n,w,ui,c,f,h,input,a=setup()
-        local offer=w.core.window;w.core.window=nil;offer.untilTime=nil
+        local offer=w.core.window;w.core.window=nil;offer.untilTime=nil;offer.showAt=1.5
         w.cast={offer=offer}
         local dispatch=w.choose
         function w:choose(context,chosen)
@@ -105,7 +105,8 @@ return function(Q)
         function w:interrupt(context,chosen)
             eq(context,c);eq(chosen,offer);self.interruptRequested=true
         end
-        q:update(c);eq(q.visible,true)
+        q:update(c);eq(q.visible,false);eq(ui.updates,0)
+        c.now=1.5;q:update(c);eq(q.visible,true)
         h[EVENT].pre({},c.asc,input);eq(offer.buffered,true);eq(q.visible,false)
         eq(h[CAN].pre(a),false)
         q:update(c);eq(w.interruptRequested,true);eq(w.choices,0)
