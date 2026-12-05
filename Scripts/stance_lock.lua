@@ -275,7 +275,7 @@ function M.new(N,core)
         return fresh
     end
 
-    function s:update(c,contextError)
+    function s:update(c,contextError,danceActive)
         if not self:trackScope(c,contextError) or not self.ready then return end
         if not self.rawGuard and not core.locked then
             self.crouchBaseline=false
@@ -334,6 +334,10 @@ function M.new(N,core)
             end
         end
         if not core.locked then return end
+        if danceActive then
+            waitFor('sword_dance_active')
+            return
+        end
         if self.dodgeAction then
             local dodge=N.resolve(self.dodgeAction)
             if dodge and dodge.bIsActive then

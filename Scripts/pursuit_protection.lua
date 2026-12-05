@@ -5,7 +5,7 @@ local DAMAGE_MULTIPLIER=.4
 local COUNTER_FAILSAFE=30
 local DANCE_FAILSAFE=15
 local ENDURE_TAG='CharacterState.Hitreact.Endure.Stand.Abstract.Hun.ShachiAttack'
-local DANCE_ENDURE_TAG='CharacterState.Hitreact.Endure.Stand.Abstract.Hun.HeavyWeaponAttack'
+local DANCE_ENDURE_TAG='CharacterState.Hitreact.Endure.Stand.Abstract.Hun.Ultimate'
 local ATTRIBUTES={'TakenReductionMultiplier_Physical','TakenReductionMultiplier_Elemental'}
 local EFFECT_PATH='/PBZCombatAsset/Config/AttributesModifyEffect/'
 local function near(actual,expected,tolerance)
@@ -151,7 +151,7 @@ function M.new(N,Spec)
             N.log('RED five-hit endure failed: '..tostring(why))
             return false
         end
-        N.log('RED five-hit endure granted activation='..entry.activation)
+        N.log('RED five-hit Ultimate endure granted activation='..entry.activation)
         return true
     end
     function s:endDance(entry)

@@ -40,7 +40,7 @@ return function(P)
         local combat={}
         function combat:ApplyAbstractEndure(pawn,tag,duration)
             eq(pawn,c.pawn)
-            local dance=tag.TagName=='CharacterState.Hitreact.Endure.Stand.Abstract.Hun.HeavyWeaponAttack'
+            local dance=tag.TagName=='CharacterState.Hitreact.Endure.Stand.Abstract.Hun.Ultimate'
             if not dance then eq(tag.TagName,'CharacterState.Hitreact.Endure.Stand.Abstract.Hun.ShachiAttack') end
             eq(duration,dance and 15 or state.counter and 30 or 1.5)
             return create(state.badDuration and .25 or duration)

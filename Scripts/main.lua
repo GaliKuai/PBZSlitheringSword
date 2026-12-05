@@ -1,4 +1,4 @@
--- 0.2.29-momentum-dev. Native defense rewards and five-hit speed.
+-- 0.2.30-dance-handoff-dev. Native fifth slash and battle protection.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -63,7 +63,9 @@ LoopInGameThreadWithDelay(50,function()
         Native.update(c)
     end)
     if not ok then Native.log('WINDOW update failed: '..tostring(err));window:clear('update failed',c)end
-    local stanceOK,stanceWhy=pcall(function()stance:update(c,not c and not ok and err or nil)end)
+    local stanceOK,stanceWhy=pcall(function()
+        stance:update(c,not c and not ok and err or nil,red.dance~=nil)
+    end)
     if not stanceOK and tostring(stanceWhy)~=stanceError then
         stanceError=tostring(stanceWhy)
         Native.log('STANCE update failed: '..stanceError)
@@ -168,4 +170,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.29-momentum-dev loaded; colored defense rewards and five-hit attack speed')
+Native.log('0.2.30-dance-handoff-dev loaded; fifth-slash red handoff and Ultimate endure')
