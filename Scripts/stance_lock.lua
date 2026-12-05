@@ -76,6 +76,7 @@ function M.new(N,core)
         self.suspended=false
         self.breakSuspended=false
         self.breakAction=nil
+        self.dodgeAction=nil
         self.recovery=nil
         local ability=activeStance()
         if release and ability then
@@ -96,6 +97,7 @@ function M.new(N,core)
         self.stance=nil
         self.breakSuspended=false
         self.breakAction=nil
+        self.dodgeAction=nil
         self.recovery=nil
         self.lastCrouch=nil
         self.crouchBaseline=false
@@ -169,7 +171,7 @@ function M.new(N,core)
         local ability=N.object(context)
         local c=N.context()
         if not owns(c,ability) or not s:trackScope(c) or not core.locked or not N.sameRef(s.stance,ability) then return end
-        if s.breakSuspended or tag(c,'CharacterState.Stand.Break')
+        if s.breakSuspended or s.dodgeAction or tag(c,'CharacterState.Stand.Break')
             or tag(c,'CharacterState.AbilityState.InSpecialPerform') then return end
         if ability.bIsActive then ability['Stance Key Down']=true end
     end
@@ -191,6 +193,15 @@ function M.new(N,core)
         suspendForBreak(nil)
         s.breakAction=N.ref(ability)
         trace('NATIVE_START','break_escape_started',ability.ActivationCount)
+    end
+    function s:dodgeStarted(ability)
+        if not core.locked then return end
+        local c=N.context()
+        if not owns(c,ability) or not self:trackScope(c) or not core.locked or not N.softSword(c) then return end
+        local first=not self.dodgeAction
+        self.dodgeAction=N.ref(ability)
+        self.nextResume=nil
+        if first then trace('SUSPEND','dodge_started',N.path(ability:GetClass())) end
     end
     local function hook(path,callback)
         if s.hooks[path] then return true end
@@ -320,6 +331,15 @@ function M.new(N,core)
             if N.valid(movement) and movement.bWantsToCrouch then movement.bWantsToCrouch=false end
         end
         if not core.locked then return end
+        if self.dodgeAction then
+            local dodge=N.resolve(self.dodgeAction)
+            if dodge and dodge.bIsActive then
+                waitFor('dodge_active')
+                return
+            end
+            self.dodgeAction=nil
+            startRecovery(c,'dodge_ended')
+        end
         local ability=activeStance()
         if ability then
             if self.recovery and (not self.lastResume or c.now-self.lastResume>=RESTART_GRACE) then

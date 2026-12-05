@@ -25,7 +25,7 @@ local function side(x,y)
     end
 end
 
-function M.new(N)
+function M.new(N,onDodgeStarted)
     local self={hooks={},assets={}}
     local scope,cast
     local function matches(object,other)
@@ -58,6 +58,7 @@ function M.new(N)
 
     local function activated(ability)
         if not N.valid(ability) then return end
+        if onDodgeStarted then onDodgeStarted(ability) end
         local stage=STAGES[N.path(ability:GetClass())]
         if not stage then return end
         local c=N.context()

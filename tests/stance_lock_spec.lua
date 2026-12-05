@@ -110,6 +110,32 @@ return function(Stance,Core,cfg)
         eq(attempts,5);eq(core.locked,true);eq(s.nextResume,nil)
         press(5);eq(core.locked,false)
     end)
+    test('连续闪避结束后恢复架势，原生暂拒时等待重试',function()
+        local s,core,c,h,passive,a,press,_,_,logs=setup()
+        h['On Stance Key Down'](passive);s:update(c);press(1.2)
+        h['On Stance Key Release'](passive)
+        local function dodge(name)
+            return {name=name,bIsActive=true,GetAddress=function(self)return self end,
+                GetClass=function(self)return self end,GetAvatarActorFromActorInfo=function()return c.pawn end}
+        end
+        local first,second=dodge('dodge 1'),dodge('dodge 2')
+        a.bIsActive=false;h.K2_OnEndAbility(a,true);s:dodgeStarted(first)
+        c.now=1.5;s:update(c);eq(c.asc.resumes,nil)
+        s:dodgeStarted(second);first.bIsActive=false
+        c.now=2;s:update(c);eq(c.asc.resumes,nil);eq(core.locked,true)
+        second.bIsActive=false;c.now=2.1;s:update(c)
+        local nativeResume=c.asc.TryActivateAbilityByClass
+        local rejected=0
+        function c.asc:TryActivateAbilityByClass(class,remote)
+            if rejected==0 then rejected=1;return false end
+            return nativeResume(self,class,remote)
+        end
+        c.now=2.25;s:update(c);eq(rejected,1);eq(core.locked,true);eq(c.asc.resumes,nil)
+        c.now=2.5;s:update(c);eq(c.asc.resumes,1);eq(core.locked,true);eq(core.rawLB,false)
+        local messages=table.concat(logs,'\n')
+        eq(messages:find('STANCE RETAIN id=1 reason=dodge_ended',1,true)~=nil,true)
+        eq(messages:find('STANCE EXIT ',1,true),nil)
+    end)
     test('处决暂时让出架势，收招后沿用原锁定并保留真实防御状态',function()
         local s,core,c,h,passive,a,press,tags=setup()
         h['On Stance Key Down'](passive);s:update(c);press(1.2)
