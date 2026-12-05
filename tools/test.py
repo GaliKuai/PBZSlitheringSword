@@ -26,6 +26,8 @@ hud,hud_count=module('tests/hud_visibility_spec.lua')(module('Scripts/hud_visibi
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in hud.values());count+=hud_count
 equipment,equipment_count=module('tests/hud_equipment_spec.lua')(module('Scripts/hud_equipment.lua'),module('Scripts/hud_visibility.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in equipment.values());count+=equipment_count
+qte,qte_count=module('tests/pursuit_qte_spec.lua')(module('Scripts/pursuit_qte.lua'))
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in qte.values());count+=qte_count
 syntax=[]
 for p in (ROOT/'Scripts').glob('*.lua'):
     lua.execute('assert(load(...))',p.read_text('utf-8'));syntax.append(p.name)

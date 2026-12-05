@@ -1,4 +1,4 @@
--- 0.2.3-counter-fix-dev. Visible three-segment meter and opt-in counter-window test.
+-- 0.2.4-qte-dev. Visible three-segment meter and opt-in counter-window test.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -8,12 +8,14 @@ local validation=dofile(dir..'pursuit_validation.lua').new(Native,Core,Bridge,cf
 local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg)
 local counter=dofile(dir..'counter_native.lua').new(Native,window)
 local prompt=dofile(dir..'counter_prompt.lua').new(Native)
+local qteUI=dofile(dir..'pursuit_qte_ui.lua').new(Native)
+local qte=dofile(dir..'pursuit_qte.lua').new(Native,window,qteUI)
 local hud=dofile(dir..'hud.lua').new(Native,cfg)
 RegisterKeyBind(Key.F9,function()
     ExecuteInGameThread(function()
         local ok,err=pcall(function()
             local c=Native.context()
-            if window.armed then window:choose(c)else validation:request(c)end
+            if window.armed then Native.log('F9 window choice retired; use original execution action')else validation:request(c)end
         end)
         if not ok then Native.log('VALIDATION failed: '..tostring(err))end
     end)
@@ -39,6 +41,8 @@ LoopInGameThreadWithDelay(50,function()
         Native.update(c)
     end)
     if not ok then Native.log('WINDOW update failed: '..tostring(err));window:clear('update failed',c)end
+    local qteOK,qteWhy=pcall(function()qte:update(c)end)
+    if not qteOK then pcall(function()qte:fail(c,qteWhy)end)end
     if not prompt.failed then
         local shown,why=pcall(function()prompt:update(c,window:prompt(c),window.core and window.core.window~=nil)end)
         if not shown then prompt.failed=true;Native.log('WINDOW prompt failed; event logic retained: '..tostring(why));pcall(function()prompt:remove()end)end
@@ -86,4 +90,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.3-counter-fix-dev loaded; visible three-segment meter; F10 cycles counter-window test 2 segments / 3 segments / off; F9 chooses pursuit when armed, direct validation otherwise; native protection/damage and full gameplay gated')
+Native.log('0.2.4-qte-dev loaded; visible three-segment meter; F10 cycles counter-window test 2 segments / 3 segments / off; window uses original IA_Execution and native pursuit QTE; F9 is direct validation only when test mode is off; native protection/damage and full gameplay gated')

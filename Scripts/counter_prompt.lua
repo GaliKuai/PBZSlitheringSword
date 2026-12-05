@@ -18,10 +18,10 @@ function M.new(N)
             local tree=make('WidgetTree',widget,'Tree');widget.WidgetTree=tree
             local canvas=make('CanvasPanel',tree,'Canvas');tree.RootWidget=canvas
             local label=make('TextBlock',tree,'Label');self.text=label
-            label.Font.Size=22;label:SetJustification(1)
+            label.Font.Size=14;label:SetJustification(1)
             label:SetShadowColorAndOpacity({R=0,G=0,B=0,A=1});label:SetShadowOffset({X=1,Y=1})
             local slot=canvas:AddChildToCanvas(label)
-            slot:SetAnchors({Minimum={X=.5,Y=.72},Maximum={X=.5,Y=.72}})
+            slot:SetAnchors({Minimum={X=.5,Y=.84},Maximum={X=.5,Y=.84}})
             slot:SetPosition({X=-300,Y=0});slot:SetSize({X=600,Y=95})
             widget:SetVisibility(4);assert(widget:AddToPlayerScreen(8),'counter prompt viewport attach failed')
             self.scope=c.scope;N.log('WINDOW prompt ready; own viewport widget')
