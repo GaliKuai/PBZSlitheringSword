@@ -1,0 +1,77 @@
+{
+  "version": "1.3.0-qte",
+  "mode": "qte",
+  "candidates": 28,
+  "max_seconds": 90,
+  "event_cap": 1024,
+  "per_candidate_cap": 128,
+  "hotkeys": "[ start / ] stop",
+  "existing_recordings_preserved": true,
+  "hotkeys_byte_preserved": true,
+  "backup": "D:\\CodeXWork\\影之刃零mod\\backups\\hook-qte-20261205-112415",
+  "game_sha256": "044f0c0436ea59b09c542a06cf7efda6d79513c6694e8718c5dfff57745d4bf7",
+  "installed_verified": true,
+  "runtime_started": false,
+  "tests": [
+    "existing weapons/load/batch regression passed",
+    "qte fixture start/stop/export passed"
+  ],
+  "package_sha256": "fdabf049279b221acf028d9a3dbf3610ff533d336f34c5e55bc5bf3c20618fb9",
+  "files": [
+    {
+      "path": "Scripts/feedback.lua",
+      "size": 855,
+      "sha256": "7ec1be8460fef24763559807de3bd5b7d1725c4a577f1bda897f3c9a334c0382"
+    },
+    {
+      "path": "Scripts/hotkeys.lua",
+      "size": 2349,
+      "sha256": "eee06cc3bc52f3c1d873fc204f9e9947d4a388a1646b4b4d7d7847e6e218630a"
+    },
+    {
+      "path": "Scripts/log_window.lua",
+      "size": 1967,
+      "sha256": "8d673af4b526bc941968ea46126449e301b2cdd59225e75caf75802b3f9f0d4d"
+    },
+    {
+      "path": "Scripts/main.lua",
+      "size": 16439,
+      "sha256": "48cd9ceae0c91c7eef5347865ab5ae92dffd3043abd9aa663d30c9851a302513"
+    },
+    {
+      "path": "Scripts/probe_candidates.lua",
+      "size": 1675,
+      "sha256": "81cc4bb40334015824c1ea3a1a07e9c3bdeee50845fb187ea556b27c4cf6823f"
+    },
+    {
+      "path": "Scripts/qte_probe.lua",
+      "size": 7614,
+      "sha256": "0ce229ae810ec2aa6f06777de8ff9ac84103593c3b9c1205ea60cd742bc506b1"
+    },
+    {
+      "path": "Tools/RecorderFeedback.exe",
+      "size": 11776,
+      "sha256": "b6efae6b5d0e8df44d4a7450d1e1daf0820efdf441a69f9841a51450a745aa28"
+    },
+    {
+      "path": "配置工具/录制热键配置.exe",
+      "size": 14848,
+      "sha256": "77af372210e15d35ba674292f2028c43a37e14ee6d32689831b010fc8921ce5a"
+    },
+    {
+      "path": "使用说明.md",
+      "size": 4331,
+      "sha256": "bfc19c7f1e98d04eb6867689212a8b3526a1daf6a0f747e9d3d043d860921630"
+    },
+    {
+      "path": "QTE录制清单.md",
+      "size": 3462,
+      "sha256": "ba79f92c950079aed5053835627b22e912ff67179fd2c032ba105995e01cef6f"
+    },
+    {
+      "path": "probe.ini",
+      "size": 10,
+      "sha256": "4fbe02210a98b20051657120b011117845e29a458b4615308d40015a7e73a051"
+    }
+  ]
+}
