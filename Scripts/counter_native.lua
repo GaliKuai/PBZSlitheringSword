@@ -12,7 +12,7 @@ local STRONG='Deflect.Result.PerfectCounter'
 local END=BASE..':K2_OnEndAbility'
 local BULLET_ROOT='/PBZCombatAsset/ActorData/Players/Hun/BulletData/SlitheringSword/Attack/'
 local DAMAGE_TAGS={'Damage.Attack.Target.PhysicalDamage','Damage.Attack.Target.ElementDamage'}
-function M.new(N,window,onGuard)
+function M.new(N,window,onGuard,onBulletInitialized)
     local s={hooks={},callbacks={}}
     local function same(a,b)return N.valid(a)and N.valid(b)and a:GetAddress()==b:GetAddress()and N.path(a)==N.path(b)end
     function N.softSword(c)
@@ -178,7 +178,10 @@ function M.new(N,window,onGuard)
         install(BASE..':EventReceived_25CB3F1A437D802844DC89B1E1C792DA',observeEvent,false)
         install(BASE..':EventReceived_12F1E8BF48B75178D37251812C563920',observeEvent,false)
         install('/Script/SGameCombatSystem.BulletModuleBase:OnBulletInitialized',
-            function(context)scaleCounterBullet(context,true)end,true)
+            function(context)
+                scaleCounterBullet(context,true)
+                if onBulletInitialized then onBulletInitialized(context) end
+            end,true)
         for _,name in ipairs({'GetModifiedAttackData','DealDamageToAvatar','DealDamageCustom','TryAttack'}) do
             install('/Script/SGameCombatSystem.BulletAttackModule:'..name,
                 function(context)scaleCounterBullet(context,false)end,true,true)

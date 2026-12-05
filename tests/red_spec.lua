@@ -101,6 +101,24 @@ return function(Core,Red,Bridge,cfg)
         c.now=2;hooks[HEAVY..':K2_OnEndAbility'](dance,true)
         eq(state.mode,'purple');eq(state.energy,300);eq(state.pending,0)
     end)
+    test('第五斩之后的原生取消允许预输入攻击带着红色衔接',function()
+        local c,state,bridge,hooks,dance,attack,phase,task,red,window=setup()
+        local stem='B_Hun_SlitheringSword_Potential_05'
+        local bullet={BulletSourceAbility=dance,BulletOwnerAvatar=c.pawn}
+        local module={GetClass=function()return '/Script/PBZCombatAsset.PBZ_BulletAttackModule'end,
+            Bullet=bullet,BulletData='/PBZCombatAsset/ActorData/Players/Hun/BulletData/SlitheringSword/Attack/'..stem..'.'..stem}
+        eq(bridge:choice(c,'red'),true)
+        bullet.BulletSourceAbility=attack;red:observeDanceBullet(module);eq(red.dance.lastSlash,nil)
+        bullet.BulletSourceAbility=dance;bullet.BulletOwnerAvatar={}
+        red:observeDanceBullet(module);eq(red.dance.lastSlash,nil)
+        bullet.BulletOwnerAvatar=c.pawn;red:observeDanceBullet(module);eq(red.dance.lastSlash,true)
+        c.now=3;hooks[ATTACK_PHASE](phase)
+        eq(state.mode,'red_dance');eq(task.writes,0)
+        hooks[HEAVY..':K2_OnEndAbility'](dance,true)
+        eq(state.mode,'red_pending');eq(state.energy,300)
+        red:update(c,window)
+        eq(state.mode,'red_active');eq(task.rate,1.1*cfg.redSpeedMultiplier)
+    end)
     test('B 键接出的五连在施放期间加速，结束后进入待启动',function()
         local c,state,bridge,hooks,dance,_,_,_,red,window=setup()
         local timeline={GetFName=function()return {ToString=function()return 'Main' end}end}

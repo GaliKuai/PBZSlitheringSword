@@ -11,6 +11,8 @@ local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg,protec
 local momentum=dofile(dir..'momentum.lua').new(Native,core)
 local counter=dofile(dir..'counter_native.lua').new(Native,window,function(ability,result)
     momentum:guard(ability,result)
+end,function(context)
+    red:observeDanceBullet(context)
 end)
 local stance=dofile(dir..'stance_lock.lua').new(Native,core)
 local dodge=dofile(dir..'elegant_dodge.lua').new(Native,function(ability)stance:dodgeStarted(ability)end)

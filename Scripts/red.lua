@@ -16,6 +16,8 @@ local ATTACK_PHASE='/MagCombatAbilities/Actions/GAAction_ActionPhase.GAAction_Ac
 local SWITCH=move('SWT')
 local INPUT='/PBZInput/InputActions/IA_Execution.IA_Execution'
 local INPUT_UTILS='/Script/SGameInputSystem.AbilityInputUtils:'
+local LAST_DANCE_BULLET='/PBZCombatAsset/ActorData/Players/Hun/BulletData/SlitheringSword/Attack/'..
+    'B_Hun_SlitheringSword_Potential_05.B_Hun_SlitheringSword_Potential_05'
 
 function M.new(N,protection)
     local s={hooks={},callbacks={}}
@@ -43,6 +45,7 @@ function M.new(N,protection)
         local entry=s.dance
         if not entry then return end
         s.dance=nil
+        s.followup=completed and entry.followup or nil
         protection:endDance(entry)
         entry.done(completed,completed)
         N.log('RED dance ended completed='..tostring(completed)..' mode='..entry.state.mode..' reason='..reason)
@@ -114,6 +117,28 @@ function M.new(N,protection)
         end
         if state.mode=='red_active' then boostTimeline(state,ability,task,timeline,'attack') end
     end
+    function s:observeDanceBullet(context)
+        local entry=self.dance
+        if not entry or not entry.ability or entry.lastSlash then return end
+        local ok,why=pcall(function()
+            local module=N.object(context)
+            if not N.valid(module) or N.path(module:GetClass())~='/Script/PBZCombatAsset.PBZ_BulletAttackModule' then return end
+            if N.path(N.object(module.BulletData))~=LAST_DANCE_BULLET then return end
+            local bullet=N.object(module.Bullet)
+            if not N.valid(bullet) then return end
+            local ability=N.object(bullet.BulletSourceAbility)
+            if not N.sameRef(entry.ability,ability) or entry.activation~=ability.ActivationCount then return end
+            local c=N.context()
+            if not owner(c,ability) or c.scope~=entry.scope or not N.softSword(c)
+                or not N.sameRef(N.ref(c.pawn),N.object(bullet.BulletOwnerAvatar)) then return end
+            entry.lastSlash=true
+            N.log('RED fifth slash emitted activation='..entry.activation)
+        end)
+        if not ok and self.bulletError~=tostring(why) then
+            self.bulletError=tostring(why)
+            N.log('RED fifth slash observation failed: '..self.bulletError)
+        end
+    end
     function s:clear(state)
         local ok,why=pcall(releaseSpeed)
         if not ok then N.log('RED speed cleanup failed: '..tostring(why)) end
@@ -124,6 +149,7 @@ function M.new(N,protection)
         self.flower=nil
         self.flowerOffer=nil
         self.inputOffer=nil
+        self.followup=nil
         self.execution=nil
     end
     function s:activate(c,state,_,done)
@@ -167,6 +193,15 @@ function M.new(N,protection)
         local state=window.core
         local mode=state and state.mode
         if c and c.alive and c.scope==window.scope and isRed(mode) and N.softSword(c) then
+            local followup=self.followup
+            self.followup=nil
+            if followup then
+                local ability=N.resolve(followup.ability)
+                if ability and ability.ActivationCount==followup.activation then
+                    local timeline=N.resolve(followup.timeline)
+                    if timeline then observeAttack(c,state,ability,timeline) end
+                end
+            end
             -- Same local montage-owner lookup as the pursuit and dodge adapters.
             local montage=c.asc.LocalAnimMontageInfo
             if montage then observeAttack(c,state,N.object(montage.AnimatingAbility)) end
@@ -286,7 +321,13 @@ function M.new(N,protection)
             if not eligibleAttack(class(ability)) then return end
             local c=N.context()
             if not c or not c.alive or c.scope~=window.scope or not N.softSword(c) then return end
-            observeAttack(c,state,ability,action:GetTimeline())
+            local timeline=action:GetTimeline()
+            local entry=self.dance
+            if entry and entry.lastSlash and entry.state==state and owner(c,ability)
+                and N.valid(timeline) and type(ability.ActivationCount)=='number' then
+                entry.followup={ability=N.ref(ability),activation=ability.ActivationCount,timeline=N.ref(timeline)}
+            end
+            observeAttack(c,state,ability,timeline)
         end)
         local function ended(context,cancelled)
             local entry=self.dance
@@ -297,8 +338,9 @@ function M.new(N,protection)
             local valid=owner(c,ability) and c.scope==entry.scope and N.softSword(c)
             if valid then entry.state:advance(c.now) end
             local wasCancelled=N.unwrap(cancelled)
-            finish(valid and wasCancelled==false and not entry.failed,
-                'native end activation='..entry.activation..' cancelled='..tostring(wasCancelled)..' failed_timeline='..tostring(entry.failed==true))
+            finish(valid and (wasCancelled==false or entry.lastSlash==true) and not entry.failed,
+                'native end activation='..entry.activation..' cancelled='..tostring(wasCancelled)..
+                ' fifth_slash='..tostring(entry.lastSlash==true)..' failed_timeline='..tostring(entry.failed==true))
         end
         local endHeavy=hook(HEAVY..':K2_OnEndAbility',false,ended)
         local endAction=hook(ACTION..':K2_OnEndAbility',false,ended)
