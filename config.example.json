@@ -12,7 +12,7 @@
   "goldRecedeSeconds": 0.2,
   "goldActiveSeconds": 10.0,
   "goldMultiplier": 3.0,
-  "redSpeedMultiplier": 1.3,
+  "redSpeedMultiplier": 1.5,
   "redShachiCostMultiplier": 0.0,
   "redDrainSeconds": 12.0,
   "executionRestorePercent": 10.0,
