@@ -1,11 +1,12 @@
--- 0.2.8-instant-qte-dev. Visible three-segment meter and opt-in counter-window test.
+-- 0.2.9-pursuit-protection-dev. Visible meter and opt-in counter-window test.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
 local Core=dofile(dir..'core.lua');local core=Core.new(cfg)
 local Bridge=dofile(dir..'bridge.lua')
 local validation=dofile(dir..'pursuit_validation.lua').new(Native,Core,Bridge,cfg)
-local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg)
+local protection=dofile(dir..'pursuit_protection.lua').new(Native,dofile(dir..'spec_bridge.lua'))
+local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg,protection)
 local counter=dofile(dir..'counter_native.lua').new(Native,window)
 local prompt=dofile(dir..'counter_prompt.lua').new(Native)
 local qteUI=dofile(dir..'pursuit_qte_ui.lua').new(Native)
@@ -43,6 +44,7 @@ LoopInGameThreadWithDelay(50,function()
     local c
     local ok,err=pcall(function()
         c=Native.context()
+        protection:update(c)
         if window.armed then window:update(c)end
         Native.update(c)
     end)
@@ -96,4 +98,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.8-instant-qte-dev loaded; F8 previews IA_ShachiAbility; F10 cycles counter-window test 2 segments / 3 segments / off; the native Shadow Arm binding selects pursuit; F9 is direct validation only when test mode is off; native protection/damage and full gameplay gated')
+Native.log('0.2.9-pursuit-protection-dev loaded; F8 previews IA_ShachiAbility; F10 cycles counter-window test 2 segments / 3 segments / off; valid pursuit window grants 1.5s endure and incoming damage x0.4')

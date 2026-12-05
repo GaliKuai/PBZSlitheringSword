@@ -1,8 +1,8 @@
 -- Counter-linked window validation. Only its meter is synthetic; begin,
 -- perfect result, target, end and pursuit completion must come from native events.
--- Native counter protection/damage and automatic energy collection stay gated.
+-- Post-counter protection is granted only for a valid pursuit opportunity.
 local M={}
-function M.new(N,C,B,cfg)
+function M.new(N,C,B,cfg,protection)
     local s={armed=false,note=''}
     function s:clear(reason,c)
         if self.armed then N.restore(c)end
@@ -27,7 +27,7 @@ function M.new(N,C,B,cfg)
         local edge,known,why=N.profile(c)
         self.note=known and edge and'等待完美借力打力'or'未就绪：请装备可用武学影之武装'
         N.log('WINDOW equipment known='..tostring(known)..' weapon='..tostring(edge and edge.id)..' reason='..tostring(why))
-        N.log('WINDOW armed tier='..tier..' synthetic_energy='..self.core.energy..'; native counter protection/damage unchanged')
+        N.log('WINDOW armed tier='..tier..' synthetic_energy='..self.core.energy)
         return true
     end
     function s:touch(c)
@@ -66,7 +66,18 @@ function M.new(N,C,B,cfg)
         if not cast or cast.count~=count or not N.sameRef(cast.ref,ability)then return false end
         self.cast=nil;self.bridge.edge=cast.edge
         local result=self.core:finishCounter(cast.id,cancelled)
-        if self.core.window then self.note='追击窗口';N.log('WINDOW opened tier='..self.core.window.tier..' target='..self.core.window.target.path..' seconds='..(self.core.window.untilTime-c.now))
+        local pursuitWindow=self.core.window
+        if pursuitWindow then
+            if not N.validTarget(c,pursuitWindow.target) or not N.equipped(c,cast.edge) then
+                self.core.window=nil
+                self.note='追击条件已失效'
+                N.log('WINDOW opening rejected: target or equipped Shadow Arm changed')
+                return false
+            end
+            self.note='追击窗口'
+            N.log('WINDOW opened tier='..pursuitWindow.tier..' target='..pursuitWindow.target.path
+                ..' seconds='..(pursuitWindow.untilTime-c.now))
+            protection:grant(c)
         else self.note=cancelled and'反击取消'or cast.success and'反击完成（本段位无追击窗口）'or'未触发完美借力打力'end
         return result
     end

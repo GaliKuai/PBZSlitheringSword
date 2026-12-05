@@ -30,6 +30,8 @@ qte,qte_count=module('tests/pursuit_qte_spec.lua')(module('Scripts/pursuit_qte.l
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in qte.values());count+=qte_count
 qte_ui,qte_ui_count=module('tests/pursuit_qte_ui_spec.lua')(module('Scripts/pursuit_qte_ui.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in qte_ui.values());count+=qte_ui_count
+protection,protection_count=module('tests/pursuit_protection_spec.lua')(module('Scripts/pursuit_protection.lua'))
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in protection.values());count+=protection_count
 syntax=[]
 for p in (ROOT/'Scripts').glob('*.lua'):
     lua.execute('assert(load(...))',p.read_text('utf-8'));syntax.append(p.name)

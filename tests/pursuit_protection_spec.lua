@@ -1,0 +1,92 @@
+return function(P)
+    local rows,count={},0
+    local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
+    local function test(name,fn)
+        local ok,err=pcall(fn);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err)or nil}
+    end
+    local function setup()
+        local names={'TakenReductionMultiplier_Physical','TakenReductionMultiplier_Elemental'}
+        local attributes={};local original={};local effects={};local serial=0
+        local c={now=5,alive=true,scope='world',asc={},pawn={AttributeSetBase=attributes}}
+        local state={}
+        local function definition(name,owner)
+            local modifier={Attribute={AttributeName=name},ModifierOp=1,
+                ModifierMagnitude={MagnitudeCalculationType=3,SetByCallerMagnitude={DataName='AttributeOpMagnitude'}}}
+            function modifier:GetStructAddress()return self end
+            return {DurationPolicy=2,GEComponents={},Modifiers={modifier},
+                GetClass=function()return true end,GetOuter=function()return owner end}
+        end
+        for _,name in ipairs(names) do
+            attributes[name]={BaseValue=1,CurrentValue=1}
+            local stem='GE_MA_'..name..'_0_Mul'
+            original['/PBZCombatAsset/Config/AttributesModifyEffect/'..stem..'.'..stem]=definition(name)
+        end
+        local function create(duration,attribute,previous)
+            serial=serial+1
+            effects[serial]={duration=duration,attribute=attribute,previous=previous}
+            return {Handle=serial}
+        end
+        function c.asc:RemoveActiveGameplayEffect(handle,stacks)
+            eq(stacks,-1);local effect=effects[handle.Handle]
+            if not effect then return false end
+            if effect.attribute then effect.attribute.CurrentValue=effect.previous end
+            effects[handle.Handle]=nil
+            return true
+        end
+        local gas={
+            GetActiveGameplayEffectTotalDuration=function(_,h)return effects[h.Handle].duration end,
+            GetActiveGameplayEffectRemainingDuration=function()return 0 end,
+        }
+        local combat={}
+        function combat:ApplyAbstractEndure(pawn,tag,duration)
+            eq(pawn,c.pawn);eq(tag.TagName,'CharacterState.Hitreact.Endure.Stand.Abstract.Hun.ShachiAttack')
+            eq(duration,1.5)
+            return create(state.badDuration and .25 or duration)
+        end
+        local n={valid=function(o)return type(o)=='table'end,unwrap=function(o)return o end,
+            text=function(o)return o end,ref=function(o)return o end,sameRef=function(a,b)return a==b end,
+            log=function(message)state.last=message end}
+        function n.find(path)
+            if path:find('AbilitySystemBlueprintLibrary',1,true)then return gas end
+            if path:find('PBZCombatUtils',1,true)then return combat end
+            return original[path]
+        end
+        local spec={new=function()
+            return {apply=function(ge,pawn,asc,multiplier,duration,own)
+                eq(pawn,c.pawn);eq(asc,c.asc);eq(multiplier,.4);eq(duration,1.5)
+                local modifier=ge.Modifiers[1];eq(modifier.ModifierOp,4)
+                local attribute=attributes[modifier.Attribute.AttributeName]
+                local previous=attribute.CurrentValue
+                attribute.CurrentValue=previous*multiplier
+                own(create(duration,attribute,previous))
+            end}
+        end}
+        FName=function(name)return name end
+        EObjectFlags={RF_Transient=0}
+        StaticConstructObject=function(_,owner,_,_,_,_,_,copy)
+            return definition(copy.Modifiers[1].Attribute.AttributeName,owner)
+        end
+        return P.new(n,spec),c,state,effects,attributes,names
+    end
+    test('保护持续1.5秒，减伤60%并保留已有承伤倍率',function()
+        local p,c,state,effects,attributes,names=setup()
+        attributes[names[1]].CurrentValue=.75
+        eq(p:grant(c),true);eq(#p.active.handles,3);eq(attributes[names[1]].BaseValue,1)
+        eq(math.abs(attributes[names[1]].CurrentValue-.3)<.00001,true)
+        c.now=6.49;p:update(c);eq(#p.active.handles,3)
+        c.now=6.5;p:update(c);eq(p.active,nil);eq(next(effects),nil);eq(attributes[names[1]].CurrentValue,.75)
+    end)
+    test('再次开窗刷新同一保护，切换世界回收旧角色效果',function()
+        local p,c,state,effects,attributes,names=setup()
+        eq(p:grant(c),true)
+        local nextWindow={now=6,alive=true,scope=c.scope,asc=c.asc,pawn=c.pawn}
+        eq(p:grant(nextWindow),true);eq(attributes[names[1]].CurrentValue,.4);eq(p.active.untilTime,7.5)
+        p:update({now=6,alive=true,scope='different'})
+        eq(next(effects),nil);eq(attributes[names[1]].CurrentValue,1)
+    end)
+    test('霸体读回失败会回收已施加的霸体和双通道减伤',function()
+        local p,c,state,effects,attributes,names=setup();state.badDuration=true
+        eq(p:grant(c),false);eq(p.active,nil);eq(next(effects),nil);eq(attributes[names[2]].CurrentValue,1)
+    end)
+    return rows,count
+end

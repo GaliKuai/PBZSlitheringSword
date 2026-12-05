@@ -1,0 +1,131 @@
+-- Short native protection granted at the start of a valid pursuit window.
+local M={}
+local DURATION=1.5
+local DAMAGE_MULTIPLIER=.4
+local ENDURE_TAG='CharacterState.Hitreact.Endure.Stand.Abstract.Hun.ShachiAttack'
+local ATTRIBUTES={'TakenReductionMultiplier_Physical','TakenReductionMultiplier_Elemental'}
+local EFFECT_PATH='/PBZCombatAsset/Config/AttributesModifyEffect/'
+local function near(actual,expected,tolerance)
+    return type(actual)=='number' and math.abs(actual-expected)<tolerance
+end
+
+function M.new(N,Spec)
+    local s={}
+    local function gas()
+        return assert(N.find('/Script/GameplayAbilities.Default__AbilitySystemBlueprintLibrary'))
+    end
+    local spec=Spec.new(N,gas)
+
+    local function privateEffect(lease,name)
+        local stem='GE_MA_'..name..'_0_Mul'
+        local path=EFFECT_PATH..stem..'.'..stem
+        local original=N.find(path)
+        if not original and type(LoadAsset)=='function' then original=LoadAsset(path) end
+        assert(N.valid(original),'missing effect for '..name)
+        assert(original.DurationPolicy==2 and #original.GEComponents==0 and #original.Modifiers==1,
+            'unexpected duration effect for '..name)
+        local source=N.unwrap(original.Modifiers[1])
+        local magnitude=source.ModifierMagnitude
+        assert(N.text(source.Attribute.AttributeName)==name and source.ModifierOp==1
+            and magnitude.MagnitudeCalculationType==3
+            and N.text(magnitude.SetByCallerMagnitude.DataName)=='AttributeOpMagnitude',
+            'unexpected modifier for '..name)
+
+        local owner=lease.owner
+        local effect=StaticConstructObject(original:GetClass(),owner.asc,FName('None'),
+            EObjectFlags.RF_Transient,0,false,false,original)
+        assert(N.valid(effect) and not N.sameRef(N.ref(original),effect)
+            and N.sameRef(N.ref(owner.asc),effect:GetOuter()),'invalid private protection effect')
+        assert(effect.DurationPolicy==2 and #effect.Modifiers==1,'invalid protection effect copy')
+        local modifier=N.unwrap(effect.Modifiers[1])
+        assert(modifier:GetStructAddress()~=source:GetStructAddress(),'protection effect shares modifier storage')
+        modifier.ModifierOp=4 -- MultiplyCompound, including alongside other native multipliers.
+        assert(modifier.ModifierOp==4 and source.ModifierOp==1,'compound modifier write failed')
+        lease.effects[#lease.effects+1]=N.ref(effect)
+        return effect
+    end
+
+    local function ownHandle(lease,handle,label)
+        assert(type(handle.Handle)=='number' and handle.Handle>=0,'missing active effect handle: '..label)
+        local owned={Handle=handle.Handle,bPassedFiltersAndWasExecuted=handle.bPassedFiltersAndWasExecuted}
+        lease.handles[#lease.handles+1]=owned
+        assert(near(gas():GetActiveGameplayEffectTotalDuration(owned),DURATION,.05),
+            'unexpected protection duration: '..label)
+    end
+
+    function s:clear(reason)
+        local lease=self.active
+        if not lease then return true end
+        local owner=lease.owner
+        local failures={}
+        for index=#lease.handles,1,-1 do
+            local handle=lease.handles[index]
+            local ok,why=pcall(function()
+                if not N.valid(owner.asc) then return end
+                local removed=owner.asc:RemoveActiveGameplayEffect(handle,-1)
+                if not removed and N.valid(owner.pawn) then
+                    assert(gas():GetActiveGameplayEffectRemainingDuration(owner.pawn,handle)<=0,
+                        'active protection removal rejected')
+                end
+            end)
+            if ok then table.remove(lease.handles,index) else failures[#failures+1]=tostring(why) end
+        end
+        if #failures>0 then
+            local detail=table.concat(failures,' | ')
+            if self.lastCleanupError~=detail then
+                self.lastCleanupError=detail
+                N.log('PROTECTION cleanup failed: '..detail)
+            end
+            return false
+        end
+        self.active=nil;self.lastCleanupError=nil
+        N.log('PROTECTION cleared: '..reason)
+        return true
+    end
+
+    function s:grant(c)
+        if not self:clear('refreshed by a new pursuit window') then return false end
+        local lease={owner=c,startedAt=c.now,untilTime=c.now+DURATION,effects={},handles={}}
+        self.active=lease
+        local ok,why=pcall(function()
+            local attributes=c.pawn.AttributeSetBase
+            local before={}
+            for _,name in ipairs(ATTRIBUTES) do
+                local attr=attributes[name]
+                before[name]={base=attr.BaseValue,current=attr.CurrentValue}
+            end
+            for _,name in ipairs(ATTRIBUTES) do
+                local effect=privateEffect(lease,name)
+                spec.apply(effect,c.pawn,c.asc,DAMAGE_MULTIPLIER,DURATION,function(handle)
+                    ownHandle(lease,handle,name)
+                end)
+            end
+            for _,name in ipairs(ATTRIBUTES) do
+                local attr=attributes[name]
+                assert(near(attr.BaseValue,before[name].base,.00001)
+                    and near(attr.CurrentValue,before[name].current*DAMAGE_MULTIPLIER,.0001),
+                    'protection attribute readback failed: '..name)
+            end
+            local combat=assert(N.find('/Script/PBZCombatAsset.Default__PBZCombatUtils'))
+            local endure=combat:ApplyAbstractEndure(c.pawn,{TagName=FName(ENDURE_TAG)},DURATION)
+            ownHandle(lease,endure,'ShachiAttack endure')
+        end)
+        if not ok then
+            self:clear('grant rolled back')
+            N.log('PROTECTION failed: '..tostring(why))
+            return false
+        end
+        N.log('PROTECTION granted: 1.5s ShachiAttack endure; physical and elemental taken x0.4; three owned effects')
+        return true
+    end
+
+    function s:update(c)
+        local lease=self.active
+        if not lease then return end
+        local invalid=not c or not c.alive or c.scope~=lease.owner.scope or c.now<lease.startedAt
+        if not invalid and c.now<lease.untilTime then return end
+        self:clear(invalid and 'player or world changed' or 'expired')
+    end
+    return s
+end
+return M
