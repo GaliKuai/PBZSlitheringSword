@@ -2,7 +2,7 @@ return function(W,C,B,cfg)
     local rows,count={},0
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
     local function test(name,fn)local ok,err=pcall(fn);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err)or nil}end
-    local function setup()
+    local function setup(liveCore)
         local c={scope='world',now=1,alive=true};local a={path='Counter',address=1};local target={path='Enemy',address=2};local bullet={path='Bullet',address=3}
         local n={pursuit={},log=function()end,softSword=function()return true end,
             ref=function(o)return o and{object=o,path=o.path,address=o.address}end,sameRef=function(r,o)return r and r.object==o end,
@@ -17,12 +17,28 @@ return function(W,C,B,cfg)
         function protection:endCounter(id)
             if n.protected==id then n.protected=nil end
         end
-        local window=W.new(n,C,B,cfg,protection)
+        local window=W.new(n,C,B,cfg,protection,liveCore)
         return window,n,c,a,target,bullet
     end
     local function success(s,c,a,t,b)
         s:begin(c,a,1);s:perfect(c,a,1,t,b);c.now=c.now+.2;s:ended(c,a,1,false)
     end
+    test('实战获取直接供借力打力消费，切刀和测试档保留实战余额',function()
+        local live=C.new(cfg)
+        local s,n,c,a,target,bullet=setup(live)
+        live:reset('player',c.scope)
+        for i=1,4 do live:award('guard',i) end
+        eq(live.energy,100)
+        s:enableLive(c);eq(s.core,live);eq(s.testTier,nil)
+        success(s,c,a,target,bullet);eq(live.energy,0)
+        live:award('guard','later')
+        n.softSword=function()return false end
+        s:update(c);eq(s.core,nil);eq(live.energy,25)
+        n.softSword=function()return true end
+        s:enableLive(c);eq(s.core,live)
+        s:arm(c);eq(s.core.energy,200);eq(live.energy,25)
+        s:arm(c);s:arm(c);eq(s.core,live);eq(live.energy,25)
+    end)
     test('真实完美反击结束前无窗口，结束后同目标且正常追击扣一格',function()
         local s,n,c,a,t,b=setup();s:arm(c);eq(s.core.energy,200)
         s:begin(c,a,1);s:perfect(c,a,1,t,b);eq(s.core.window,nil);eq(s:choose(c),false);eq(n.grants,nil)

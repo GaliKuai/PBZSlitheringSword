@@ -1,4 +1,4 @@
--- 0.2.21-auto-stance-dev. Slithering Sword automatic stance lock.
+-- 0.2.22-momentum-dev. Slithering Sword live momentum.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -6,8 +6,11 @@ local Core=dofile(dir..'core.lua');local core=Core.new(cfg)
 local Bridge=dofile(dir..'bridge.lua')
 local validation=dofile(dir..'pursuit_validation.lua').new(Native,Core,Bridge,cfg)
 local protection=dofile(dir..'pursuit_protection.lua').new(Native,dofile(dir..'spec_bridge.lua'))
-local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg,protection)
-local counter=dofile(dir..'counter_native.lua').new(Native,window)
+local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg,protection,core)
+local momentum=dofile(dir..'momentum.lua').new(Native,core)
+local counter=dofile(dir..'counter_native.lua').new(Native,window,function(ability,result)
+    momentum:guard(ability,result)
+end)
 local stance=dofile(dir..'stance_lock.lua').new(Native,core)
 local dodge=dofile(dir..'elegant_dodge.lua').new(Native,function(ability)stance:dodgeStarted(ability)end)
 local prompt=dofile(dir..'counter_prompt.lua').new(Native)
@@ -24,7 +27,9 @@ RegisterKeyBind(Key.F9,function()
     ExecuteInGameThread(function()
         local ok,err=pcall(function()
             local c=Native.context()
-            if window.armed then Native.log('F9 window choice retired; use original execution action')else validation:request(c)end
+            if window.testTier or window.cast or window.core and window.core.window then
+                Native.log('F9 unavailable during a counter or pursuit window')
+            else validation:request(c)end
         end)
         if not ok then Native.log('VALIDATION failed: '..tostring(err))end
     end)
@@ -41,7 +46,7 @@ end
 RegisterKeyBind(Key.F10,function()armCounterTest(false)end)
 RegisterKeyBind(Key.F10,{ModifierKey.SHIFT},function()armCounterTest(true)end)
 local idleFrames=0
-local scope,signature,attempts,counterSignature,stanceError=nil,nil,0,nil,nil
+local scope,signature,attempts,counterSignature,stanceError,counterReady=nil,nil,0,nil,nil,false
 LoopInGameThreadWithDelay(50,function()
     if not window.armed and not validation.active and not stance.rawGuard and not core.locked then
         idleFrames=idleFrames+1;if idleFrames<4 then return end;idleFrames=0
@@ -60,6 +65,24 @@ LoopInGameThreadWithDelay(50,function()
         Native.log('STANCE update failed: '..stanceError)
         pcall(function()stance:unlock('update_error',true,true,stanceError)end)
     end
+    local liveOK,liveWhy=pcall(function()
+        local playerScope=c and c.alive and c.scope or nil
+        if core.scope~=playerScope or playerScope and c.now<core.now then
+            if window.armed then window:clear('live scope reset',c) end
+            core:reset('live scope reset',playerScope)
+            if playerScope then
+                core.now=c.now
+                core:setLB(stance.rawGuard)
+            end
+        end
+        if playerScope and counterReady and not validation.active then
+            window:enableLive(c)
+        end
+    end)
+    if not liveOK and liveWhy~=window.liveError then
+        window.liveError=liveWhy
+        Native.log('MOMENTUM update failed: '..tostring(liveWhy))
+    end
     local qteOK,qteWhy=pcall(function()qte:update(c)end)
     if not qteOK then pcall(function()qte:fail(c,qteWhy)end)end
     if not prompt.failed then
@@ -68,8 +91,9 @@ LoopInGameThreadWithDelay(50,function()
     end
     if not hud.failed then
         local drawn,why=pcall(function()
-            local state=window.armed and window.core or validation.last and c and validation.last.scope==c.scope and validation.last.core or core
-            state.testMeter=window.armed or(state~=core)
+            local state=window.testTier and window.core or validation.active and validation.last
+                and c and validation.last.scope==c.scope and validation.last.core or core
+            state.testMeter=state~=core
             hud:update(c,state)
         end)
         if not drawn then hud.failed=true;Native.log('HUD failed; event logic retained: '..tostring(why));pcall(function()hud:remove()end)end
@@ -80,16 +104,10 @@ if not startupOK then Native.log('Startup hooks deferred: '..tostring(startupWhy
 LoopInGameThreadWithDelay(1000,function()
     local ok,err=pcall(function()
         local c=Native.context()
-        if not c then dodge:reset();Native.update(nil);return end
+        if not c then dodge:reset();momentum:release();Native.update(nil);return end
         if scope~=c.scope then
             Native.restore(c)
             dodge:reset()
-            stance:trackScope(c)
-            if core.scope~=c.scope then
-                core:reset('scope changed',c.scope)
-                core.now=c.now
-                core:setLB(stance.rawGuard)
-            end
             scope=c.scope;signature=nil;attempts=0
         end
         Native.update(c)
@@ -107,11 +125,20 @@ LoopInGameThreadWithDelay(1000,function()
                 Native.log('DODGE hook retry: '..dodge.lastInstallError)
             end
         end
-        if attempts>=30 then return end
+        local momentumOK,momentumWhy=pcall(function()
+            if not momentum.ready then momentum:install() end
+            momentum:syncPassive(c)
+        end)
+        if not momentumOK and momentumWhy~=momentum.syncError then
+            momentum.syncError=momentumWhy
+            Native.log('MOMENTUM passive or hook setup failed: '..tostring(momentumWhy))
+        end
+        if attempts>=30 and counterReady then return end
         attempts=attempts+1
         local hooks=Native.install()
-        local counterOK,counterReady=pcall(function()return counter:install()end)
-        local counterStatus=tostring(counterOK)..'/'..tostring(counterReady)
+        local counterOK,counterResult=pcall(function()return counter:install()end)
+        counterReady=counterOK and counterResult==true
+        local counterStatus=tostring(counterOK)..'/'..tostring(counterResult)
         if counterStatus~=counterSignature then
             counterSignature=counterStatus
             Native.log('COUNTER hook preflight ok='..tostring(counterOK)..' registered='..tostring(counterReady)..'; triggering still unverified')
@@ -130,4 +157,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.21-auto-stance-dev loaded; holding the native stance for one second locks it')
+Native.log('0.2.22-momentum-dev loaded; live defense momentum and half-second stance lock')

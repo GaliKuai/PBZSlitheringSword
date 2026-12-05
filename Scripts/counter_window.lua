@@ -1,9 +1,8 @@
--- Counter-linked window validation. Only its meter is synthetic; begin,
--- perfect result, target, end and pursuit completion must come from native events.
+-- The live and test meters share the same native counter and pursuit path.
 -- Post-counter protection is granted only for a valid pursuit opportunity.
 local M={}
 local QTE_DELAY=0.5
-function M.new(N,C,B,cfg,protection)
+function M.new(N,C,B,cfg,protection,liveCore)
     local s={armed=false,note=''}
     local function restoreFrame(cast)
         local ok,why=pcall(N.restoreCounterFrame,cast.id)
@@ -15,28 +14,51 @@ function M.new(N,C,B,cfg,protection)
             protection:endCounter(self.cast.id)
         end
         if self.armed then N.restore(c)end
-        self.armed=false;self.cast=nil;self.core=nil;self.bridge=nil;self.note=reason
+        if self.core then
+            self.core.counter=nil
+            self.core.window=nil
+            self.core.selection=nil
+            self.core.protected=false
+            if self.core.mode=='pursuit' then self.core.mode='purple' end
+        end
+        self.armed=false;self.cast=nil;self.core=nil;self.bridge=nil;self.note=reason;self.testTier=nil
         N.log('WINDOW cleared: '..tostring(reason))
     end
-    function s:arm(c,oneSegment)
-        if not c or not c.alive or not N.softSword(c)then N.log('WINDOW arm rejected: equip SlitheringSword first');return false end
-        if self.cast or N.pursuit.pending then N.log('WINDOW arm rejected: native cast in progress');return false end
-        local tier
-        if oneSegment then tier=1
-        elseif not self.armed or self.testTier==1 then tier=2
-        elseif self.testTier==2 then tier=3 end
-        if not tier then self:clear('manual off',c);return true end
+    local function bind(self,c,tier)
         self.armed=true;self.testTier=tier;self.scope=c.scope
-        self.core=C.new(cfg);self.core.scope=c.scope;self.core.now=c.now;self.core.energy=tier*100
-        self.bridge=B.new(self.core,{validTarget=N.validTarget,activate=function(cc,t,edge,done)
+        local state=tier and C.new(cfg) or liveCore
+        if tier then state.scope=c.scope;state.now=c.now;state.energy=tier*100 end
+        self.core=state
+        self.bridge=B.new(state,{validTarget=N.validTarget,activate=function(cc,t,edge,done)
             t.interruptCurrent=true
             return N.activate(cc,t,edge,function(completed,valid,reason)
                 done(completed,valid)
+                if self.core~=state then return end
                 self.note=completed=='started'and'追击中'or completed==true and'追击完成'or'追击取消'
-                N.log('WINDOW pursuit event='..tostring(completed)..' reason='..tostring(reason)..' synthetic_energy='..self.core.energy)
+                N.log('WINDOW pursuit event='..tostring(completed)..' reason='..tostring(reason)..' energy='..state.energy)
             end)
         end})
         self.bridge.scope=c.scope
+        self.note='等待完美借力打力'
+    end
+    function s:enableLive(c)
+        if liveCore and not self.armed and c and c.alive and c.scope==liveCore.scope and N.softSword(c) then
+            bind(self,c)
+        end
+    end
+    function s:arm(c,oneSegment)
+        if not c or not c.alive or not N.softSword(c)then N.log('WINDOW arm rejected: equip SlitheringSword first');return false end
+        if self.cast or N.pursuit.pending or self.core and self.core.window then
+            N.log('WINDOW arm rejected: native cast or choice in progress')
+            return false
+        end
+        local tier
+        if oneSegment then tier=1
+        elseif not self.testTier or self.testTier==1 then tier=2
+        elseif self.testTier==2 then tier=3 end
+        if self.armed then self:clear(tier and 'test mode changed' or 'test mode ended',c) end
+        if not tier then self:enableLive(c);return true end
+        bind(self,c,tier)
         local edge,known,why=N.profile(c)
         self.note=(tier==1 or known) and '等待完美借力打力' or '等待武装信息就绪'
         N.log('WINDOW equipment known='..tostring(known)..' weapon='..tostring(edge and edge.id)..' reason='..tostring(why))
@@ -45,7 +67,7 @@ function M.new(N,C,B,cfg,protection)
     end
     function s:touch(c)
         if not self.armed then return false end
-        if not c or not c.alive or c.scope~=self.scope or not N.softSword(c)then self:clear('death/world/weapon changed',c);return false end
+        if not c or not c.alive or c.scope~=self.scope or c.now<self.core.now or not N.softSword(c)then self:clear('death/world/weapon changed',c);return false end
         self.core:advance(c.now);return true
     end
     function s:begin(c,ability,count)
@@ -117,7 +139,7 @@ function M.new(N,C,B,cfg,protection)
             protection:grant(c)
         elseif result and cast.success then
             self.note='反击完成，消耗一格'
-            N.log('WINDOW counter spent one segment activation='..count..' synthetic_energy='..self.core.energy)
+            N.log('WINDOW counter spent one segment activation='..count..' energy='..self.core.energy)
         else self.note=cancelled and '反击取消' or cast.unknownLoadout and '武装资格未确认，势能保留' or '未触发完美借力打力'end
         return result
     end
@@ -170,7 +192,7 @@ function M.new(N,C,B,cfg,protection)
         elseif not w and not self.cast and self.note=='追击窗口'then self.note='窗口已结束，势能保留'end
     end
     function s:prompt(c)
-        if not self.armed then return ''end
+        if not self.testTier or not c then return ''end
         local core=self.core;local w=core.window
         local message=self.note
         if w and w.showAt and c.now<w.showAt then

@@ -12,7 +12,7 @@ local STRONG='Deflect.Result.PerfectCounter'
 local END=BASE..':K2_OnEndAbility'
 local BULLET_ROOT='/PBZCombatAsset/ActorData/Players/Hun/BulletData/SlitheringSword/Attack/'
 local DAMAGE_TAGS={'Damage.Attack.Target.PhysicalDamage','Damage.Attack.Target.ElementDamage'}
-function M.new(N,window)
+function M.new(N,window,onGuard)
     local s={hooks={},callbacks={}}
     local function same(a,b)return N.valid(a)and N.valid(b)and a:GetAddress()==b:GetAddress()and N.path(a)==N.path(b)end
     function N.softSword(c)
@@ -135,6 +135,16 @@ function M.new(N,window)
         else s.callbacks[#s.callbacks+1]=callback;RegisterHook(path,callback)end
         s.hooks[path]=true;return true
     end
+    local function impact(_,ability,handle,data)
+        if onGuard then
+            local ok,why=pcall(onGuard,N.object(ability),N.unwrap(data))
+            if not ok and s.guardError~=tostring(why) then
+                s.guardError=tostring(why)
+                N.log('MOMENTUM guard event failed: '..s.guardError)
+            end
+        end
+        capture('perfect',ability,data)
+    end
     local function observeEvent(context,payload)
         if not window.armed then return end
         local ok,err=pcall(function()
@@ -156,7 +166,7 @@ function M.new(N,window)
             local name='GA_Hun_SlitheringSword_DB'..i
             install(ROOT..name..'.'..name..'_C:K2_ActivateAbility',function(context)capture('begin',context)end,false)
         end
-        local impact=install(IMPACT,function(_,ability,handle,data)capture('perfect',ability,data)end,false)
+        local impactReady=install(IMPACT,impact,false)
         local ended=install(END,function(context,cancelled)capture('end',context,nil,cancelled)end,false)
         local frameEnd=install(FRAME..':Received_ActionEnd',function(context)frameEvent(context,true)end,false)
         if frameEnd then install(FRAME..':Received_ActionBegin',function(context)frameEvent(context,false)end,false)end
@@ -170,7 +180,7 @@ function M.new(N,window)
             install('/Script/SGameCombatSystem.BulletAttackModule:'..name,
                 function(context)scaleCounterBullet(context,false)end,true,true)
         end
-        return timeline and activate and impact and ended
+        return timeline and activate and impactReady and ended
     end
     return s
 end
