@@ -52,7 +52,11 @@ return function(Core,Red,Bridge,cfg)
         state.window={tier=3,untilTime=2,showAt=1,redChoice={untilTime=2,showAt=1}}
         state:setLB(true)
         local window={core=state,scope=c.scope}
-        local red=Red.new(native,state)
+        local armor={}
+        local red=Red.new(native,{
+            grantDance=function(_,ctx,entry) eq(ctx,c);eq(entry.activation,dance.ActivationCount);armor.entry=entry end,
+            endDance=function(_,entry) if armor.entry then eq(entry,armor.entry);armor.entry=nil end end
+        })
         local bridge=Bridge.new(state,{activate=function(ctx,token,_,done)return red:activate(ctx,state,token,done)end})
         bridge.scope=c.scope
         function window:chooseRed(_,offer,source)
@@ -61,16 +65,18 @@ return function(Core,Red,Bridge,cfg)
             return bridge:choice(c,'red')
         end
         red:install(window);eq(red.ready,true)
-        return c,state,bridge,hooks,dance,attack,timeline,rate,red,window,held
+        return c,state,bridge,hooks,dance,attack,timeline,rate,red,window,held,armor
     end
     local function test(name,f)
         local ok,err=pcall(f);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err) or nil}
     end
     test('原生五连确认后保留三格，收招后开启待启动，首招加速且处决补充一次',function()
-        local c,state,bridge,hooks,dance,attack,timeline,rate=setup()
+        local c,state,bridge,hooks,dance,attack,timeline,rate,_,_,_,armor=setup()
         eq(bridge:choice(c,'red'),true);eq(state.mode,'red_dance');eq(state.energy,300)
+        eq(armor.entry~=nil,true)
         eq(rate.value,1);eq(hooks[HEAVY..':Get Shachi Cost'](dance),nil)
         c.now=5;hooks[HEAVY..':K2_OnEndAbility'](dance,false)
+        eq(armor.entry,nil)
         eq(state.mode,'red_pending');eq(state.pending,cfg.pendingSeconds)
         c.now=5.25;eq(hooks[HEAVY..':Get Shachi Cost'](attack),0);eq(state.mode,'red_pending')
         hooks[TIMELINE](attack,timeline,rate);eq(state.mode,'red_active');eq(rate.value,cfg.redSpeedMultiplier)

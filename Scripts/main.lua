@@ -1,4 +1,4 @@
--- 0.2.26-red-window-dev. Slithering Sword red choice window.
+-- 0.2.27-red-dance-dev. Slithering Sword red choice and native five-hit dance.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -6,7 +6,7 @@ local Core=dofile(dir..'core.lua');local core=Core.new(cfg)
 local Bridge=dofile(dir..'bridge.lua')
 local validation=dofile(dir..'pursuit_validation.lua').new(Native,Core,Bridge,cfg)
 local protection=dofile(dir..'pursuit_protection.lua').new(Native,dofile(dir..'spec_bridge.lua'))
-local red=dofile(dir..'red.lua').new(Native)
+local red=dofile(dir..'red.lua').new(Native,protection)
 local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg,protection,core,red)
 local momentum=dofile(dir..'momentum.lua').new(Native,core)
 local counter=dofile(dir..'counter_native.lua').new(Native,window,function(ability,result)
@@ -166,4 +166,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.26-red-window-dev loaded; qualified cancelled counters retain the red choice')
+Native.log('0.2.27-red-dance-dev loaded; perfect-guard prompt, native B, and five-hit endure')

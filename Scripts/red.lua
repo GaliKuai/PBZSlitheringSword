@@ -15,7 +15,7 @@ local TIMELINE='/Script/LegoAbility.LegoAbility:PlayTimeline'
 local INPUT='/PBZInput/InputActions/IA_Execution.IA_Execution'
 local INPUT_UTILS='/Script/SGameInputSystem.AbilityInputUtils:'
 
-function M.new(N)
+function M.new(N,protection)
     local s={hooks={},callbacks={}}
     local function owner(c,ability)
         return c and c.alive and N.valid(ability) and N.sameRef(N.ref(c.pawn),ability:GetAvatarActorFromActorInfo())
@@ -41,6 +41,7 @@ function M.new(N)
         local entry=s.dance
         if not entry then return end
         s.dance=nil
+        protection:endDance(entry)
         entry.done(completed,completed)
         N.log('RED dance ended completed='..tostring(completed)..' mode='..entry.state.mode..' reason='..reason)
     end
@@ -55,7 +56,7 @@ function M.new(N)
         self.execution=nil
     end
     function s:activate(c,state,_,done)
-        local cls=loaded(DANCE)
+        local cls=N.resolve(self.danceClass)
         local utils=N.find('/Script/SGameUtils.Default__AbilityUtils')
         if not self.ready or not cls or not utils or self.dance then return false end
         local handle=utils:FindAbilityByClass(c.asc,cls)
@@ -72,7 +73,7 @@ function M.new(N)
             return granted and type(granted.Handle)=='number' and granted.Handle>=0
         end)
         if not ok or not accepted then
-            if self.dance==entry then self.dance=nil end
+            if self.dance==entry then self.dance=nil;protection:endDance(entry) end
             N.log('RED dance rejected: '..tostring(accepted))
             return false
         end
@@ -171,6 +172,7 @@ function M.new(N)
             if not owner(c,ability) or c.scope~=entry.scope or not N.softSword(c) then return end
             entry.ability=N.ref(ability)
             entry.activation=ability.ActivationCount
+            protection:grantDance(c,entry)
             entry.done('started',true)
             N.log('RED native five-hit activated energy='..entry.state.energy..' activation='..entry.activation)
         end)

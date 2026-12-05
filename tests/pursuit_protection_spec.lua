@@ -39,8 +39,10 @@ return function(P)
         }
         local combat={}
         function combat:ApplyAbstractEndure(pawn,tag,duration)
-            eq(pawn,c.pawn);eq(tag.TagName,'CharacterState.Hitreact.Endure.Stand.Abstract.Hun.ShachiAttack')
-            eq(duration,state.counter and 30 or 1.5)
+            eq(pawn,c.pawn)
+            local dance=tag.TagName=='CharacterState.Hitreact.Endure.Stand.Abstract.Hun.HeavyWeaponAttack'
+            if not dance then eq(tag.TagName,'CharacterState.Hitreact.Endure.Stand.Abstract.Hun.ShachiAttack') end
+            eq(duration,dance and 15 or state.counter and 30 or 1.5)
             return create(state.badDuration and .25 or duration)
         end
         local n={valid=function(o)return type(o)=='table'end,unwrap=function(o)return o end,
@@ -96,6 +98,18 @@ return function(P)
         p:endCounter('cast');eq(next(effects),nil);eq(attributes[names[1]].CurrentValue,1)
         state.counter=false;eq(p:grant(c),true)
         p:endCounter('cast');eq(attributes[names[1]].CurrentValue,.4);eq(p.active.untilTime,8.5)
+    end)
+    test('五连霸体按自身施放结束回收，不影响追击减伤',function()
+        local p,c,_,effects,attributes,names=setup()
+        local entry={activation=4}
+        eq(p:grant(c),true);eq(p:grantDance(c,entry),true)
+        eq(#p.dance.handles,1);eq(attributes[names[1]].CurrentValue,.4)
+        p:endDance({activation=4});eq(p.dance.entry,entry)
+        p:endDance(entry);eq(p.dance,nil);eq(attributes[names[1]].CurrentValue,.4)
+        eq(p:grantDance(c,entry),true)
+        c.now=7;p:update(c);eq(p.active,nil);eq(p.dance.entry,entry)
+        eq(attributes[names[1]].CurrentValue,1)
+        p:update({alive=true,scope='another',now=c.now});eq(next(effects),nil);eq(p.dance,nil)
     end)
     return rows,count
 end

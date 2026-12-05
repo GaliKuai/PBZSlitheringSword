@@ -3,7 +3,9 @@ local M={}
 local DURATION=1.5
 local DAMAGE_MULTIPLIER=.4
 local COUNTER_FAILSAFE=30
+local DANCE_FAILSAFE=15
 local ENDURE_TAG='CharacterState.Hitreact.Endure.Stand.Abstract.Hun.ShachiAttack'
+local DANCE_ENDURE_TAG='CharacterState.Hitreact.Endure.Stand.Abstract.Hun.HeavyWeaponAttack'
 local ATTRIBUTES={'TakenReductionMultiplier_Physical','TakenReductionMultiplier_Elemental'}
 local EFFECT_PATH='/PBZCombatAsset/Config/AttributesModifyEffect/'
 local function near(actual,expected,tolerance)
@@ -54,8 +56,8 @@ function M.new(N,Spec)
             'unexpected protection duration: '..label)
     end
 
-    function s:clear(reason)
-        local lease=self.active
+    local function clear(self,key,reason)
+        local lease=self[key]
         if not lease then return true end
         local owner=lease.owner
         local failures={}
@@ -73,15 +75,25 @@ function M.new(N,Spec)
         end
         if #failures>0 then
             local detail=table.concat(failures,' | ')
-            if self.lastCleanupError~=detail then
-                self.lastCleanupError=detail
+            lease.releaseRequested=true
+            if lease.lastCleanupError~=detail then
+                lease.lastCleanupError=detail
                 N.log('PROTECTION cleanup failed: '..detail)
             end
             return false
         end
-        self.active=nil;self.lastCleanupError=nil
+        self[key]=nil
         N.log('PROTECTION cleared: '..reason)
         return true
+    end
+    function s:clear(reason)
+        return clear(self,'active',reason)
+    end
+
+    local function applyEndure(lease,tag)
+        local combat=assert(N.find('/Script/PBZCombatAsset.Default__PBZCombatUtils'))
+        local handle=combat:ApplyAbstractEndure(lease.owner.pawn,{TagName=FName(tag)},lease.duration)
+        ownHandle(lease,handle,tag)
     end
 
     local function grant(self,c,duration,multiplier,counterId)
@@ -108,9 +120,7 @@ function M.new(N,Spec)
                     and near(attr.CurrentValue,before[name].current*multiplier,.0001),
                     'protection attribute readback failed: '..name)
             end
-            local combat=assert(N.find('/Script/PBZCombatAsset.Default__PBZCombatUtils'))
-            local endure=combat:ApplyAbstractEndure(c.pawn,{TagName=FName(ENDURE_TAG)},duration)
-            ownHandle(lease,endure,'ShachiAttack endure')
+            applyEndure(lease,ENDURE_TAG)
         end)
         if not ok then
             self:clear('grant rolled back')
@@ -130,13 +140,35 @@ function M.new(N,Spec)
     function s:endCounter(castId)
         if self.active and self.active.counterId==castId then self:clear('counter ended')end
     end
+    function s:grantDance(c,entry)
+        if not clear(self,'dance','previous five-hit lease') then return false end
+        local lease={owner=c,startedAt=c.now,untilTime=c.now+DANCE_FAILSAFE,duration=DANCE_FAILSAFE,
+            entry=entry,handles={}}
+        self.dance=lease
+        local ok,why=pcall(applyEndure,lease,DANCE_ENDURE_TAG)
+        if not ok then
+            clear(self,'dance','five-hit grant rolled back')
+            N.log('RED five-hit endure failed: '..tostring(why))
+            return false
+        end
+        N.log('RED five-hit endure granted activation='..entry.activation)
+        return true
+    end
+    function s:endDance(entry)
+        if self.dance and self.dance.entry==entry then clear(self,'dance','five-hit ended') end
+    end
 
-    function s:update(c)
-        local lease=self.active
+    local function update(self,c,key)
+        local lease=self[key]
         if not lease then return end
+        if lease.releaseRequested then clear(self,key,'retry pending removal');return end
         local invalid=not c or not c.alive or c.scope~=lease.owner.scope or c.now<lease.startedAt
         if not invalid and c.now<lease.untilTime then return end
-        self:clear(invalid and 'player or world changed' or 'expired')
+        clear(self,key,invalid and 'player or world changed' or 'expired')
+    end
+    function s:update(c)
+        update(self,c,'active')
+        update(self,c,'dance')
     end
     return s
 end
