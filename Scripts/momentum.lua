@@ -29,14 +29,11 @@ function M.new(N,core)
         if kind==2 then return 'blue' end
         if kind==3 then return 'red' end
         if kind==4 or kind==5 then return 'special' end
-        local lib=N.find('/Script/GameplayTags.Default__BlueprintGameplayTagLibrary')
-        local data=N.object(property(bullet,'BulletData'))
-        local live=property(bullet,'BulletTags')
-        local base=N.valid(data) and data.BulletTags
-        if not lib or not (live or base or kind==0 or kind==1) then return end
+        if not N.valid(bullet) then return end
+        local hasTag=N.find('/Script/SGameCombatSystem.BulletInterface:HasMatchingTag')
+        if not hasTag then return end
         local function has(name)
-            return (live and lib:HasTag(live,tag(name),false))
-                or (base and lib:HasTag(base,tag(name),false))
+            return hasTag(bullet,tag(name),false)==true
         end
         if has(RED) then return 'red' end
         if has(BLUE..'PowerAttack') or has(BLUE..'HoldDeflect') then return 'special' end
@@ -63,11 +60,14 @@ function M.new(N,core)
             N.log(('MOMENTUM award=%s energy=%g->%g'):format(kind,before,core.energy))
         end
     end
-    function s:guard(ability,result)
+    function s:guard(ability,payload)
         if not N.valid(ability) or N.path(ability:GetClass())~=STANCE then return end
         local c=N.context()
-        if not owns(c,ability) or not same(N.object(result.DefenderAvatar),c.pawn) then return end
+        if not owns(c,ability) then return end
+        local result=N.unwrap(payload)
+        if not same(N.object(result.DefenderAvatar),c.pawn) then return end
         local outcome=N.text(result.DeflectResult.TagName)
+        if outcome~=PERFECT and outcome~=STRONG and outcome~='Deflect.Result.Great' then return end
         local bullet=N.object(result.SourceBullet)
         local kind=color(N.object(result.SourceAction),bullet)
         local enemy=N.object(result.SourceAvatar)
@@ -89,14 +89,14 @@ function M.new(N,core)
     local function perfectDodge(ability,_,receiveFrame)
         local c=N.context()
         if not owns(c,ability) or not ability.bIsActive then return end
+        local received=N.unwrap(receiveFrame)
+        if not received then return end
+        local bullet=N.object(received.Bullet)
+        if color(N.object(received.SourceAction),bullet)~='red' then return end
         local frame=ability['Current Frame']
         if N.text(frame.DeflectResult.TagName)~=PERFECT or not same(N.object(frame.DefenderAvatar),c.pawn) then return end
-        local bullet=N.object(frame.SourceBullet)
-        local received=N.unwrap(receiveFrame)
-        if not received or not same(bullet,N.object(received.Bullet)) or frame.HitGameTime~=received.HitGameTime then return end
-        if color(N.object(frame.SourceAction),bullet)=='red' then
-            award(c,'red',ability,N.object(frame.SourceAvatar),bullet,frame.HitGameTime)
-        end
+        if not same(bullet,N.object(frame.SourceBullet)) or frame.HitGameTime~=received.HitGameTime then return end
+        award(c,'red',ability,N.object(frame.SourceAvatar),bullet,frame.HitGameTime)
     end
 
     function s:release()

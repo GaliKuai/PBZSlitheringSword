@@ -22,6 +22,8 @@ window,window_count=module('tests/counter_window_spec.lua')(module('Scripts/coun
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in window.values());count+=window_count
 counter,counter_count=module('tests/counter_native_spec.lua')(module('Scripts/counter_native.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in counter.values());count+=counter_count
+momentum,momentum_count=module('tests/momentum_spec.lua')(module('Scripts/momentum.lua'),module('Scripts/core.lua'),values)
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in momentum.values());count+=momentum_count
 hud,hud_count=module('tests/hud_visibility_spec.lua')(module('Scripts/hud_visibility.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in hud.values());count+=hud_count
 equipment,equipment_count=module('tests/hud_equipment_spec.lua')(module('Scripts/hud_equipment.lua'),module('Scripts/hud_visibility.lua'))
