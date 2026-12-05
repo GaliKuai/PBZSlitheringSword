@@ -86,7 +86,7 @@ function M.new(N,C,B,cfg)
     function s:prompt(c)
         if not self.armed then return ''end
         local core=self.core;local w=core.window
-        local message=w and not core.selection and string.format('追击 · 原生按键  %.1fs',math.max(0,w.untilTime-c.now))or self.note
+        local message=w and not core.selection and string.format('追击 · 影之武装  %.1fs',math.max(0,w.untilTime-c.now))or self.note
         return string.format('追击窗口测试 · 势能 %.0f/300\n%s',core.energy,message)
     end
     return s

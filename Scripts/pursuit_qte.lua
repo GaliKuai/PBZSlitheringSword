@@ -1,16 +1,18 @@
--- Original IA_Execution input, scoped to this mod's explicit target/window.
+-- The native Shadow Arm input, scoped to this mod's explicit target/window.
 -- No key remapping, synthetic input, UObject enumeration or widget hooks.
 local M={}
-local INPUT='/PBZInput/InputActions/IA_Execution.IA_Execution'
-local CAN='/SGameExecution/GA/GA_PerformExecutionBase.GA_PerformExecutionBase_C:K2_CanActivateAbility'
-local PERFORM={
-    ['/PBZCombatAsset/Prototypes/Abilities/GA_PerformShachiWeaponExecution.GA_PerformShachiWeaponExecution_C']=true,
-    ['/PBZCombatAsset/Prototypes/Abilities/GA_PerformExecution.GA_PerformExecution_C']=true,
-    ['/PBZCombatAsset/Prototypes/Abilities/GA_PerformSpecialAttack.GA_PerformSpecialAttack_C']=true,
-}
+local INPUT='/PBZInput/InputActions/IA_ShachiAbility.IA_ShachiAbility'
+local HOLD='/PBZInput/InputActions/IA_ShachiAbility_Hold.IA_ShachiAbility_Hold'
+local CAN='/PBZCombatAsset/Prototypes/Abilities/Base/BP_ShachiAbility_Base.BP_ShachiAbility_Base_C:K2_CanActivateAbility'
 function M.new(N,window,UI)
     local s={hooks={},callbacks={},down=false}
     local function same(a,b)return N.valid(a)and N.valid(b)and a:GetAddress()==b:GetAddress()and N.path(a)==N.path(b)end
+    local function resolveAction(path)
+        local action=N.find(path)
+        if not action and type(LoadAsset)=='function'then action=LoadAsset(path)end
+        assert(N.valid(action),'Shadow Arm input unavailable: '..path)
+        return action
+    end
     function s:active(c)
         local core=window.core;local w=core and core.window
         return window.armed and c and c.alive and c.scope==window.scope and w and not core.selection
@@ -41,22 +43,31 @@ function M.new(N,window,UI)
         RegisterHook(path,safe(pre),safe(post));s.hooks[path]=true;return true
     end
     function s:install()
-        -- Suppress only competing native execution selectors while our visible
-        -- window owns IA_Execution. The actual weapon execution is not blocked.
-        local gate=hook(CAN,function(context)
-            if not window.armed and not N.pursuit.pending then return end
+        -- Ordinary Shadow Arm activations share this base. The pursuit
+        -- execution is on a separate inheritance chain.
+        local gate=hook(CAN,function(context,actorInfo)
+            if not s.visible and not s.queued and not N.pursuit.pending then return end
             local c=N.context();if not c then return end
-            local a=N.object(context)
-            if not N.valid(a)or not PERFORM[N.path(a:GetClass())]or not same(a:GetAvatarActorFromActorInfo(),c.pawn)then return end
             if s.paused then return end
-            local owns=s.visible and s:active(c)or s.queued or N.pursuit.pending and s.claimScope==c.scope
-            if owns then return false end
+            local owns=s.visible and s:active(c)or(s.queued or N.pursuit.pending)and s.claimScope==c.scope
+            if not owns then return end
+            local a=N.object(context)
+            if not N.valid(a)then return end
+            local read,avatar=pcall(function()return N.object(N.unwrap(actorInfo).AvatarActor)end)
+            if not read then avatar=nil end
+            if not N.valid(avatar)then avatar=a:GetAvatarActorFromActorInfo()end
+            if not same(avatar,c.pawn)then return end
+            if s.gatedWindow~=s.window then
+                s.gatedWindow=s.window
+                N.log('QTE blocked ordinary Shadow Arm for the local pursuit')
+            end
+            return false
         end,nil,false)
         local path='/Script/SGameInputSystem.AbilityInputUtils:TryActivateAbilitiesByTagAndInput'
         hook(path,function(_,asc,input)
             if window.armed and s.visible then
                 local c=N.context();local action=N.object(input)
-                if c and same(N.object(asc),c.asc)and N.path(action)==INPUT and s:active(c)then
+                if c and not s.down and same(N.object(asc),c.asc)and N.path(action)==INPUT and s:active(c)then
                     s.claimScope=c.scope;s:choose(c,'native action event')
                 end
             end
@@ -76,26 +87,27 @@ function M.new(N,window,UI)
         if not c or not c.alive or not window.armed then
             UI:remove();self.visible=false;self.window=nil;self.down=false;return
         end
-        if self.scope~=c.scope then self.scope=c.scope;self.input=nil;self.window=nil;self.down=false;self.claimScope=nil end
-        if not self.input or not N.resolve(self.input)then
-            local input=N.find(INPUT)
-            if not input and type(LoadAsset)=='function'then input=LoadAsset(INPUT)end
-            assert(N.valid(input),'native execution input unavailable');self.input=N.ref(input)
+        if self.scope~=c.scope then
+            self.scope=c.scope;self.input=nil;self.heldInput=nil;self.window=nil;self.down=false;self.claimScope=nil
         end
-        assert(self:install(),'native execution input gate unavailable')
         self.paused=assert(N.find('/Script/Engine.Default__GameplayStatics')):IsGamePaused(c.pawn)
         local w=self:active(c)
         if not w then UI:remove();self.visible=false;self.window=nil;self.down=false;return end
+        assert(self:install(),'normal Shadow Arm activation gate unavailable')
         local input=N.resolve(self.input)
+        if not input then input=resolveAction(INPUT);self.input=N.ref(input)end
+        local heldInput=N.resolve(self.heldInput)
+        if not heldInput then heldInput=resolveAction(HOLD);self.heldInput=N.ref(heldInput)end
         local component=assert(N.find('/Script/SGameInputSystem.Default__SGameInputUtils')):GetSGameInputComponent(c.pawn)
         assert(N.valid(component),'native input component unavailable')
-        local down=component:IsHolding(input)==true
+        local down=component:IsHolding(heldInput)==true
         -- A press held before the choice window opens is not a new choice.
         local fresh=self.window~=w
-        if fresh then self.window=w;self.down=down;self.claimScope=c.scope end
+        if fresh then self.window=w;self.down=down;self.claimScope=c.scope;self.gatedWindow=nil end
         self.visible=UI:update(c,w,input,self.paused)==true
         -- Known-action getter fallback also covers native C++ input dispatch
-        -- that bypasses reflection. One direct IsHolding read per active tick.
+        -- that bypasses reflection. The companion action remains triggered
+        -- for the key's lifetime, while the press action can last one frame.
         if not fresh and down and not self.down then self:choose(c,'native action rising edge')end
         self.down=down
     end
@@ -109,13 +121,11 @@ function M.new(N,window,UI)
     end
     function s:preview(c)
         assert(c and c.alive,'preview requires a living local player')
-        assert(not self:active(c)and not N.pursuit.pending,'preview cannot replace a real choice or pursuit')
-        local input=N.find(INPUT)
-        if not input and type(LoadAsset)=='function'then input=LoadAsset(INPUT)end
-        assert(N.valid(input),'native execution input unavailable')
+        if self:active(c)or N.pursuit.pending then return end
+        local input=resolveAction(INPUT)
         self.previewInput=N.ref(input);self.previewScope=c.scope
         self.previewWindow={target=N.ref(c.pawn),untilTime=c.now+5}
-        self.visible=false;N.log('QTE preview started: visual only, five seconds, no fee and no input interception')
+        self.visible=false;N.log('QTE preview started: IA_ShachiAbility, five seconds, visual only')
         self:update(c)
     end
     return s
