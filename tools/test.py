@@ -34,6 +34,8 @@ protection,protection_count=module('tests/pursuit_protection_spec.lua')(module('
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in protection.values());count+=protection_count
 stance,stance_count=module('tests/stance_lock_spec.lua')(module('Scripts/stance_lock.lua'),module('Scripts/core.lua'),values)
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in stance.values());count+=stance_count
+dodge,dodge_count=module('tests/elegant_dodge_spec.lua')(module('Scripts/elegant_dodge.lua'))
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in dodge.values());count+=dodge_count
 syntax=[]
 for p in (ROOT/'Scripts').glob('*.lua'):
     lua.execute('assert(load(...))',p.read_text('utf-8'));syntax.append(p.name)

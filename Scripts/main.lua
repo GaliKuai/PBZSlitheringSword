@@ -1,4 +1,4 @@
--- 0.2.17-stance-dev. Slithering Sword stance lock and borrowed-force validation.
+-- 0.2.18-dodge-dev. Slithering Sword elegant sidestep.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -9,6 +9,7 @@ local protection=dofile(dir..'pursuit_protection.lua').new(Native,dofile(dir..'s
 local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg,protection)
 local counter=dofile(dir..'counter_native.lua').new(Native,window)
 local stance=dofile(dir..'stance_lock.lua').new(Native,core)
+local dodge=dofile(dir..'elegant_dodge.lua').new(Native)
 local prompt=dofile(dir..'counter_prompt.lua').new(Native)
 local qteUI=dofile(dir..'pursuit_qte_ui.lua').new(Native)
 local qte=dofile(dir..'pursuit_qte.lua').new(Native,window,qteUI)
@@ -79,9 +80,10 @@ if not startupOK then Native.log('Startup hooks deferred: '..tostring(startupWhy
 LoopInGameThreadWithDelay(1000,function()
     local ok,err=pcall(function()
         local c=Native.context()
-        if not c then Native.update(nil);return end
+        if not c then dodge:reset();Native.update(nil);return end
         if scope~=c.scope then
             Native.restore(c)
+            dodge:reset()
             stance:trackScope(c)
             if core.scope~=c.scope then
                 core:reset('scope changed',c.scope)
@@ -96,6 +98,13 @@ LoopInGameThreadWithDelay(1000,function()
             if not installed and stanceError~=tostring(why) then
                 stanceError=tostring(why)
                 Native.log('STANCE hook retry: '..stanceError)
+            end
+        end
+        if not dodge.ready then
+            local installed,why=pcall(function()dodge:install()end)
+            if not installed and dodge.lastInstallError~=tostring(why) then
+                dodge.lastInstallError=tostring(why)
+                Native.log('DODGE hook retry: '..dodge.lastInstallError)
             end
         end
         if attempts>=30 then return end
@@ -121,4 +130,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.17-stance-dev loaded; stance lock survives execution; native PerfectCounter and F10 test modes')
+Native.log('0.2.18-dodge-dev loaded; elegant sidestep on lateral perfect evades')
