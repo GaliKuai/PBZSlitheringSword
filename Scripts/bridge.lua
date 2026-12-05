@@ -52,21 +52,32 @@ function M.new(core,native)
         local t=core:requestChoice(kind,valid,weapon);if not t then return false end
         -- The native activation may call back synchronously. Queue completion
         -- until confirmChoice has committed the corresponding state transition.
-        self.pending[t.id]={token=t,scope=c.scope,arming=true}
+        self.pending[t.id]={token=t,scope=c.scope,arming=true,results={}}
         local ok,accepted=pcall(need('activate'),c,t,self.edge,function(completed,targetValid)
             local p=self.pending[t.id];if not p or p.scope~=self.scope then return end
-            if p.arming then p.result={completed,targetValid};return end
+            if p.arming then p.results[#p.results+1]={completed,targetValid};return end
             self:choiceEnd(t,completed,targetValid)
         end)
-        core:confirmChoice(t,ok and accepted==true)
         local p=self.pending[t.id]
-        if not ok or accepted~=true then self.pending[t.id]=nil;return false end
+        if not ok or(accepted~=true and accepted~='pending')then
+            core:confirmChoice(t,false);self.pending[t.id]=nil;return false
+        end
+        if accepted==true then core:confirmChoice(t,true);p.started=true end
         p.arming=false
-        if p.result then self:choiceEnd(t,p.result[1],p.result[2])end
+        for _,result in ipairs(p.results)do self:choiceEnd(t,result[1],result[2])end
+        p.results={}
         return true
     end
     function b:choiceEnd(t,completed,targetValid)
-        if not self.pending[t.id]then return end
+        local p=self.pending[t.id];if not p then return end
+        if completed=='started'then
+            if not p.started then p.started=core:confirmChoice(t,true)end
+            return
+        end
+        if not p.started then
+            if completed==true then return end -- end without native activation is not proof
+            core:confirmChoice(t,false);self.pending[t.id]=nil;return
+        end
         self.pending[t.id]=nil
         if t.kind=='pursuit'then core:finishPursuit(t,completed,targetValid)
         elseif t.kind=='red'then core:finishDance(completed)end

@@ -1,0 +1,133 @@
+return function(Native,P,cfg)
+    local results={};local count=0
+    local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
+    local function test(name,fn)local ok,err=pcall(fn);results[#results+1]={name=name,passed=ok,error=not ok and tostring(err)or nil}end
+    local function setup()
+        local serial=0;local function obj(name,fields)
+            serial=serial+1;local address=serial;local o=fields or{}
+            o.IsValid=function()return true end;o.GetAddress=function()return address end
+            o.GetFullName=function()return 'Object '..name end;return o
+        end
+        FName=function(s)return {ToString=function()return s end}end
+        local world=obj('World');local player=obj('Player',{AttributeSetBase={Health={CurrentValue=100},SpiritShadow={CurrentValue=8}}})
+        local target=obj('Target',{AttributeSetBase={Health={CurrentValue=100}}});local decoy=obj('Decoy')
+        player.GetWorld=function()return world end;target.GetWorld=player.GetWorld;player.GetDistanceTo=function()return 100 end
+        local asc=obj('ASC',{GetGameplayTagCount=function()return 0 end})
+        local klass=obj('GA_TieKuangQuanTao_Execution_02_C')
+        local weapon=obj('Weapon_TieKuangQuanTao',{ExecutionAnims={{Channel=FName('ShachiWeapon'),ExecutionType={TagName=FName('Execution.Type.Combat.ShachiWeapon.TieKuangQuanTao')},ExecutionAbility=klass}}})
+        local weaponData={ShaChiWeaponType=2};local back=obj('Backpack',{CurrentShaqiWeaponIndex=0,ShaqiWeapons={'TieKuangQuanTao'},
+            GetShaqiWeaponTableData=function()error('do not guess FName ABI from TypeScript string')end,
+            GetShaqiWeaponTableDataByIndex=function(_,index)assert(type(index)=='number');return weaponData end})
+        local calls={};local ec=obj('Execution',{CurrentExecutionInfo={Target=decoy,StartTime=-1},PlayExactExecution=function(_,data,actor,start)
+            calls[#calls+1]={data=data,target=actor,start=start}
+        end})
+        local weapons=obj('Weapons',{GetSlotWeapons=function()return 1 end,GetCurrentWeaponIndex=function(_,tag)eq(tag.TagName:ToString(),'Weapon.Slot.Shachi');return 0 end,
+            GetSlotWeapon=function(_,tag,index,out)eq(index,0);out.WeaponConfig=weapon;return true end})
+        local executionClass=obj('ExecutionClass');local weaponsClass=obj('WeaponsClass');local backClass=obj('BackClass');local targetingClass=obj('TargetingClass')
+        local targeting=obj('Targeting',{HasLockTarget=function()return true end,LockTarget={Component=obj('Socket',{GetOwner=function()return target end})}})
+        player.GetComponentByClass=function(_,class)if class==executionClass then return ec elseif class==weaponsClass then return weapons elseif class==targetingClass then return targeting end end
+        local pc=obj('PC',{Pawn=player});local gi=obj('GI',{LocalPlayers={{PlayerController=pc}}})
+        package.loaded.UEHelpers={GetGameInstance=function()return gi end}
+        local libs={
+            ['/Script/GameplayAbilities.Default__AbilitySystemBlueprintLibrary']=obj('Gas',{GetAbilitySystemComponent=function()return asc end}),
+            ['/Script/Engine.Default__GameplayStatics']=obj('Statics',{GetTimeSeconds=function()return 1 end,IsGamePaused=function()return false end}),
+            ['/Script/Engine.Default__SubsystemBlueprintLibrary']=obj('Subsystem',{GetWorldSubsystem=function()return back end}),
+            ['/Script/PBZCombatAsset.PBZExecutionComponent']=executionClass,
+            ['/Script/SGameCombatSystem.CharacterWeaponsComponent']=weaponsClass,
+            ['/Script/ProjectPBZ.PBZBackPackSubsystem']=backClass,
+            ['/Script/SGameCombatSystem.TargetingComponent']=targetingClass,
+        }
+        StaticFindObject=function(path)return libs[path]or obj(path,{GetFunctionFlags=function()return(path:find(':SetSlotWeapon',1,true)or path:find(':PlayTimeline',1,true))and 0x400 or 0 end})end
+        local hooks={};RegisterHook=function(path,fn,post)
+            assert(type(fn)=='function','RegisterHook pre/script callback must be a function')
+            if path:find(':SetSlotWeapon',1,true)then assert(type(post)=='function')end
+            hooks[path]=path:find(':PlayTimeline',1,true)and fn or post or fn;return 1,1
+        end
+        local n=Native.new(cfg,P);local c=n.context()
+        local function ability()
+            return obj('PursuitAbility',{GetClass=function()return klass end,GetAvatarActorFromActorInfo=function()return player end,
+                ['Weapon Config']=weapon,['Execution Info']={Executor=player,Target=target,IsTarget=false},ActivationCount=1})
+        end
+        local function param(v)return {type=function()return 'RemoteUnrealParam'end,get=function()return v end}end
+        return n,c,target,weapon,weaponData,calls,ec,hooks,ability,param,asc,world,weapons,back,targeting
+    end
+    test('直接当前槽和第一个原生武装执行项，不使用旧目标',function()
+        local n,c,t,w,data,calls,ec=setup();local edge,known=n.profile(c);eq(known,true);eq(edge.id,'TieKuangQuanTao')
+        local token={kind='pursuit',target=n.ref(t)};local failure
+        local accepted=n.activate(c,token,edge,function(_,_,why)failure=why end)
+        if accepted==false then error(failure or'request rejected before dispatch')end
+        eq(accepted,'pending')
+        eq(#calls,1);eq(calls[1].target,t);eq(calls[1].data.SourceObject,w);eq(calls[1].start,0)
+        eq(c.pawn.AttributeSetBase.SpiritShadow.CurrentValue,8)
+    end)
+    test('区分确定没有兼容武装与首项接口仍未知',function()
+        local n,c,t,w,data=setup();data.ShaChiWeaponType=0;local edge,known=n.profile(c);eq(edge,nil);eq(known,true)
+        n,c,t,w,data=setup();w.ExecutionAnims[1].Channel=FName('Execution');edge,known=n.profile(c);eq(edge,nil);eq(known,false)
+        n,c,t,w,data=setup();data.ShaChiWeaponType=nil;edge,known=n.profile(c);eq(edge,nil);eq(known,false)
+    end)
+    test('Native前置检查排除死亡无敌跨世界超距与自己',function()
+        local n,c,t,w,d,calls,ec,h,a,param,asc=setup();eq(n.validTarget(c,t),true)
+        t.AttributeSetBase.Health.CurrentValue=0;eq(n.validTarget(c,t),false);t.AttributeSetBase.Health.CurrentValue=100
+        asc.GetGameplayTagCount=function()return 1 end;eq(n.validTarget(c,t),false);asc.GetGameplayTagCount=function()return 0 end
+        c.pawn.GetDistanceTo=function()return cfg.pursuitRange+1 end;eq(n.validTarget(c,t),false)
+        c.pawn.GetDistanceTo=function()return 100 end;t.GetWorld=function()return c.pawn end;eq(n.validTarget(c,t),false)
+        eq(n.validTarget(c,c.pawn),false)
+    end)
+    test('实际适配器回调只认同目标同配置同类同代次',function()
+        local n,c,t,w,d,calls,ec,h,make,param=setup();local edge=n.profile(c);local got={}
+        n.activate(c,{kind='pursuit',target=n.ref(t)},edge,function(...)got[#got+1]={...}end)
+        local a=make();local prefix='/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C:'
+        a['Execution Info'].Target=c.pawn;h[prefix..'K2_ActivateAbility'](param(a));eq(#got,0)
+        a['Execution Info'].Target=t;h[prefix..'K2_ActivateAbility'](param(a));eq(got[1][1],'started')
+        a.ActivationCount=2;h[prefix..'K2_OnEndAbility'](param(a),param(false));eq(#got,1)
+        a.ActivationCount=1;h[prefix..'K2_OnEndAbility'](param(a),param(false));eq(got[2][1],true);eq(n.pursuit.pending,nil)
+        eq(n.unwrap(param(false)),false)
+    end)
+    test('原生暗源降低会报错，不能被当作免费成功',function()
+        local n,c,t,w,d,calls,ec=setup();local edge=n.profile(c)
+        ec.PlayExactExecution=function()c.pawn.AttributeSetBase.SpiritShadow.CurrentValue=7 end
+        local ok=pcall(n.dispatch,c,t,edge,{})
+        eq(ok,false)
+    end)
+    test('读档装备事件可在直接输出 getter 不可用时提供已确认配置',function()
+        local n,c,t,w,d,calls,ec,h,make,param,asc,world,weapons,back=setup()
+        weapons.GetOwner=function()return c.pawn end
+        weapons.GetSlotWeapon=function()return false end
+        n.install()
+        h['/Script/SGameCombatSystem.CharacterWeaponsComponent:SetSlotWeapon'](param(weapons),param({TagName=FName('Weapon.Slot.Shachi')}),param(0),param(w))
+        local edge,known=n.profile(c);eq(known,true);eq(edge.id,'TieKuangQuanTao');eq(n.equipped(c,edge),true)
+        c.scope='other';edge,known=n.profile(c);eq(edge,nil);eq(known,false)
+    end)
+    test('背包两槽使用原生下一槽索引，不把当前非武学武装当作全部没有',function()
+        local n,c,t,w,d,calls,ec,h,make,param,asc,world,weapons,back=setup()
+        back.ShaqiWeapons={'Other','TieKuangQuanTao'}
+        back.GetShaqiWeaponTableDataByIndex=function(_,index)assert(type(index)=='number');return {ShaChiWeaponType=index==0 and 0 or 2}end
+        weapons.GetNextWeaponIndex=function()return 1 end
+        weapons.GetSlotWeapons=function()return 0 end -- not used as authoritative equipped count
+        weapons.GetSlotWeapon=function(_,tag,index,out)out.WeaponConfig=w;return true end
+        local edge,known=n.profile(c);eq(known,true);eq(edge.slot,1);eq(edge.id,'TieKuangQuanTao')
+        eq(n.validTarget(c,n.ref(t)),true)
+    end)
+    test('单次验收从锁定插槽直接取得目标，失败保留具体原因',function()
+        local n,c,t,w,d,calls,ec,h,make,param,asc,world,weapons,back,targeting=setup()
+        eq(n.lockedTarget(c),t)
+        c.pawn.GetDistanceTo=function()return cfg.pursuitRange+1 end
+        local ok,why=n.validTarget(c,t);eq(ok,false);eq(type(why),'string');eq(n.lockedTarget(c),nil)
+        targeting.HasLockTarget=function()return false end;eq(n.lockedTarget(c),nil)
+    end)
+    test('相同配置在背包ID提交变化后重新生成身份',function()
+        local n,c,t,w,d,calls,ec,h,make,param,asc,world,weapons,back=setup()
+        local first=n.profile(c);back.ShaqiWeapons[1]='OtherId';local second=n.profile(c)
+        eq(first.id,'TieKuangQuanTao');eq(second.id,'OtherId');eq(n.equipped(c,first),false)
+    end)
+    test('时间线确认同类同目标，基类结束可结算且拒绝错误来源',function()
+        local n,c,t,w,d,calls,ec,h,make,param=setup();local edge=n.profile(c);local got={}
+        n.activate(c,{kind='pursuit',target=n.ref(t)},edge,function(...)got[#got+1]={...}end)
+        local a=make();a['Weapon Config']=c.pawn
+        h['/Script/LegoAbility.LegoAbility:PlayTimeline'](param(a));eq(#got,0);eq(n.pursuit.pending.lastReject,'weapon source')
+        a['Weapon Config']=w;h['/Script/LegoAbility.LegoAbility:PlayTimeline'](param(a));eq(got[1][1],'started')
+        h['/MagCombatAbilities/Abilities/BP_ActionAbilityBase.BP_ActionAbilityBase_C:K2_OnEndAbility'](param(a),param(false))
+        eq(got[2][1],true);eq(n.pursuit.pending,nil)
+    end)
+    return results,count
+end
