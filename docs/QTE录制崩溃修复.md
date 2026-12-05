@@ -13,3 +13,7 @@ Windows DbgEng定位到PBZ+0x61b4360读取空地址，FFrame的Code为空；UE4S
 修复包已构建，CRC通过；安装暂被仍运行的UE MM阻挡。其完整路径经QueryFullProcessImageNameW核对，正常关闭请求后进程仍在，Stop-Process拒绝访问。已请用户完全退出管理器；尚未宣称安装成功。
 
 此前成功追击录制有效：ShachiWeapon频道资格返回true、类型Execution.Type.Combat.ShachiWeapon.TieKuangQuanTao、PerformExecution返回true，随后激活GA_TieKuangQuanTao_Execution_02。旧Shown事件应按实际native前置解读，原记录不修改。
+
+## 用户退出UE MM后实际部署
+
+2026-12-05 12:47，用户确认退出管理器，重新核对两个进程均未运行后完成安装。11个安装文件与源码逐字节一致，用户热键和模式文件哈希未变，60个既有录制文件哈希未变。通过Steam启动，新主进程PID4100；12:47:25.1198342日志确认为1.3.1-qte、Mode=qte、OEM_FOUR/OEM_SIX。启动时未见新转储；原战斗场景与停止后至少90秒观察仍待用户复测。备份backups/hook-qte-fix-20261205-124704。

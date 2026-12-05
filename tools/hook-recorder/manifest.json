@@ -11,8 +11,7 @@
   ],
   "legacy_regression": "passed",
   "qte_regression": "passed including two sessions without re-registration or unregister",
-  "installed": false,
-  "blocker": "UE MM PID25164 closure requested but still running; termination Access denied",
+  "installed": true,
   "combat_retest": "pending",
   "package_sha256": "34e7f708bf9586c2fb7161ec328ab8fea4bab8c5e396fbba61aaf70234fe53c4",
   "files": [
@@ -81,5 +80,7 @@
       "size": 106,
       "sha256": "20ecf63223e070ac0c901ca5b6b123b162e82b4c1e262aa66c550fc1c53029c9"
     }
-  ]
+  ],
+  "runtime_startup": "confirmed",
+  "ready_log": "[2026-12-05 12:47:25.1198342] [Lua] [PBZHookRecorder] READY start=OEM_FOUR stop=OEM_SIX; mode=qte; idle with capture inactive; version=1.3.1-qte"
 }
