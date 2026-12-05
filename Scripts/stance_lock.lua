@@ -16,10 +16,6 @@ function M.new(N,core)
     local function tag(c,name)
         return c.asc:GetGameplayTagCount({TagName=FName(name)})>0
     end
-    local function blocked(c)
-        return tag(c,'CharacterState.Stand.Break')
-            or tag(c,'CharacterState.AbilityState.InSpecialPerform')
-    end
     local function owns(c,ability)
         return c and N.valid(ability) and same(ability:GetAvatarActorFromActorInfo(),c.pawn)
     end
@@ -34,6 +30,7 @@ function M.new(N,core)
         self.nextResume=nil
         self.lastResume=nil
         self.earlyEnd=false
+        self.suspended=false
         local ability=activeStance()
         if release and ability then
             ability['Stance Key Down']=false
@@ -99,7 +96,8 @@ function M.new(N,core)
         if not core.locked then return end
         local ability=N.object(context)
         local c=N.context()
-        if not owns(c,ability) or not s:trackScope(c) or not core.locked or not N.sameRef(s.stance,ability) or blocked(c) then return end
+        if not owns(c,ability) or not s:trackScope(c) or not core.locked or not N.sameRef(s.stance,ability) then return end
+        if tag(c,'CharacterState.Stand.Break') or tag(c,'CharacterState.AbilityState.InSpecialPerform') then return end
         if ability.bIsActive then ability['Stance Key Down']=true end
     end
     local function hook(path,callback)
@@ -173,11 +171,27 @@ function M.new(N,core)
             self.crouchBaseline=false
             return
         end
-        local eligible=N.softSword(c) and not blocked(c)
-        if not eligible then
-            self:unlock('weapon change, guard break or execution',true)
+        if tag(c,'CharacterState.Stand.Break') then
+            self:unlock('guard break',true)
             self.crouchBaseline=false
             return
+        end
+        if tag(c,'CharacterState.AbilityState.InSpecialPerform') then
+            if core.locked and not self.suspended then N.log('STANCE suspended for execution') end
+            self.suspended=core.locked
+            self.crouchBaseline=false
+            return
+        end
+        if not N.softSword(c) then
+            self:unlock('weapon change',true)
+            self.crouchBaseline=false
+            return
+        end
+        if self.suspended then
+            self.suspended=false
+            self.earlyEnd=false
+            self.nextResume=c.now+RESUME_DELAY
+            N.log('STANCE execution ended; lock retained')
         end
         local game=N.find('/Script/Engine.Default__GameplayStatics')
         if not game or game:IsGamePaused(c.pawn) then

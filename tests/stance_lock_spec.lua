@@ -37,7 +37,7 @@ return function(Stance,Core,cfg)
         local n={context=function()return c end,valid=function(o)return type(o)=='table' and o.name~=nil end,
             path=function(o)return o.name end,object=function(o)return o end,unwrap=function(o)return o end,
             ref=function(o)return o end,resolve=function(o)return o end,sameRef=function(a,b)return a==b end,
-            log=function()end,softSword=function()return true end}
+            log=function()end,softSword=function()return c.softSword~=false end}
         local game={IsGamePaused=function()return false end}
         n.find=function(name)
             if name=='/Script/Engine.Default__GameplayStatics' then return game end
@@ -73,15 +73,27 @@ return function(Stance,Core,cfg)
         s:update(c);eq(core.locked,true)
         press(1.4);eq(core.locked,false);eq(core.rawLB,true);eq(a['Stance Key Down'],true);eq(a.usedExit,nil)
     end)
-    test('锁定在正常架势结束后维持，破防或处决退出后不自动恢复',function()
-        for _,block in ipairs({'CharacterState.Stand.Break','CharacterState.AbilityState.InSpecialPerform'})do
-            local s,core,c,h,passive,a,press,tags=setup()
-            h['On Stance Key Down'](passive);s:update(c);press(1.2)
-            a.bIsActive=false;h['K2_OnEndAbility'](a);s:update(c);eq(c.asc.resumes,nil)
-            c.now=1.35;s:update(c);eq(c.asc.resumes,1)
-            tags[block]=1;s:update(c);eq(core.locked,false)
-            a.bIsActive=false;h['K2_OnEndAbility'](a);tags[block]=0;s:update(c);eq(c.asc.resumes,1)
-        end
+    test('锁定在正常架势结束后维持，破防后不自动恢复',function()
+        local s,core,c,h,passive,a,press,tags=setup()
+        h['On Stance Key Down'](passive);s:update(c);press(1.2)
+        a.bIsActive=false;h['K2_OnEndAbility'](a);s:update(c);eq(c.asc.resumes,nil)
+        c.now=1.35;s:update(c);eq(c.asc.resumes,1)
+        tags['CharacterState.Stand.Break']=1;s:update(c);eq(core.locked,false)
+        a.bIsActive=false;h['K2_OnEndAbility'](a)
+        tags['CharacterState.Stand.Break']=0;s:update(c);eq(c.asc.resumes,1)
+    end)
+    test('处决暂时让出架势，收招后沿用原锁定并保留真实防御状态',function()
+        local s,core,c,h,passive,a,press,tags=setup()
+        h['On Stance Key Down'](passive);s:update(c);press(1.2)
+        h['On Stance Key Release'](passive)
+        local executing='CharacterState.AbilityState.InSpecialPerform'
+        c.now=1.25;tags[executing]=1;c.softSword=false
+        a.bIsActive=false;h.K2_OnEndAbility(a)
+        c.now=2;s:update(c);eq(core.locked,true);eq(c.asc.resumes,nil)
+        tags[executing]=0;c.softSword=true
+        c.now=3;s:update(c);eq(core.locked,true);eq(c.asc.resumes,nil)
+        c.now=3.15;s:update(c);eq(c.asc.resumes,1);eq(core.rawLB,false)
+        press(3.3);eq(core.locked,false);eq(a.usedExit,true)
     end)
     test('延后续接直到本地当前动作结束，原生架势立即退出时停止重启',function()
         local s,core,c,h,passive,a,press=setup()
