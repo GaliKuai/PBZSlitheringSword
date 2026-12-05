@@ -2,10 +2,10 @@ return function(CN)
     local rows,count={},0
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
     local function test(name,fn)local ok,err=pcall(fn);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err)or nil}end
-    local CLASS='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/Attack/GA_Hun_SlitheringSword_C.GA_Hun_SlitheringSword_C_C'
+    local CLASS='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/Attack/GA_Hun_SlitheringSword_DB4.GA_Hun_SlitheringSword_DB4_C'
     local TIMELINE='/Script/LegoAbility.LegoAbility:PlayTimeline'
     local IMPACT='/PBZDeflectSystem/BPL_DeflectUtils.BPL_DeflectUtils_C:Play Impact'
-    local END='/PBZCombatAsset/Prototypes/Abilities/Base/BP_CombatArt_Base.BP_CombatArt_Base_C:K2_OnEndAbility'
+    local END='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/Base/BP_Hun_SlitheringSword_DeflectHeavyBase.BP_Hun_SlitheringSword_DeflectHeavyBase_C:K2_OnEndAbility'
     local function setup()
         local id=0
         local function obj(path,fields)
@@ -58,6 +58,18 @@ return function(CN)
         klass.path=CLASS;f.DefenderAvatar=t;h[IMPACT](p({}),p(a),p(3),p(f));eq(w.perfected,nil)
         f.DefenderAvatar=c.pawn;f.SourceAvatar=weak(nil);h[IMPACT](p({}),p(a),p(3),p(f));eq(w.perfected,nil)
         w.armed=false;h[TIMELINE](p(a));eq(w.began,nil)
+    end)
+    test('五个DB变体匹配精确类，C绝学不能冒充LB加Y借力打力',function()
+        local s,n,w,h,c,a,t,b,p,weak,klass=setup()
+        local root='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/Attack/'
+        for i=1,5 do
+            local name='GA_Hun_SlitheringSword_DB'..i;klass.path=root..name..'.'..name..'_C'
+            w.began=nil;h[klass.path..':K2_ActivateAbility'](p(a));eq(w.began[2],a)
+            w.finished=nil;h[END](p(a),p(false));eq(w.finished[4],false)
+        end
+        klass.path=root..'GA_Hun_SlitheringSword_C.GA_Hun_SlitheringSword_C_C'
+        w.began=nil;h[TIMELINE](p(a));eq(w.began,nil)
+        h[IMPACT](p({}),p(a),p(3),p({DeflectResult={TagName='Deflect.Result.Perfect'}}));eq(w.perfected,nil)
     end)
     return rows,count
 end

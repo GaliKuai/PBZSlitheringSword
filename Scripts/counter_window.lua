@@ -23,7 +23,10 @@ function M.new(N,C,B,cfg)
                 N.log('WINDOW pursuit event='..tostring(completed)..' reason='..tostring(reason)..' synthetic_energy='..self.core.energy)
             end)
         end})
-        self.bridge.scope=c.scope;self.note='等待完美借力打力'
+        self.bridge.scope=c.scope
+        local edge,known,why=N.profile(c)
+        self.note=known and edge and'等待完美借力打力'or'未就绪：请装备可用武学影之武装'
+        N.log('WINDOW equipment known='..tostring(known)..' weapon='..tostring(edge and edge.id)..' reason='..tostring(why))
         N.log('WINDOW armed tier='..tier..' synthetic_energy='..self.core.energy..'; native counter protection/damage unchanged')
         return true
     end
