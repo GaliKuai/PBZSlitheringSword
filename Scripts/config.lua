@@ -25,8 +25,8 @@ M.schema={
     pursuitRange={800,50,3000}, -- 追击最远距离|完美防反|游戏厘米；死亡、无敌、超距取消且不扣费。
     hudOffsetX={158,-2000,4000}, -- 势能条横向位置|界面|1920×1080参考坐标；默认与杀气条左侧对齐。
     hudOffsetY={970,-2000,4000}, -- 势能条纵向位置|界面|1080参考坐标，从底部锚定；默认在杀气条下方。
-    hudWidth={350,100,1200}, -- 势能条宽度|界面|三段总宽，参考像素。
-    hudHeight={12,3,80}, -- 势能条高度|界面|参考像素。
+    hudWidth={245,100,1200}, -- 势能条宽度|界面|三段总宽，参考像素。
+    hudHeight={9.6,3,80}, -- 势能条高度|界面|参考像素。
 }
 local MAX_BYTES=65536
 -- Parse JSON as data only. Objects, arrays and wrong-typed values are parsed so
