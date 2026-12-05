@@ -5,6 +5,8 @@ local PASSIVE=ROOT..'Weapon/SlitheringSword/UpgradeData/GA_SlitheringSword_Passi
 local AUTO='Ability.Action.Hun.Special.SlitheringSword.PotentialAttack'
 local DODGE='/PBZDeflectSystem/Abilities/BP_PlayerDodge_Base.BP_PlayerDodge_Base_C:OnEvadeDamage'
 local SPECIAL='/PBZDeflectSystem/Abilities/BP_PlayerPerfectDodge_Base.BP_PlayerPerfectDodge_Base_C:Do Perfect Dodge'
+local EXECUTION_DODGE='/PBZDeflectSystem/Abilities/BP_Hun_PerfectDodge_ExecutionBase.BP_Hun_PerfectDodge_ExecutionBase_C:Do Perfect Dodge'
+local STANCE_IMPACT='/PBZDeflectSystem/Abilities/BP_StanceAction_Base_Player.BP_StanceAction_Base_Player_C:On Impact'
 local RED='Bullet.Tag.Feature.Deflect.RedEye'
 local BLUE='Bullet.Tag.Feature.Deflect.'
 local PERFECT='Deflect.Result.Perfect'
@@ -28,10 +30,10 @@ function M.new(N,core)
         local kind=property(action,'DeflectBulletType') or property(action,'Deflect Bullet Type')
         if kind==2 then return 'blue' end
         if kind==3 then return 'red' end
-        if kind==4 or kind==5 then return 'special' end
+        if kind==0 or kind==4 or kind==5 then return 'special' end
         if not N.valid(bullet) then return end
         local hasTag=N.find('/Script/SGameCombatSystem.BulletInterface:HasMatchingTag')
-        if not hasTag then return end
+        if not hasTag then return kind==1 and 'ordinary' or nil end
         local function has(name)
             return hasTag(bullet,tag(name),false)==true
         end
@@ -46,24 +48,34 @@ function M.new(N,core)
         if not N.valid(bullet) or not N.valid(enemy) or same(enemy,c.pawn) or not same(enemy:GetWorld(),c.world) then return end
         local source=N.object(property(bullet,'BulletSourceAbility'))
         local sourceId=N.valid(source) and (source:GetAddress()..'/'..tostring(property(source,'ActivationCount'))) or '-'
+        local hitKey=table.concat({enemy:GetAddress(),bullet:GetAddress(),sourceId},'/')
+        local timed=type(hitTime)=='number' and hitTime>0
+        local previous=s.lastRed
+        if kind=='red' and previous and previous.scope==c.scope and previous.generation==core.generation
+            and previous.key==hitKey and (not timed or not previous.hitTime)
+            and c.now>=previous.at and c.now-previous.at<.2 then return end
         local identity
-        if type(hitTime)=='number' and hitTime>0 then
+        if timed then
             identity=string.format('%.17g',hitTime)
         else
             local generation=property(ability,'ActivationCount')
             if type(generation)~='number' then return end
             identity=ability:GetAddress()..'/'..generation
         end
-        local id=table.concat({enemy:GetAddress(),bullet:GetAddress(),sourceId,identity},'/')
+        local id=hitKey..'/'..identity
         local before=core.energy
         if core:award(kind,id) then
+            if kind=='red' then
+                s.lastRed={key=hitKey,scope=c.scope,generation=core.generation,at=c.now,hitTime=timed and hitTime}
+            end
             N.log(('MOMENTUM award=%s energy=%g->%g'):format(kind,before,core.energy))
         end
     end
     function s:guard(ability,payload)
-        if not N.valid(ability) or N.path(ability:GetClass())~=STANCE then return end
+        if core.mode~='purple' or not N.valid(ability) then return end
         local c=N.context()
         if not owns(c,ability) then return end
+        local stance=N.path(ability:GetClass())==STANCE
         local result=N.unwrap(payload)
         if not same(N.object(result.DefenderAvatar),c.pawn) then return end
         local outcome=N.text(result.DeflectResult.TagName)
@@ -71,32 +83,44 @@ function M.new(N,core)
         local bullet=N.object(result.SourceBullet)
         local kind=color(N.object(result.SourceAction),bullet)
         local enemy=N.object(result.SourceAvatar)
-        if kind=='blue' and (outcome==PERFECT or outcome==STRONG or outcome=='Deflect.Result.Great') then
+        if kind=='blue' then
             award(c,'blue',ability,enemy,bullet,result.HitGameTime)
-        elseif kind=='ordinary' and (outcome==PERFECT or outcome==STRONG) then
+        elseif stance and kind=='ordinary' and (outcome==PERFECT or outcome==STRONG) then
             award(c,'guard',ability,enemy,bullet,result.HitGameTime)
         end
     end
     local function evaded(ability,source,sourceBullet,perfect)
-        if N.unwrap(perfect)~=true then return end
+        if core.mode~='purple' or N.unwrap(perfect)~=true then return end
         local c=N.context()
         if not owns(c,ability) then return end
         local bullet=N.object(sourceBullet)
-        if color(nil,bullet)=='ordinary' then
-            award(c,'dodge',ability,N.object(source),bullet)
+        local kind=color(nil,bullet)
+        if kind=='ordinary' or kind=='red' then
+            award(c,kind=='red' and 'red' or 'dodge',ability,N.object(source),bullet)
         end
     end
     local function perfectDodge(ability,_,receiveFrame)
+        if core.mode~='purple' then return end
         local c=N.context()
         if not owns(c,ability) or not ability.bIsActive then return end
         local received=N.unwrap(receiveFrame)
         if not received then return end
         local bullet=N.object(received.Bullet)
-        if color(N.object(received.SourceAction),bullet)~='red' then return end
+        if not N.valid(bullet) then return end
         local frame=ability['Current Frame']
-        if N.text(frame.DeflectResult.TagName)~=PERFECT or not same(N.object(frame.DefenderAvatar),c.pawn) then return end
-        if not same(bullet,N.object(frame.SourceBullet)) or frame.HitGameTime~=received.HitGameTime then return end
-        award(c,'red',ability,N.object(frame.SourceAvatar),bullet,frame.HitGameTime)
+        if not frame or not same(bullet,N.object(frame.SourceBullet)) then return end
+        if N.text(frame.DeflectResult.TagName)~=PERFECT then return end
+        local defender=N.object(frame.DefenderAvatar)
+        if N.valid(defender) and not same(defender,c.pawn) then return end
+        local action=N.object(received.SourceAction)
+        if not N.valid(action) then action=N.object(frame.SourceAction) end
+        local kind=color(action,bullet)
+        if kind~='red' then return end
+        local enemy=N.object(frame.SourceAvatar)
+        if not N.valid(enemy) then enemy=N.object(property(bullet,'BulletOwnerAvatar')) end
+        local hitTime=frame.HitGameTime
+        if type(hitTime)~='number' or hitTime<=0 then hitTime=received.HitGameTime end
+        award(c,'red',ability,enemy,bullet,hitTime)
     end
 
     function s:release()
@@ -164,7 +188,9 @@ function M.new(N,core)
         end
         local dodge=install(DODGE,evaded)
         local red=install(SPECIAL,perfectDodge)
-        self.ready=dodge and red
+        local blueImpact=install(STANCE_IMPACT,function(ability,_,result) self:guard(ability,result) end)
+        local executionDodge=install(EXECUTION_DODGE,perfectDodge)
+        self.ready=dodge and red and blueImpact and executionDodge
         if self.ready and not self.announced then
             self.announced=true
             N.log('MOMENTUM dodge hooks ready')

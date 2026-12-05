@@ -137,7 +137,10 @@ function M.new(N,window,onGuard)
     end
     local function impact(_,ability,handle,data)
         if onGuard then
-            local ok,why=pcall(onGuard,N.object(ability),data)
+            local ok,why=pcall(function()
+                local source=N.object(ability)
+                if N.valid(source) and not CLASSES[N.path(source:GetClass())] then onGuard(source,data) end
+            end)
             if not ok and s.guardError~=tostring(why) then
                 s.guardError=tostring(why)
                 N.log('MOMENTUM guard event failed: '..s.guardError)

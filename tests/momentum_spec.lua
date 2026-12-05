@@ -2,15 +2,18 @@ return function(Momentum,Core,cfg)
     local world,pawn,enemy={},{},{}
     function enemy:GetWorld() return world end
     function enemy:GetAddress() return 1 end
-    local context={alive=true,scope='world',pawn=pawn,world=world}
+    local context={alive=true,scope='world',pawn=pawn,world=world,now=2}
     local core=Core.new(cfg)
     core:reset('player',context.scope)
     local class='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/GA_Hun_SlitheringSword_Stance.GA_Hun_SlitheringSword_Stance_C'
-    local ability={GetClass=function()return class end,GetAvatarActorFromActorInfo=function()return pawn end}
+    local ability={GetClass=function()return class end,GetAvatarActorFromActorInfo=function()return pawn end,
+        GetAddress=function()return 3 end,ActivationCount=1,bIsActive=true}
     local bullet=setmetatable({GetAddress=function()return 2 end}, {__index=function(_,name)
         assert(name~='BulletTags' and name~='BulletData','combat must use the scalar tag interface')
     end})
     local reads,checks=0,0
+    local hooks={}
+    local bulletTag
     local native={
         valid=function(object)return object~=nil end,path=function(object)return object end,object=function(object)return object end,
         ref=function(object)return object end,sameRef=function(first,second)return first==second end,
@@ -18,14 +21,19 @@ return function(Momentum,Core,cfg)
         context=function()return context end,log=function()end,
         unwrap=function(payload)reads=reads+1;return payload end,
         find=function(path)
-            assert(path=='/Script/SGameCombatSystem.BulletInterface:HasMatchingTag')
-            return function(object)assert(object==bullet);checks=checks+1;return false end
+            if path=='/Script/SGameCombatSystem.BulletInterface:HasMatchingTag' then
+                return function(object,tag)assert(object==bullet);checks=checks+1;return tag.TagName==bulletTag end
+            end
+            return {GetFunctionFlags=function()return 0 end}
         end,
     }
     FName=function(name)return name end
+    RegisterHook=function(path,callback)
+        hooks[path:match('([^/]+)$')]=callback
+    end
     local adapter=Momentum.new(native,core)
     local ok,why=pcall(function()
-        local foreign={GetClass=function()return 'Another parry' end}
+        local foreign={GetAvatarActorFromActorInfo=function()return {} end}
         adapter:guard(foreign,nil);assert(reads==0)
         local outcome={TagName='Deflect.Result.Normal'}
         local hit={DefenderAvatar=pawn,SourceAvatar=enemy,SourceBullet=bullet,DeflectResult=outcome,HitGameTime=2}
@@ -33,6 +41,29 @@ return function(Momentum,Core,cfg)
         outcome.TagName='Deflect.Result.Perfect'
         adapter:guard(ability,hit);assert(checks>0 and core.energy==cfg.gainPerfectGuard)
         adapter:guard(ability,hit);assert(core.energy==cfg.gainPerfectGuard)
+        adapter:install();assert(adapter.ready)
+        local stanceImpact=hooks['BP_StanceAction_Base_Player.BP_StanceAction_Base_Player_C:On Impact']
+        local nativeParry=setmetatable({GetClass=function()return 'Another parry' end},{__index=ability})
+        hit.SourceAction={DeflectBulletType=2};hit.HitGameTime=3
+        stanceImpact(ability,4,hit);adapter:guard(nativeParry,hit)
+        assert(core.energy==cfg.gainPerfectGuard+cfg.gainPerfectBlue)
+        hit.HitGameTime=3.1
+        adapter:guard(nativeParry,hit)
+        assert(core.energy==cfg.gainPerfectGuard+2*cfg.gainPerfectBlue)
+
+        local evade=hooks['BP_PlayerDodge_Base.BP_PlayerDodge_Base_C:OnEvadeDamage']
+        local execution=hooks['BP_Hun_PerfectDodge_ExecutionBase.BP_Hun_PerfectDodge_ExecutionBase_C:Do Perfect Dodge']
+        local dodge=hooks['BP_PlayerPerfectDodge_Base.BP_PlayerPerfectDodge_Base_C:Do Perfect Dodge']
+        bulletTag='Bullet.Tag.Feature.Deflect.RedEye'
+        local before=core.energy
+        local received={Bullet=bullet,HitGameTime=4,SourceAction={DeflectBulletType=3}}
+        ability['Current Frame']={SourceBullet=bullet,SourceAvatar=enemy,HitGameTime=4.02,DeflectResult=outcome}
+        execution(ability,5,received);dodge(ability,5,received);evade(ability,enemy,bullet,true)
+        assert(core.energy==before+cfg.gainPerfectRed)
+        context.now=4;ability.ActivationCount=2;evade(ability,enemy,bullet,true)
+        context.now=4.01;ability['Current Frame'].HitGameTime=4.01
+        dodge(ability,6,received)
+        assert(core.energy==before+2*cfg.gainPerfectRed)
     end)
-    return {{name='只在本地精防分支读取结果并通过标量原生接口检查标签',passed=ok,error=why}},4
+    return {{name='本地蓝光及红光的多个原生成功事件按同一次攻击去重',passed=ok,error=why}},9
 end
