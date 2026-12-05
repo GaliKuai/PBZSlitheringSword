@@ -16,6 +16,13 @@ function M.new(N,window)
     local function own(a,c)
         return N.valid(a)and CLASSES[N.path(a:GetClass())]==true and same(a:GetAvatarActorFromActorInfo(),c.pawn)
     end
+    function N.interruptCounter(c,cast,target)
+        local ability=N.resolve(cast.ref)
+        if not own(ability,c) or ability.ActivationCount~=cast.count then return false end
+        local ready,reason=N.canInterruptForPursuit(c,target,cast.edge)
+        if not ready then return false,reason end
+        return N.forceCancelAction(c,ability)
+    end
     local function capture(kind,ability,data,cancelled)
         if not window.armed then return end
         local ok,err=pcall(function()

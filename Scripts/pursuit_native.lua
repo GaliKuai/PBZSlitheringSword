@@ -152,15 +152,48 @@ function M.new(cfg,PursuitModule)
         if eligible then return actor end
         N.log('LOCK rejected: '..tostring(why)..' target='..tostring(N.path(actor)))
     end
-    function N.dispatch(c,target,edge,r)
+    local function dispatchInputs(c,target,edge)
         assert(not lib('Engine.Default__GameplayStatics'):IsGamePaused(c.pawn),'game paused')
         local ec=assert(component(c),'execution component unavailable')
         assert(N.equipped(c,edge)and N.validTarget(c,target),'pursuit target/equipment changed')
         assert(c.asc:GetGameplayTagCount(tag('CharacterState.AbilityState.InSpecialPerform'))==0,'another execution is active')
         local execution=assert(N.resolve(edge.execution),'execution class expired')
         local source=assert(N.resolve(edge.source),'weapon source expired')
+        return ec,{ExecutionAbility=execution,ExecutedAbility=N.resolve(edge.executed),SourceObject=source}
+    end
+    function N.canInterruptForPursuit(c,target,edge)
+        return pcall(dispatchInputs,c,N.resolve(target),edge)
+    end
+    function N.forceCancelAction(c,ability)
+        if not N.valid(ability) or not ability.bIsActive or not same(ability:GetAvatarActorFromActorInfo(),c.pawn) then
+            return false
+        end
+        local activation=ability.ActivationCount
+        local wasCancelable=ability.bIsCancelable
+        local ok,reason=pcall(function()
+            if wasCancelable==false then ability:SetCanBeCanceled(true)end
+            ability:K2_CancelAbility()
+        end)
+        if N.valid(ability) and ability.ActivationCount==activation and ability.bIsActive then
+            if wasCancelable==false and ability.bIsCancelable then ability:SetCanBeCanceled(false)end
+            return false,reason
+        end
+        assert(ok,reason)
+        return true
+    end
+    function N.dispatch(c,target,edge,r)
+        local ec,data=dispatchInputs(c,target,edge)
+        if r.token and r.token.interruptCurrent then
+            -- One native montage-owner lookup. It resolves only the action
+            -- currently playing for this ASC, not the active ability list.
+            local montage=c.asc.LocalAnimMontageInfo
+            local current=montage and N.object(montage.AnimatingAbility)
+            if N.forceCancelAction(c,current) then
+                N.log('DISPATCH interrupted local montage ability: '..tostring(N.path(current)))
+                ec,data=dispatchInputs(c,target,edge)
+            end
+        end
         r.component=N.ref(ec);r.spiritBefore=c.pawn.AttributeSetBase.SpiritShadow.CurrentValue
-        local data={ExecutionAbility=execution,ExecutedAbility=N.resolve(edge.executed),SourceObject=source}
         -- This primitive takes a concrete target; it does not consult the old
         -- health/red-light window or the player's currently selected enemy.
         ec:PlayExactExecution(data,target,0)

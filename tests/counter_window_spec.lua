@@ -10,7 +10,8 @@ return function(W,C,B,cfg)
             equipped=function()return true end,restore=function()end}
         n.activate=function(_,t,e,done)n.done=done;n.token=t;return 'pending'end
         local protection={grant=function(_,context)eq(context,c);n.grants=(n.grants or 0)+1 end}
-        return W.new(n,C,B,cfg,protection),n,c,a,target,bullet
+        local window=W.new(n,C,B,cfg,protection)
+        return window,n,c,a,target,bullet
     end
     local function success(s,c,a,t,b)
         s:begin(c,a,1);s:perfect(c,a,1,t,b);c.now=c.now+.2;s:ended(c,a,1,false)
@@ -81,6 +82,22 @@ return function(W,C,B,cfg)
             if not cancelled then n.validTarget=function()return false end end
             s:ended(c,a,1,cancelled)
             eq(s:choose(c,offer),false);eq(n.token,nil);eq(n.grants,nil);eq(s.core.energy,200)
+        end
+    end)
+    test('影之武装强接接受本次主动取消，异步取消无效且失败只尝试一次',function()
+        for _,confirmed in ipairs({true,false}) do
+            local s,n,c,a,t,b=setup();s:arm(c);s:begin(c,a,1);s:perfect(c,a,1,t,b)
+            local offer=s.cast.offer;eq(s:choose(c,offer),true)
+            local attempts=0
+            n.interruptCounter=function(context,cast,target)
+                attempts=attempts+1;eq(context,c);eq(cast.ref.object,a);eq(target.object,t);eq(cast.interrupting,true)
+                if confirmed then s:ended(c,a,1,true)end
+                return confirmed
+            end
+            s:interrupt(c,offer);s:interrupt(c,offer);eq(attempts,1);eq(n.token,nil)
+            if not confirmed then s:ended(c,a,1,true)end
+            eq(s:choose(c,offer),confirmed)
+            eq(n.grants,confirmed and 1 or nil);eq(s.core.energy,200)
         end
     end)
     return rows,count

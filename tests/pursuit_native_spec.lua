@@ -94,6 +94,32 @@ return function(Native,P,cfg)
         n.find('/Script/Engine.Default__GameplayStatics').IsGamePaused=function()return true end
         eq(pcall(n.dispatch,c,t,edge,{}),false);eq(#calls,0)
     end)
+    test('QTE先取消本地动作再播放追击，校验失败时不取消动作',function()
+        local n,c,t,w,d,calls,ec,h,make=setup();local edge=n.profile(c)
+        local action=make();action.bIsActive=true;action.bIsCancelable=false
+        function action:SetCanBeCanceled(value)self.bIsCancelable=value end
+        local cancellations=0
+        function action:K2_CancelAbility()
+            eq(self.bIsCancelable,true);eq(#calls,0)
+            self.bIsActive=false;cancellations=cancellations+1
+        end
+        c.asc.LocalAnimMontageInfo={AnimatingAbility=action}
+        local request={serial=1,token={interruptCurrent=true}}
+        t.AttributeSetBase.Health.CurrentValue=0
+        eq(pcall(n.dispatch,c,t,edge,request),false);eq(cancellations,0)
+        t.AttributeSetBase.Health.CurrentValue=100
+        n.dispatch(c,t,edge,request);eq(cancellations,1);eq(#calls,1)
+    end)
+    test('取消未生效时还原本次动作的原生可取消状态',function()
+        local n,c,t,w,d,calls,ec,h,make=setup()
+        local action=make();action.bIsActive=true;action.bIsCancelable=false
+        function action:SetCanBeCanceled(value)self.bIsCancelable=value end
+        function action:K2_CancelAbility()eq(self.bIsCancelable,true)end
+        eq(n.forceCancelAction(c,action),false);eq(action.bIsCancelable,false)
+        action.GetAvatarActorFromActorInfo=function()return t end
+        action.K2_CancelAbility=function()error('foreign ability')end
+        eq(n.forceCancelAction(c,action),false);eq(action.bIsCancelable,false)
+    end)
     test('读档装备事件可在直接输出 getter 不可用时提供已确认配置',function()
         local n,c,t,w,d,calls,ec,h,make,param,asc,world,weapons,back=setup()
         weapons.GetOwner=function()return c.pawn end

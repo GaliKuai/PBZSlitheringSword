@@ -17,6 +17,7 @@ function M.new(N,C,B,cfg,protection)
         self.armed=true;self.testTier=tier;self.scope=c.scope
         self.core=C.new(cfg);self.core.scope=c.scope;self.core.now=c.now;self.core.energy=tier*100
         self.bridge=B.new(self.core,{validTarget=N.validTarget,activate=function(cc,t,edge,done)
+            t.interruptCurrent=true
             return N.activate(cc,t,edge,function(completed,valid,reason)
                 done(completed,valid)
                 self.note=completed=='started'and'追击中'or completed==true and'追击完成'or'追击取消'
@@ -70,7 +71,9 @@ function M.new(N,C,B,cfg,protection)
         local cast=self.cast
         if not cast or cast.count~=count or not N.sameRef(cast.ref,ability)then return false end
         self.cast=nil;self.bridge.edge=cast.edge
-        local result=self.core:finishCounter(cast.id,cancelled)
+        local forcedHandoff=cancelled and cast.interrupting and cast.offer and cast.offer.buffered
+        if forcedHandoff then N.log('WINDOW accepted pursuit interruption activation='..count)end
+        local result=self.core:finishCounter(cast.id,cancelled and not forcedHandoff)
         local pursuitWindow=self.core.window
         if pursuitWindow then
             if not N.validTarget(c,pursuitWindow.target) or not N.equipped(c,cast.edge) then
@@ -85,7 +88,7 @@ function M.new(N,C,B,cfg,protection)
                 pursuitWindow=cast.offer
                 self.core.window=pursuitWindow
             end
-            self.note=pursuitWindow.buffered and '已预输入追击' or '追击窗口'
+            self.note=pursuitWindow.buffered and '正在接出追击' or '追击窗口'
             N.log('WINDOW opened tier='..pursuitWindow.tier..' target='..pursuitWindow.target.path
                 ..' seconds='..(pursuitWindow.untilTime-c.now))
             protection:grant(c)
@@ -98,8 +101,8 @@ function M.new(N,C,B,cfg,protection)
         if offer and cast and offer==cast.offer then
             if offer.buffered or not N.validTarget(c,offer.target) or not N.equipped(c,cast.edge) then return false end
             offer.buffered=true
-            self.note='已预输入追击'
-            N.log('WINDOW buffered Shadow Arm input activation='..cast.count)
+            self.note='正在接出追击'
+            N.log('WINDOW accepted Shadow Arm input activation='..cast.count)
             return true
         end
         local w=self.core.window
@@ -111,6 +114,20 @@ function M.new(N,C,B,cfg,protection)
         local accepted=self.bridge:choice(c,'pursuit')
         if not accepted then N.log('WINDOW pursuit rejected: no valid unexpired choice')end
         return accepted
+    end
+    function s:interrupt(c,offer)
+        local cast=self.cast
+        if not cast or cast.offer~=offer or not offer.buffered or cast.interruptAttempted then return end
+        if not self:touch(c) then return end
+        cast.interruptAttempted=true
+        -- The exact same owner, instance and generation must report its end
+        -- inside this native cancel call. Ordinary cancellations stay final.
+        cast.interrupting=true
+        local ok,accepted,reason=pcall(N.interruptCounter,c,cast,offer.target)
+        cast.interrupting=nil
+        if not ok or not accepted then
+            N.log('WINDOW pursuit interruption unconfirmed: '..tostring(ok and reason or accepted))
+        end
     end
     function s:update(c)
         if not self:touch(c)then return end
@@ -131,7 +148,7 @@ function M.new(N,C,B,cfg,protection)
         if w and not core.selection and not w.buffered then
             message=string.format('追击 · 影之武装  %.1fs',math.max(0,w.untilTime-c.now))
         elseif self.cast and self.cast.offer and not self.cast.offer.buffered then
-            message='追击 · 可预输入影之武装'
+            message='追击 · 按影之武装立即接招'
         end
         return string.format('追击窗口测试 · 势能 %.0f/300\n%s',core.energy,message)
     end

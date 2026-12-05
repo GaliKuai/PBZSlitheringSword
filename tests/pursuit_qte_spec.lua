@@ -102,14 +102,33 @@ return function(Q)
             eq(chosen.buffered,true);chosen.buffered=nil
             return dispatch(self,context)
         end
+        function w:interrupt(context,chosen)
+            eq(context,c);eq(chosen,offer);self.interruptRequested=true
+        end
         q:update(c);eq(q.visible,true)
         h[EVENT].pre({},c.asc,input);eq(offer.buffered,true);eq(q.visible,false)
         eq(h[CAN].pre(a),false)
-        q:update(c);eq(w.choices,0)
+        q:update(c);eq(w.interruptRequested,true);eq(w.choices,0)
         h[EVENT].pre({},c.asc,input);eq(w.choices,0)
         w.cast=nil;w.core.window=offer;offer.untilTime=2
         q:update(c);eq(w.choices,1);eq(w.core.energy,200)
         q:update(c);eq(w.choices,1)
+    end)
+    test('原生中止确认后同一轮接追击，并重新读取本地角色时间',function()
+        local q,n,w,ui,c,f,h,input=setup()
+        local offer=w.core.window;offer.untilTime=nil;w.core.window=nil;w.cast={offer=offer}
+        local dispatch=w.choose
+        function w:choose(context,chosen)
+            eq(chosen,offer)
+            if self.cast then chosen.buffered=true;return true end
+            eq(context.now,1.1);chosen.buffered=nil;return dispatch(self,context)
+        end
+        function w:interrupt(context,chosen)
+            eq(context.now,1);self.cast=nil;self.core.window=chosen
+            chosen.untilTime=2;c.now=1.1
+        end
+        q:update(c);h[EVENT].pre({},c.asc,input);eq(w.choices,0)
+        q:update(c);eq(w.choices,1);eq(w.core.energy,200)
     end)
     return rows,count
 end

@@ -1,4 +1,4 @@
--- 0.2.10-early-qte-dev. Visible meter and opt-in counter-window test.
+-- 0.2.11-interrupt-pursuit-dev. Visible meter and opt-in counter-window test.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -98,4 +98,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.10-early-qte-dev loaded; perfect deflect shows pursuit input; buffered input dispatches after counter recovery; F8 preview; F10 test tiers; 1.5s protection starts on recovery')
+Native.log('0.2.11-interrupt-pursuit-dev loaded; the Shadow Arm input in a valid QTE interrupts the current action and starts pursuit; F8 preview; F10 test tiers')

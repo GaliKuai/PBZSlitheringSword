@@ -97,9 +97,12 @@ function M.new(N,window,UI)
         local w=self:active(c)
         if not w then UI:remove();self.visible=false;self.window=nil;self.down=false;return end
         if w.buffered then
-            -- Execute on the next game-thread tick after the native end
-            -- callback returns, once the counter has released the ability.
-            if w.untilTime then self:choose(c,'buffered during counter',true)end
+            if not w.untilTime then
+                window:interrupt(c,w)
+                c=N.context()
+            end
+            -- Recheck the same window after the native cancel call returns.
+            if w.untilTime and self:active(c)==w then self:choose(c,'counter handoff',true)end
             return
         end
         assert(self:install(),'normal Shadow Arm activation gate unavailable')
