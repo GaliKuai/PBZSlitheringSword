@@ -26,6 +26,7 @@ return function(CN)
             unwrap=function(x)return type(x)=='table'and x.kind=='param'and x:get()or x end}
         n.object=function(x)x=n.unwrap(x);if type(x)=='table'and x.kind=='weak'then return x:Get()end;return x end
         n.ref=function(o)return o end;n.sameRef=function(a,b)return a==b end
+        n.resolve=function(o)return o end
         local functions={};local hasTag=setmetatable(obj('HasTag'),{__call=function(_,pawn,tag)eq(pawn,player);eq(tag.TagName,'Weapon.Type.SlitheringSword');return true end})
         n.find=function(path)
             if path:find(':HasMatchingGameplayTag',1,true)then return hasTag end
@@ -49,23 +50,22 @@ return function(CN)
         h[TIMELINE](p(a));eq(w.began[2],a);eq(w.began[3],7)
         h[END](p(a),p(false));eq(w.finished[4],false);eq(w.failure,nil)
     end)
-    test('原生破霸体只交给实际攻击者自己的受击组件',function()
+    test('敌方打断只取消实际攻击者同一个能力实例及激活代次',function()
         local s,n,w,h,c,a,target,b,p,weak,klass,functions,obj=setup()
         target.AttributeSetBase={Health={CurrentValue=100}}
-        local component=obj('HitreactComponent')
-        local count=0
-        function component:GetOwner()return target end
-        local source=obj('BreakSource')
-        function component:PlayHitreactToAvatar(o)eq(o,source);count=count+1 end
-        function target:GetComponentByClass(class)eq(class,n.find('/Script/SGameCombatSystem.HitreactComponent'));return component end
-        local lib=n.find('/Script/Engine.Default__GameplayStatics')
-        function lib:SpawnObject(class,outer)
-            eq(class,n.find('/PBZDeflectSystem/BP_DeflectHitreactAttackSource_Break.BP_DeflectHitreactAttackSource_Break_C'))
-            eq(outer,component);return source
+        local attack=obj('EnemyAttack',{ActivationCount=3,bIsActive=true,
+            GetAvatarActorFromActorInfo=function()return target end})
+        b.BulletOwnerAvatar=weak(target);b.BulletSourceAbility=weak(attack)
+        local saved=n.captureCounterAttack(target,b);eq(saved.ability,attack);eq(saved.count,3)
+        local cancellations=0
+        n.forceCancelAction=function(owner,ability)
+            eq(owner.pawn,target);eq(ability,attack);cancellations=cancellations+1;return true
         end
-        n.breakCounterTarget(c,target);eq(count,1)
-        function component:GetOwner()return c.pawn end
-        n.breakCounterTarget(c,target);eq(count,1)
+        eq(n.breakCounterTarget(c,target,saved),true);eq(cancellations,1)
+        attack.ActivationCount=4;eq(n.breakCounterTarget(c,target,saved),false);eq(cancellations,1)
+        attack.ActivationCount=3;attack.bIsActive=false
+        eq(n.breakCounterTarget(c,target,saved),true);eq(cancellations,1)
+        b.BulletOwnerAvatar=weak(c.pawn);eq(n.captureCounterAttack(target,b),nil)
     end)
     test('补偿倍率只应用到本次反击的原生判定且不重复叠加',function()
         local s,n,w,h,c,a,t,b,p,weak,klass,functions,obj=setup()

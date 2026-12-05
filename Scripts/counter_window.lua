@@ -8,7 +8,7 @@ function M.new(N,C,B,cfg,protection)
     function s:clear(reason,c)
         if self.cast then protection:endCounter(self.cast.id)end
         if self.armed then N.restore(c)end
-        self.armed=false;self.cast=nil;self.core=nil;self.bridge=nil;self.note=reason
+        self.armed=false;self.cast=nil;self.pendingBreak=nil;self.core=nil;self.bridge=nil;self.note=reason
         N.log('WINDOW cleared: '..tostring(reason))
     end
     function s:arm(c,oneSegment)
@@ -66,7 +66,12 @@ function M.new(N,C,B,cfg,protection)
         cast.damageMultiplier=not cast.unknownLoadout and self.core:counterDamageMultiplier(cast.id) or 1
         self.note='完美反击中'
         protection:grantCounter(c,cast.id,cfg.counterTakenMultiplier)
-        N.breakCounterTarget(c,target)
+        local captured,attack=pcall(N.captureCounterAttack,target,bullet)
+        if captured and attack then
+            self.pendingBreak={target=targetRef,attack=attack}
+        else
+            N.log('COUNTER source attack unavailable: '..tostring(captured and 'identity unresolved' or attack))
+        end
         if cast.unknownLoadout then
             N.log('WINDOW weapon eligibility unresolved: '..tostring(why))
         end
@@ -84,6 +89,7 @@ function M.new(N,C,B,cfg,protection)
         local cast=self.cast
         if not cast or cast.count~=count or not N.sameRef(cast.ref,ability)then return false end
         self.cast=nil;self.bridge.edge=cast.edge
+        if cancelled and not cast.interrupting then self.pendingBreak=nil end
         protection:endCounter(cast.id)
         local forcedHandoff=cancelled and cast.interrupting and cast.offer and cast.offer.buffered
         if forcedHandoff then N.log('WINDOW accepted pursuit interruption activation='..count)end
@@ -152,6 +158,17 @@ function M.new(N,C,B,cfg,protection)
     end
     function s:update(c)
         if not self:touch(c)then return end
+        -- Let Play Impact and the original deflect transaction return first.
+        -- Take the entry before invoking native cancellation, which can re-enter Lua.
+        local request=self.pendingBreak
+        self.pendingBreak=nil
+        if request then
+            local ok,stopped,why=pcall(N.breakCounterTarget,c,request.target,request.attack)
+            if not ok or not stopped then
+                N.log('COUNTER attack interruption unconfirmed: '..tostring(ok and (why or 'source invalid') or stopped))
+            end
+            if not self.armed then return end
+        end
         local cast=self.cast
         if cast and cast.offer and not N.validTarget(c,cast.offer.target) then
             cast.offer=nil

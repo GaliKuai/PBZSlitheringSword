@@ -6,7 +6,6 @@ local CLASSES={}
 for i=1,5 do local name='GA_Hun_SlitheringSword_DB'..i;CLASSES[ROOT..name..'.'..name..'_C']=true end
 local IMPACT='/PBZDeflectSystem/BPL_DeflectUtils.BPL_DeflectUtils_C:Play Impact'
 local END=BASE..':K2_OnEndAbility'
-local BREAK='/PBZDeflectSystem/BP_DeflectHitreactAttackSource_Break.BP_DeflectHitreactAttackSource_Break_C'
 local BULLET_ROOT='/PBZCombatAsset/ActorData/Players/Hun/BulletData/SlitheringSword/Attack/'
 local DAMAGE_TAGS={'Damage.Attack.Target.PhysicalDamage','Damage.Attack.Target.ElementDamage'}
 function M.new(N,window)
@@ -19,23 +18,33 @@ function M.new(N,window)
     local function own(a,c)
         return N.valid(a)and CLASSES[N.path(a:GetClass())]==true and same(a:GetAvatarActorFromActorInfo(),c.pawn)
     end
-    function N.breakCounterTarget(c,target)
-        local ok,reason=pcall(function()
-            if not N.valid(target) or same(target,c.pawn) or not same(target:GetWorld(),c.world)
-                or target.AttributeSetBase.Health.CurrentValue<=0 then return end
-            local componentClass=assert(N.find('/Script/SGameCombatSystem.HitreactComponent'))
-            local component=target:GetComponentByClass(componentClass)
-            assert(N.valid(component) and same(component:GetOwner(),target),'hit reaction component unavailable')
-            local cls=N.find(BREAK)
-            if not cls and type(LoadAsset)=='function' then cls=LoadAsset(BREAK)end
-            assert(N.valid(cls),'native break reaction class unavailable')
-            local lib=assert(N.find('/Script/Engine.Default__GameplayStatics'))
-            local source=lib:SpawnObject(cls,component)
-            assert(N.valid(source),'could not create break reaction')
-            component:PlayHitreactToAvatar(source)
-            N.log('COUNTER requested native break reaction target='..N.path(target))
-        end)
-        if not ok then N.log('COUNTER native break failed: '..tostring(reason))end
+    function N.captureCounterAttack(target,bullet)
+        -- These are fields on the original bullet, read while its result owns it.
+        local owner=N.object(bullet.BulletOwnerAvatar)
+        local ability=N.object(bullet.BulletSourceAbility)
+        if not same(owner,target) or not N.valid(ability)
+            or not same(ability:GetAvatarActorFromActorInfo(),target) then return end
+        local count=ability.ActivationCount
+        if type(count)~='number' then return end
+        return {ability=N.ref(ability),count=count}
+    end
+
+    function N.breakCounterTarget(c,targetRef,attack)
+        local target=N.resolve(targetRef)
+        local ability=N.resolve(attack.ability)
+        if not N.valid(target) or same(target,c.pawn) or not same(target:GetWorld(),c.world)
+            or target.AttributeSetBase.Health.CurrentValue<=0 or not N.valid(ability)
+            or ability.ActivationCount~=attack.count
+            or not same(ability:GetAvatarActorFromActorInfo(),target) then return false end
+        if not ability.bIsActive then
+            N.log('COUNTER source attack already ended: '..attack.ability.path)
+            return true
+        end
+        local stopped,why=N.forceCancelAction({pawn=target},ability)
+        if stopped then
+            N.log('COUNTER interrupted source attack: '..attack.ability.path..' activation='..attack.count)
+        end
+        return stopped,why
     end
 
     local function scaleCounterBullet(context,newLifetime)
