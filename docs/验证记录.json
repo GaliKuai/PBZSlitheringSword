@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-05",
+  "core": {
+    "passed": true,
+    "scenarios": 26,
+    "assertions": 210,
+    "config_checks": 6,
+    "syntax": [
+      "bridge.lua",
+      "config.lua",
+      "core.lua",
+      "hud.lua",
+      "main.lua"
+    ]
+  },
+  "gui": {
+    "passed": true,
+    "checks": 145,
+    "fields": 25,
+    "actual_window_review": [
+      "势能获取",
+      "金色"
+    ],
+    "fixture_saved_goldMultiplier": 4,
+    "player_configuration_changed": false
+  },
+  "native_gameplay_tested": false,
+  "deployed": false,
+  "status": "开发快照，原生接入尚未完成"
+}
