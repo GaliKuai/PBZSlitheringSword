@@ -4,6 +4,7 @@ return function(Core,Red,Bridge,cfg)
     local ROOT='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/Attack/'
     local HEAVY='/PBZCombatAsset/Prototypes/Abilities/Base/BP_HeavyAttack_Base.BP_HeavyAttack_Base_C'
     local TIMELINE='/Script/LegoAbility.LegoAbility:PlayTimeline'
+    local ATTACK_PHASE='/MagCombatAbilities/Actions/GAAction_ActionPhase.GAAction_ActionPhase_C:Received_ActionBegin'
     local INPUT_EVENT='/Script/SGameInputSystem.AbilityInputUtils:TryActivateAbilitiesByTagAndInput'
     local INPUT='/PBZInput/InputActions/IA_Execution.IA_Execution'
     local EXEC='/SGameExecution/GA/GA_ExecutionAbilityBase.GA_ExecutionAbilityBase_C:K2_OnEndAbility'
@@ -20,12 +21,15 @@ return function(Core,Red,Bridge,cfg)
         local dance,attack=ability('Potential',1),ability('B',2)
         local timeline={GetFName=function()return {ToString=function()return 'Main'end}end}
         function dance:GetTimelineByName(name) eq(name,'Main');return timeline end
-        local rate={value=1,set=function(self,value)self.value=value end}
+        local task={Timeline=timeline,SwapTimelinePlayRate=1.1,writes=0}
+        function task:SetPlayRate(rate) self.rate=rate;self.writes=self.writes+1 end
+        function attack:GetPlayTimelineTask()return task end
+        local phase={GetAbility=function()return attack end,GetTimeline=function()return timeline end}
         local hooks={}
         local held={down=false,time=0}
         local component={IsHolding=function()return held.down end,GetHoldTime=function()return held.time end}
         local native={valid=function(o)return o~=nil end,path=function(o)return o end,object=function(o)return o end,
-            unwrap=function(o)return o==rate and rate.value or o end,ref=function(o)return o end,resolve=function(o)return o end,
+            unwrap=function(o)return o end,ref=function(o)return o end,resolve=function(o)return o end,
             sameRef=function(a,b)return a~=nil and a==b end,context=function()return c end,softSword=function()return true end,
             log=function()end,find=function(name)
                 if name==path('Potential') then return name end
@@ -65,26 +69,31 @@ return function(Core,Red,Bridge,cfg)
             return bridge:choice(c,'red')
         end
         red:install(window);eq(red.ready,true)
-        return c,state,bridge,hooks,dance,attack,timeline,rate,red,window,held,armor
+        return c,state,bridge,hooks,dance,attack,phase,task,red,window,held,armor
     end
     local function test(name,f)
         local ok,err=pcall(f);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err) or nil}
     end
     test('原生五连确认后保留三格，收招后开启待启动，首招加速且处决补充一次',function()
-        local c,state,bridge,hooks,dance,attack,timeline,rate,_,_,_,armor=setup()
+        local c,state,bridge,hooks,dance,attack,phase,task,red,window,_,armor=setup()
         eq(bridge:choice(c,'red'),true);eq(state.mode,'red_dance');eq(state.energy,300)
         eq(armor.entry~=nil,true)
-        eq(rate.value,1);eq(hooks[HEAVY..':Get Shachi Cost'](dance),nil)
+        hooks[ATTACK_PHASE](phase);eq(task.writes,0);eq(hooks[HEAVY..':Get Shachi Cost'](dance),nil)
         c.now=5;hooks[HEAVY..':K2_OnEndAbility'](dance,false)
         eq(armor.entry,nil)
         eq(state.mode,'red_pending');eq(state.pending,cfg.pendingSeconds)
         c.now=5.25;eq(hooks[HEAVY..':Get Shachi Cost'](attack),0);eq(state.mode,'red_pending')
-        hooks[TIMELINE](attack,timeline,rate);eq(state.mode,'red_active');eq(rate.value,cfg.redSpeedMultiplier)
+        hooks[ATTACK_PHASE](phase);eq(state.mode,'red_active');eq(task.rate,1.1*cfg.redSpeedMultiplier)
+        c.asc.LocalAnimMontageInfo={AnimatingAbility=attack}
+        hooks[ATTACK_PHASE](phase);red:update(c,window);eq(task.writes,1)
         c.now=11;state:advance(c.now)
+        eq(state.energy,300-300*(11-5.25)/cfg.redDrainSeconds)
         local before=state.energy
         hooks[EXEC](attack,true);eq(state.energy,before)
         hooks[EXEC](attack,false);eq(state.energy,before+30)
         hooks[EXEC](attack,false);eq(state.energy,before+30)
+        c.now=20;state:advance(c.now);red:update(c,window)
+        eq(state.mode,'purple');eq(state.energy,0);eq(task.rate,1.1);eq(task.writes,2)
     end)
     test('五连取消后返回紫色并保留三格',function()
         local c,state,bridge,hooks,dance=setup()
@@ -103,6 +112,20 @@ return function(Core,Red,Bridge,cfg)
         hooks[TIMELINE](dance,failed)
         hooks[HEAVY..':K2_OnEndAbility'](dance,false)
         eq(state.mode,'purple');eq(state.energy,300)
+    end)
+    test('原生播放绕过反射 Hook 时，可从本地攻击任务启动红色循环',function()
+        local c,state,bridge,hooks,dance,attack,_,task,red,window=setup()
+        eq(bridge:choice(c,'red'),true)
+        c.now=5;hooks[HEAVY..':K2_OnEndAbility'](dance,false)
+        c.asc.LocalAnimMontageInfo={AnimatingAbility=attack}
+        c.now=5.1;red:update(c,window)
+        eq(state.mode,'red_active');eq(task.rate,1.1*cfg.redSpeedMultiplier)
+        c.now=5.6;red:update(c,window)
+        eq(state.energy,300-300*.5/cfg.redDrainSeconds);eq(task.writes,1)
+        attack.ActivationCount=2
+        c.now=5.8;red:update(c,window)
+        eq(task.rate,1.1*cfg.redSpeedMultiplier);eq(task.writes,2)
+        red:clear(state);eq(task.rate,1.1);eq(task.writes,3);eq(state.mode,'purple')
     end)
     test('原生处决派生按键接入转红，忽略窗口前一直按住的按键',function()
         for _,heldBeforePerfect in ipairs({false,true}) do

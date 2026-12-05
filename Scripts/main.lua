@@ -1,4 +1,4 @@
--- 0.2.27-red-dance-dev. Slithering Sword red choice and native five-hit dance.
+-- 0.2.28-red-combat-dev. Slithering Sword red combat timeline.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -166,4 +166,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.27-red-dance-dev loaded; perfect-guard prompt, native B, and five-hit endure')
+Native.log('0.2.28-red-combat-dev loaded; red starts from the live Slithering Sword attack timeline')

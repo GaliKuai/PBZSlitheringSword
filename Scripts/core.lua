@@ -231,7 +231,10 @@ function M.new(config)
             else
                 self.charge=math.max(0,self.charge-dt/self.cfg.goldRecedeSeconds)
                 self.pending=math.max(0,self.pending-dt)
-                if self.pending==0 then self.mode='purple';self.charge=0;self.boundWeapon=nil end
+                if self.pending==0 then
+                    self.reason=self.mode=='red_pending' and 'red pending timeout' or 'blue pending timeout'
+                    self.mode='purple';self.charge=0;self.boundWeapon=nil
+                end
             end
         elseif self.mode=='red_active'or self.mode=='blue_active'then
             local seconds=self.mode=='red_active'and self.cfg.redDrainSeconds or self.cfg.blueDrainSeconds
