@@ -1,6 +1,6 @@
 -- Pure event reducer. Native object access belongs to the adapter, never here.
 local M={CAPACITY=300,SEGMENT=100}
-local STANCE_LOCK_SECONDS=1
+local STANCE_LOCK_SECONDS=.5
 local gains={guard='gainPerfectGuard',dodge='gainPerfectDodge',blue='gainPerfectBlue',red='gainPerfectRed'}
 local function clamp(v,a,b)return math.max(a,math.min(b,v))end
 function M.new(config)

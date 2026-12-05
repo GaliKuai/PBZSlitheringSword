@@ -12,7 +12,7 @@ return function(C,config)
     local function gold(s)red(s);s:setLB(true);s:advance(config.goldChargeSeconds);s:setLB(false)end
     test('锁定不伪造LB，解锁保留实际防御',function()
         local s=fresh();eq(s:updateStanceLock(0,true),false);s:setLB(true)
-        eq(s:updateStanceLock(0,true),false);eq(s:updateStanceLock(1,true),true)
+        eq(s:updateStanceLock(0,true),false);eq(s:updateStanceLock(.499,true),false);eq(s:updateStanceLock(.5,true),true)
         s:setLB(false);eq(s:wantsStance(),true);eq(s.rawLB,false);s:interruptStance('crouch_pressed');eq(s:wantsStance(),false)
         s:setLB(true);s:updateStanceLock(2,true);s:updateStanceLock(3,true);s:interruptStance('crouch_pressed')
         eq(s:wantsStance(),true);s:setLB(false);eq(s:wantsStance(),false)
