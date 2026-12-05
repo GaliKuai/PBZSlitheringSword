@@ -16,7 +16,6 @@ return function(Stance,Core,cfg)
         objects[path]=object(path)
         local instance={LastTriggeredWorldTime=0,TriggerEvent=0,ElapsedTriggeredTime=0}
         local pawn=object('pawn',{CharacterMovement=object('movement',{bWantsToCrouch=false})})
-        function pawn:UnCrouch(client)eq(client,false);self.CharacterMovement.bWantsToCrouch=false end
         local input=object('Input',{ActionInstanceData={
             Contains=function(_,key)eq(key,crouch);return true end,
             Find=function(_,key)eq(key,crouch);return instance end}})
@@ -64,7 +63,7 @@ return function(Stance,Core,cfg)
         press(1.2);eq(core.locked,true);eq(c.pawn.CharacterMovement.bWantsToCrouch,false)
         h['On Stance Key Release'](passive);eq(core.rawLB,false)
         a['Stance Key Down']=false;h['On Stance Key Up'](a)
-        eq(a['Stance Key Down'],true);eq(a.usedExit,false)
+        eq(a['Stance Key Down'],true);eq(a.usedExit,nil)
         press(1.4);eq(core.locked,false);eq(a['Stance Key Down'],false);eq(a.usedExit,true)
     end)
     test('仍按防御时解锁保持原生防御，按住蹲伏不会反复切换',function()
@@ -78,10 +77,34 @@ return function(Stance,Core,cfg)
         for _,block in ipairs({'CharacterState.Stand.Break','CharacterState.AbilityState.InSpecialPerform'})do
             local s,core,c,h,passive,a,press,tags=setup()
             h['On Stance Key Down'](passive);s:update(c);press(1.2)
-            a.bIsActive=false;h['K2_OnEndAbility'](a);s:update(c);eq(c.asc.resumes,1)
+            a.bIsActive=false;h['K2_OnEndAbility'](a);s:update(c);eq(c.asc.resumes,nil)
+            c.now=1.35;s:update(c);eq(c.asc.resumes,1)
             tags[block]=1;s:update(c);eq(core.locked,false)
             a.bIsActive=false;h['K2_OnEndAbility'](a);tags[block]=0;s:update(c);eq(c.asc.resumes,1)
         end
+    end)
+    test('延后续接直到本地当前动作结束，原生架势立即退出时停止重启',function()
+        local s,core,c,h,passive,a,press=setup()
+        h['On Stance Key Down'](passive);s:update(c);press(1.2)
+        h['On Stance Key Release'](passive)
+        a.bIsActive=false;h.K2_OnEndAbility(a)
+        local attack={name='attack',bIsActive=true,GetAvatarActorFromActorInfo=function()return c.pawn end}
+        c.asc.LocalAnimMontageInfo={AnimatingAbility=attack}
+        c.now=1.5;s:update(c);eq(c.asc.resumes,nil);eq(core.locked,true)
+        attack.bIsActive=false;c.now=1.6;s:update(c);eq(c.asc.resumes,1)
+        a.bIsActive=false;h.K2_OnEndAbility(a)
+        c.now=1.8;s:update(c);eq(c.asc.resumes,1);eq(core.locked,false)
+        c.now=4;s:update(c);eq(c.asc.resumes,1)
+    end)
+    test('一次续接遭原生拒绝后不自动重试',function()
+        local s,core,c,h,passive,a,press=setup()
+        h['On Stance Key Down'](passive);s:update(c);press(1.2)
+        h['On Stance Key Release'](passive)
+        a.bIsActive=false;h.K2_OnEndAbility(a)
+        local attempts=0
+        function c.asc:TryActivateAbilityByClass()attempts=attempts+1;return false end
+        c.now=1.5;s:update(c);eq(attempts,1);eq(core.locked,false)
+        c.now=4;s:update(c);eq(attempts,1)
     end)
     test('死亡、同角色读档、计时重置和换图清除锁定及输入状态',function()
         for _,change in ipairs({'death','world','clock','reload'})do

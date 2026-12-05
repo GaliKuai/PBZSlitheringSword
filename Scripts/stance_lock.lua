@@ -4,6 +4,8 @@ local STANCE='/PBZDeflectSystem/Abilities/BP_StanceAction_Base_Player.BP_StanceA
 local SWORD_STANCE='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/GA_Hun_SlitheringSword_Stance.GA_Hun_SlitheringSword_Stance_C'
 local CROUCH='/SGameLocomotionDriver/Input/IA_Crouch.IA_Crouch'
 local LOADED='/Game/PBZContent/Blueprint/BP_GameInstance.BP_GameInstance_C:EndPBZLoadingScreen'
+local RESUME_DELAY=.10
+local RESTART_GRACE=1
 
 function M.new(N,core)
     local s={hooks={},callbacks={},rawGuard=false}
@@ -30,6 +32,8 @@ function M.new(N,core)
         if not core.locked then return end
         core:interruptStance()
         self.nextResume=nil
+        self.lastResume=nil
+        self.earlyEnd=false
         local ability=activeStance()
         if release and ability then
             ability['Stance Key Down']=false
@@ -42,7 +46,7 @@ function M.new(N,core)
 
     function s:clearScope(reason,samePlayer)
         local release=samePlayer and not self.rawGuard
-        local ok,why=pcall(self.unlock,self,reason,release,release)
+        local ok,why=pcall(self.unlock,self,reason,release,false)
         self.scope=nil
         self.rawGuard=false
         core.rawLB=false -- a lifecycle reset must not count as a physical release
@@ -73,7 +77,7 @@ function M.new(N,core)
         end
         s.rawGuard=held
         core:setLB(held)
-        if not held and core.locked then s.nextResume=c.now end
+        if not held and core.locked then s.nextResume=c.now+RESUME_DELAY end
     end
     local function stanceEvent(context,ended)
         local ability=N.object(context)
@@ -81,11 +85,14 @@ function M.new(N,core)
         local c=N.context()
         if not owns(c,ability) or not s:trackScope(c) then return end
         if ended then
-            if N.sameRef(s.stance,ability) then s.stance=nil end
-            if core.locked then s.nextResume=c.now end
+            if not N.sameRef(s.stance,ability) then return end
+            s.stance=nil
+            if core.locked then
+                s.earlyEnd=s.lastResume~=nil and c.now-s.lastResume<RESTART_GRACE
+                s.nextResume=c.now+RESUME_DELAY
+            end
         else
             s.stance=N.ref(ability)
-            if core.locked and not blocked(c) then ability['Stance Key Down']=true end
         end
     end
     local function releaseEvent(context)
@@ -93,10 +100,7 @@ function M.new(N,core)
         local ability=N.object(context)
         local c=N.context()
         if not owns(c,ability) or not s:trackScope(c) or not core.locked or not N.sameRef(s.stance,ability) or blocked(c) then return end
-        if ability.bIsActive then
-            ability['Stance Key Down']=true
-            ability['Go To Stance Or End'](ability,false,false)
-        end
+        if ability.bIsActive then ability['Stance Key Down']=true end
     end
     local function hook(path,callback)
         if s.hooks[path] then return true end
@@ -186,12 +190,12 @@ function M.new(N,core)
             elseif self.rawGuard and activeStance() then
                 core:setLB(true)
                 core:stanceToggle(true,true)
-                N.log('STANCE locked: native crouch with physical guard')
             else
                 return
             end
             local movement=c.pawn.CharacterMovement
-            if c.pawn.bIsCrouched or N.valid(movement) and movement.bWantsToCrouch then c.pawn:UnCrouch(false) end
+            if N.valid(movement) and movement.bWantsToCrouch then movement.bWantsToCrouch=false end
+            if core.locked then N.log('STANCE locked: native crouch with physical guard') end
         end
         if not core.locked then return end
         local ability=activeStance()
@@ -199,12 +203,29 @@ function M.new(N,core)
             if ability['Stance Key Down']~=true then ability['Stance Key Down']=true end
             return
         end
-        if self.nextResume and c.now<self.nextResume then return end
-        self.nextResume=c.now+.15
+        if not self.nextResume or c.now<self.nextResume then return end
         if not tag(c,'CharacterState.Space.Ground') then return end
+        local montage=c.asc.LocalAnimMontageInfo
+        local current=montage and N.object(montage.AnimatingAbility)
+        if owns(c,current) and current.bIsActive then
+            self.earlyEnd=false
+            return
+        end
+        if tag(c,'CharacterState.Hitreact.Phase.Act') or tag(c,'CharacterState.Hitreact.Phase.Combo') then
+            self.earlyEnd=false
+            return
+        end
+        if self.earlyEnd then
+            self:unlock('native stance ended immediately after resume',false)
+            return
+        end
+        self.nextResume=nil
         local stanceClass=N.find(SWORD_STANCE)
+        self.lastResume=c.now
         if stanceClass and c.asc:TryActivateAbilityByClass(stanceClass,false) then
             N.log('STANCE resumed through native stance activation')
+        else
+            self:unlock('native stance resume rejected',false)
         end
     end
     return s
