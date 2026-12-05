@@ -40,6 +40,8 @@ stance,stance_count=module('tests/stance_lock_spec.lua')(module('Scripts/stance_
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in stance.values());count+=stance_count
 dodge,dodge_count=module('tests/elegant_dodge_spec.lua')(module('Scripts/elegant_dodge.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in dodge.values());count+=dodge_count
+auto,auto_count=module('tests/auto_dodge_spec.lua')(module('Scripts/auto_dodge.lua'))
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in auto.values());count+=auto_count
 syntax=[]
 for p in (ROOT/'Scripts').glob('*.lua'):
     lua.execute('assert(load(...))',p.read_text('utf-8'));syntax.append(p.name)
