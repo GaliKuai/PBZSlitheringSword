@@ -6,7 +6,7 @@ function M.new(N)
     local s={}
     function s:remove()
         if N.valid(self.widget)then self.widget:RemoveFromParent()end
-        self.widget=nil;self.window=nil;self.scope=nil
+        self.widget=nil;self.window=nil;self.scope=nil;self.projected=nil
     end
     function s:show(c,w,input)
         self:remove()
@@ -29,17 +29,24 @@ function M.new(N)
         assert(length>0,'native pursuit countdown has no duration')
         widget:PlayAnimation(animation,0,1,0,length/remaining,false)
         self.scope=c.scope;self.window=w
-        N.log('QTE native widget shown; original action glyph; remaining='..remaining)
+        N.log('QTE native widget created; original action glyph; remaining='..remaining)
     end
-    function s:update(c,w,input,paused)
+    function s:update(c,w,input,paused,preview)
         if self.window~=w or self.scope~=c.scope or not N.valid(self.widget)then self:show(c,w,input)end
         local actor=N.resolve(w.target)
         if not actor then self:remove();return false end
-        local position=actor:GetActorLocation();position.Z=position.Z+100
+        local position=actor:K2_GetActorLocation();position.Z=position.Z+100
         local screen={X=0,Y=0}
-        local projected=c.pc:ProjectWorldLocationToScreen(position,screen,true)
+        local projected
+        if preview then
+            local size=assert(N.find('/Script/UMG.Default__WidgetLayoutLibrary')):GetViewportSize(c.pc)
+            screen.X=size.X*.5;screen.Y=size.Y*.45;projected=true
+        else projected=c.pc:ProjectWorldLocationToScreen(position,screen,true)end
         self.widget:SetVisibility(projected and not paused and 4 or 2)
-        if projected then self.widget:SetPositionInViewport(screen,true)end
+        if projected then
+            self.widget:SetPositionInViewport(screen,true)
+            if not self.projected then N.log('QTE positioned x='..screen.X..' y='..screen.Y..' preview='..tostring(preview==true));self.projected=true end
+        end
         return projected and not paused
     end
     return s

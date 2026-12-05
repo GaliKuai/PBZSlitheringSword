@@ -64,6 +64,15 @@ function M.new(N,window,UI)
         return gate
     end
     function s:update(c)
+        if self.previewWindow then
+            if not c or not c.alive or c.scope~=self.previewScope or c.now>=self.previewWindow.untilTime or self:active(c)then
+                UI:remove();self.previewWindow=nil
+            else
+                local paused=assert(N.find('/Script/Engine.Default__GameplayStatics')):IsGamePaused(c.pawn)
+                UI:update(c,self.previewWindow,N.resolve(self.previewInput),paused,true)
+                return -- preview never owns an input or a resource transaction
+            end
+        end
         if not c or not c.alive or not window.armed then
             UI:remove();self.visible=false;self.window=nil;self.down=false;return
         end
@@ -92,10 +101,22 @@ function M.new(N,window,UI)
     end
     function s:fail(c,why)
         UI:remove();self.visible=false;self.window=nil
+        self.previewWindow=nil
         if window.core and window.core.window and not window.core.selection then
             window.core.window=nil;window.note='追击QTE不可用，势能保留'
         end
         if self.lastError~=tostring(why)then self.lastError=tostring(why);N.log('QTE closed without fee: '..self.lastError)end
+    end
+    function s:preview(c)
+        assert(c and c.alive,'preview requires a living local player')
+        assert(not self:active(c)and not N.pursuit.pending,'preview cannot replace a real choice or pursuit')
+        local input=N.find(INPUT)
+        if not input and type(LoadAsset)=='function'then input=LoadAsset(INPUT)end
+        assert(N.valid(input),'native execution input unavailable')
+        self.previewInput=N.ref(input);self.previewScope=c.scope
+        self.previewWindow={target=N.ref(c.pawn),untilTime=c.now+5}
+        self.visible=false;N.log('QTE preview started: visual only, five seconds, no fee and no input interception')
+        self:update(c)
     end
     return s
 end

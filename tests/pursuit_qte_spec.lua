@@ -76,5 +76,10 @@ return function(Q)
         eq(w.core.window,nil);eq(w.core.energy,200);eq(q.visible,false)
         eq(h[CAN].pre(a),nil);h[EVENT].pre({},c.asc,input);eq(w.choices,0)
     end)
+    test('预览五秒不拦输入，不选择、不扣费，到期自动移除',function()
+        local q,n,w,ui,c,f,h=setup();w.core.window=nil;w.armed=false
+        q:preview(c);eq(q.previewWindow.untilTime,6);eq(q.visible,false);eq(w.choices,0);eq(w.core.energy,200)
+        eq(next(h),nil);c.now=6;q:update(c);eq(q.previewWindow,nil);eq(n.pursuit.pending,nil)
+    end)
     return rows,count
 end

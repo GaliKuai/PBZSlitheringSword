@@ -1,4 +1,4 @@
--- 0.2.4-qte-dev. Visible three-segment meter and opt-in counter-window test.
+-- 0.2.5-qte-fix-dev. Visible three-segment meter and opt-in counter-window test.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -11,6 +11,12 @@ local prompt=dofile(dir..'counter_prompt.lua').new(Native)
 local qteUI=dofile(dir..'pursuit_qte_ui.lua').new(Native)
 local qte=dofile(dir..'pursuit_qte.lua').new(Native,window,qteUI)
 local hud=dofile(dir..'hud.lua').new(Native,cfg)
+RegisterKeyBind(Key.F8,function()
+    ExecuteInGameThread(function()
+        local ok,why=pcall(function()qte:preview(Native.context())end)
+        if not ok then qte:fail(nil,why)end
+    end)
+end)
 RegisterKeyBind(Key.F9,function()
     ExecuteInGameThread(function()
         local ok,err=pcall(function()
@@ -90,4 +96,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.4-qte-dev loaded; visible three-segment meter; F10 cycles counter-window test 2 segments / 3 segments / off; window uses original IA_Execution and native pursuit QTE; F9 is direct validation only when test mode is off; native protection/damage and full gameplay gated')
+Native.log('0.2.5-qte-fix-dev loaded; visible three-segment meter; F10 cycles counter-window test 2 segments / 3 segments / off; window uses original IA_Execution and native pursuit QTE; F9 is direct validation only when test mode is off; native protection/damage and full gameplay gated')
