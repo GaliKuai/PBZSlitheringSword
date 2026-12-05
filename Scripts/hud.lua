@@ -9,7 +9,7 @@ function M.new(N,cfg)
     end
     function h:remove()
         if N.valid(self.widget)then self.widget:RemoveFromParent()end
-        self.widget=nil;self.scope=nil;self.segments={}
+        self.widget=nil;self.scope=nil;self.segments={};self.label=nil;self.lastLabel=nil
     end
     function h:create(c)
         self:remove();self.serial=self.serial+1
@@ -21,26 +21,39 @@ function M.new(N,cfg)
         local width=(cfg.hudWidth-12)/3
         for i=1,3 do
             local layers={}
-            for _,name in ipairs({'base','glow','fill','gold'})do
+            for _,name in ipairs({'outline','base','glow','fill','gold'})do
                 local image=make('Image',tree,name..i)
                 local slot=canvas:AddChildToCanvas(image)
-                slot:SetPosition({X=cfg.hudOffsetX+(i-1)*(width+6),Y=cfg.hudOffsetY})
-                slot:SetSize({X=width,Y=cfg.hudHeight})
+                slot:SetAnchors({Minimum={X=0,Y=1},Maximum={X=0,Y=1}})
+                local border=name=='outline'and 1 or 0
+                slot:SetPosition({X=cfg.hudOffsetX+(i-1)*(width+6)-border,Y=cfg.hudOffsetY-1080-border})
+                slot:SetSize({X=width+2*border,Y=cfg.hudHeight+2*border})
                 image:SetRenderShear({X=-.35,Y=0})
                 layers[name]={widget=image,slot=slot}
             end
-            layers.base.widget:SetColorAndOpacity({R=.09,G=.06,B=.13,A=.8})
+            layers.outline.widget:SetColorAndOpacity({R=.45,G=.2,B=.63,A=.95})
+            layers.base.widget:SetColorAndOpacity({R=.07,G=.04,B=.12,A=.95})
             self.segments[i]=layers
         end
+        local label=make('TextBlock',tree,'EnergyLabel'..self.serial);self.label=label
+        label.Font.Size=12;label:SetColorAndOpacity({SpecifiedColor={R=.78,G=.62,B=.92,A=1},ColorUseRule=0})
+        label:SetShadowColorAndOpacity({R=0,G=0,B=0,A=1});label:SetShadowOffset({X=1,Y=1})
+        local labelSlot=canvas:AddChildToCanvas(label)
+        labelSlot:SetAnchors({Minimum={X=0,Y=1},Maximum={X=0,Y=1}})
+        labelSlot:SetPosition({X=cfg.hudOffsetX+cfg.hudWidth+8,Y=cfg.hudOffsetY-1080-3})
+        labelSlot:SetSize({X=100,Y=25})
         w:SetVisibility(4) -- HitTestInvisible, no interception of combat input.
         assert(w:AddToPlayerScreen(5),'viewport attach failed')
+        N.log('HUD created: three bottom-anchored segments x='..cfg.hudOffsetX..' reference_y='..cfg.hudOffsetY..' width='..cfg.hudWidth)
     end
     function h:update(c,s)
-        if not c or not c.alive or(not c.softSword and s.mode=='purple')then
-            if N.valid(self.widget)then self.widget:SetVisibility(1)end;return
+        if not c or not c.alive then
+            self:remove();return
         end
         if self.scope~=c.scope or not N.valid(self.widget)then self:create(c)end
         self.widget:SetVisibility(4)
+        local text=s.testMeter and'测试势能'or'势能'
+        if self.lastLabel~=text then self.label:SetText(FText(text));self.lastLabel=text end
         local mode=s.mode:match('^(%a+)');local color=colors[mode]or colors.purple
         local width=(cfg.hudWidth-12)/3
         for i,layers in ipairs(self.segments)do

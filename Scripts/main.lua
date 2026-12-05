@@ -1,4 +1,4 @@
--- 0.2.0-window-dev. Opt-in real-counter window with a synthetic test meter.
+-- 0.2.1-hud-dev. Visible three-segment meter and opt-in counter-window test.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -8,6 +8,7 @@ local validation=dofile(dir..'pursuit_validation.lua').new(Native,Core,Bridge,cf
 local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg)
 local counter=dofile(dir..'counter_native.lua').new(Native,window)
 local prompt=dofile(dir..'counter_prompt.lua').new(Native)
+local hud=dofile(dir..'hud.lua').new(Native,cfg)
 RegisterKeyBind(Key.F9,function()
     ExecuteInGameThread(function()
         local ok,err=pcall(function()
@@ -26,16 +27,29 @@ RegisterKeyBind(Key.F10,function()
         if not ok then Native.log('WINDOW arm failed: '..tostring(err))end
     end)
 end)
+local idleFrames=0
 LoopInGameThreadWithDelay(50,function()
-    if not window.armed then pcall(function()prompt:remove()end);return end
+    if not window.armed and not validation.active then
+        idleFrames=idleFrames+1;if idleFrames<4 then return end;idleFrames=0
+    end
     local c
     local ok,err=pcall(function()
-        c=Native.context();window:update(c);Native.update(c)
+        c=Native.context()
+        if window.armed then window:update(c)end
+        Native.update(c)
     end)
     if not ok then Native.log('WINDOW update failed: '..tostring(err));window:clear('update failed',c)end
     if not prompt.failed then
         local shown,why=pcall(function()prompt:update(c,window:prompt(c),window.core and window.core.window~=nil)end)
         if not shown then prompt.failed=true;Native.log('WINDOW prompt failed; event logic retained: '..tostring(why));pcall(function()prompt:remove()end)end
+    end
+    if not hud.failed then
+        local drawn,why=pcall(function()
+            local state=window.armed and window.core or validation.last and c and validation.last.scope==c.scope and validation.last.core or core
+            state.testMeter=window.armed or(state~=core)
+            hud:update(c,state)
+        end)
+        if not drawn then hud.failed=true;Native.log('HUD failed; event logic retained: '..tostring(why));pcall(function()hud:remove()end)end
     end
 end)
 local scope,signature,attempts,counterSignature=nil,nil,0,nil
@@ -72,4 +86,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.0-window-dev loaded; F10 cycles counter-window test 2 segments / 3 segments / off; F9 chooses pursuit when armed, direct validation otherwise; native protection/damage and full gameplay gated')
+Native.log('0.2.1-hud-dev loaded; visible three-segment meter; F10 cycles counter-window test 2 segments / 3 segments / off; F9 chooses pursuit when armed, direct validation otherwise; native protection/damage and full gameplay gated')
