@@ -8,19 +8,32 @@ return function(Stance,Core,cfg)
         local path='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/GA_Hun_SlitheringSword_Stance.GA_Hun_SlitheringSword_Stance_C'
         local breakPath='/PBZCombatAsset/ActorData/Players/Hun/Abilities/BreakEscape/GA_Hun_BreakEscape.GA_Hun_BreakEscape_C:K2_ActivateAbility'
         local crouchPath='/SGameLocomotionDriver/Input/IA_Crouch.IA_Crouch'
+        local dodgePath='/PBZDeflectSystem/Input/IA_Dodge.IA_Dodge'
         local hooks,objects,tags,logs={},{},{['CharacterState.Space.Ground']=1},{}
         local function object(name,fields)
             local o=fields or {};o.name=name;o.GetAddress=function()return o end;return o
         end
         local crouch=object(crouchPath)
+        local dodgeInput=object(dodgePath)
         objects[crouchPath]=crouch
+        objects[dodgePath]=dodgeInput
         objects[path]=object(path)
         local instance={LastTriggeredWorldTime=0,TriggerEvent=0,ElapsedTriggeredTime=0}
+        local dodgeInstance={LastTriggeredWorldTime=0,TriggerEvent=0}
         local pawn=object('pawn',{CharacterMovement=object('movement',{bWantsToCrouch=false})})
         local input=object('Input',{ActionInstanceData={
-            Contains=function(_,key)eq(key,crouch);return true end,
-            Find=function(_,key)eq(key,crouch);return instance end}})
+            Contains=function(_,key)eq(key==crouch or key==dodgeInput,true);return true end,
+            Find=function(_,key)eq(key==crouch or key==dodgeInput,true);return key==crouch and instance or dodgeInstance end}})
         local c={scope='world',world=object('world'),alive=true,now=1,pawn=pawn,pc={PlayerInput=input},asc={}}
+        c.asc=object('asc')
+        local component=object('ability input',{AbilitySystem=c.asc})
+        function pawn:GetComponentByClass()return component end
+        function component:TryActivateExternalActionAbilityInterruptLowerByTag(abilityTag,action,priority)
+            eq(abilityTag.TagName,'Ability.Action.Hun.Dash');eq(action,dodgeInput);eq(priority,-4)
+            self.attempts=(self.attempts or 0)+1
+            if self.onDodge then return self.onDodge() end
+            return false
+        end
         local ability=object('stance',{bIsActive=true,['Stance Key Down']=true,
             GetClass=function()return objects[path]end,GetAvatarActorFromActorInfo=function()return pawn end})
         local passive=object('passive',{GetAvatarActorFromActorInfo=function()return pawn end})
@@ -58,13 +71,30 @@ return function(Stance,Core,cfg)
             instance.TriggerEvent=1;instance.ElapsedTriggeredTime=.016
             s:update(c)
         end
-        return s,core,c,hooks,passive,ability,press,tags,instance,logs
+        return s,core,c,hooks,passive,ability,press,tags,instance,logs,dodgeInstance,component
     end
     local function lock(s,c,h,passive)
         h['On Stance Key Down'](passive)
         c.now=c.now+.5
         s:update(c)
     end
+    test('架势中每次新闪避只请求一次，并在闪避结束后续接原锁',function()
+        local s,core,c,h,passive,a,_,_,_,_,input,component=setup()
+        lock(s,c,h,passive)
+        h['On Stance Key Release'](passive)
+        c.now=2;input.LastTriggeredWorldTime=1.75;input.TriggerEvent=1;s:update(c)
+        eq(component.attempts,nil);eq(core.locked,true)
+        input.LastTriggeredWorldTime=2;s:update(c);s:update(c);eq(component.attempts,1)
+        local dodge={name='dodge',bIsActive=true,GetAvatarActorFromActorInfo=function()return c.pawn end}
+        function component.onDodge()
+            a.bIsActive=false;h.K2_OnEndAbility(a,true);s:dodgeStarted(dodge);return true
+        end
+        c.now=2.1;input.LastTriggeredWorldTime=2.08;s:update(c)
+        eq(component.attempts,2);eq(core.locked,true);eq(c.asc.resumes,nil)
+        c.now=2.3;s:update(c);eq(c.asc.resumes,nil)
+        dodge.bIsActive=false;c.now=2.5;s:update(c)
+        c.now=2.65;s:update(c);eq(c.asc.resumes,1);eq(core.locked,true)
+    end)
     test('实际维持架势满半秒自动锁定，松防维持，蹲伏解锁',function()
         local s,core,c,h,passive,a,press=setup()
         h['On Stance Key Down'](passive)

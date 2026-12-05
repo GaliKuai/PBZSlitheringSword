@@ -4,6 +4,11 @@ local STANCE='/PBZDeflectSystem/Abilities/BP_StanceAction_Base_Player.BP_StanceA
 local SWORD_STANCE='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/GA_Hun_SlitheringSword_Stance.GA_Hun_SlitheringSword_Stance_C'
 local BREAK_ESCAPE='/PBZCombatAsset/ActorData/Players/Hun/Abilities/BreakEscape/GA_Hun_BreakEscape.GA_Hun_BreakEscape_C:K2_ActivateAbility'
 local CROUCH='/SGameLocomotionDriver/Input/IA_Crouch.IA_Crouch'
+local DODGE='/PBZDeflectSystem/Input/IA_Dodge.IA_Dodge'
+local DASH_TAG='Ability.Action.Hun.Dash'
+local INPUT_COMPONENT='/Script/SGameInputSystem.AbilityInputComponent'
+local DODGE_PRIORITY=-4 -- Native stance uses -3, and lower numbers win.
+local DODGE_PRESS_MAX_AGE=.12
 local LOADED='/Game/PBZContent/Blueprint/BP_GameInstance.BP_GameInstance_C:EndPBZLoadingScreen'
 local RESUME_DELAY=.10
 local RESTART_GRACE=1
@@ -101,6 +106,7 @@ function M.new(N,core)
         self.recovery=nil
         self.lastCrouch=nil
         self.crouchBaseline=false
+        self.lastDodgePress=nil
         self.lastTime=nil
         if not ok then N.log('STANCE lifecycle release failed: '..tostring(why)) end
     end
@@ -196,9 +202,9 @@ function M.new(N,core)
         trace('NATIVE_START','break_escape_started',ability.ActivationCount)
     end
     function s:dodgeStarted(ability)
-        if not core.locked then return end
+        if not core.locked and not self.rawGuard then return end
         local c=N.context()
-        if not owns(c,ability) or not self:trackScope(c) or not core.locked or not N.softSword(c) then return end
+        if not owns(c,ability) or not self:trackScope(c) or not N.softSword(c) then return end
         local first=not self.dodgeAction
         self.dodgeAction=N.ref(ability)
         self.nextResume=nil
@@ -238,6 +244,38 @@ function M.new(N,core)
             N.log('STANCE hooks ready: guard press/release and local stance lifecycle')
         end
         return self.ready
+    end
+
+    local function prioritizeDodge(c)
+        local stance=activeStance()
+        if not stance or not owns(c,stance) then return end
+        local action=N.resolve(s.dodgeInput)
+        if not action then
+            action=N.find(DODGE)
+            if not N.valid(action) then return end
+            s.dodgeInput=N.ref(action)
+        end
+        local input=c.pc.PlayerInput
+        if not N.valid(input) then return end
+        local actions=input.ActionInstanceData
+        if not actions:Contains(action) then return end
+        local instance=N.unwrap(actions:Find(action))
+        local stamp=instance.LastTriggeredWorldTime
+        if type(stamp)~='number' or stamp<=0 or stamp==s.lastDodgePress then return end
+        s.lastDodgePress=stamp
+        local age=c.now-stamp
+        local event=instance.TriggerEvent
+        if age<0 or age>DODGE_PRESS_MAX_AGE or type(event)~='number' or (event&1)==0 then return end
+        local montage=c.asc.LocalAnimMontageInfo
+        local current=montage and N.object(montage.AnimatingAbility)
+        if owns(c,current) and current.bIsActive and not same(current,stance) then return end
+        local inputClass=N.find(INPUT_COMPONENT)
+        if not inputClass then return end
+        local component=c.pawn:GetComponentByClass(inputClass)
+        if not N.valid(component) or not same(N.object(component.AbilitySystem),c.asc) then return end
+        local accepted=component:TryActivateExternalActionAbilityInterruptLowerByTag(
+            {TagName=FName(DASH_TAG)},action,DODGE_PRIORITY)
+        trace('DODGE_PRIORITY','manual_dodge',('priority=%d accepted=%s'):format(DODGE_PRIORITY,tostring(accepted)))
     end
 
     local function crouchPressed(c)
@@ -321,6 +359,13 @@ function M.new(N,core)
             if core.locked then waitFor(game and 'game_paused' or 'game_state_unavailable') end
             self.crouchBaseline=false
             return
+        end
+        if not danceActive and not self.dodgeAction then
+            local ok,why=pcall(prioritizeDodge,c)
+            if not ok and self.lastDodgeError~=tostring(why) then
+                self.lastDodgeError=tostring(why)
+                trace('DODGE_PRIORITY','request_error',self.lastDodgeError)
+            end
         end
         if not core.locked then
             if not core:updateStanceLock(c.now,activeStance()~=nil) then return end
