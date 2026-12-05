@@ -4,9 +4,15 @@ local gains={guard='gainPerfectGuard',dodge='gainPerfectDodge',blue='gainPerfect
 local function clamp(v,a,b)return math.max(a,math.min(b,v))end
 function M.new(config)
     local s={cfg=config,generation=0,sequence=0}
+    local function setStanceLocked(locked,reason,detail)
+        local changed=(s.locked==true)~=locked
+        s.locked=locked
+        if changed and s.onStanceChanged then s.onStanceChanged(locked,reason,detail) end
+    end
     function s:reset(reason,scope)
+        setStanceLocked(false,'core_reset',reason)
         self.generation=self.generation+1;self.scope=scope;self.reason=reason
-        self.mode='purple';self.energy=0;self.locked=false;self.rawLB=false
+        self.mode='purple';self.energy=0;self.rawLB=false
         self.counter=nil;self.window=nil;self.selection=nil;self.protected=false
         self.charge=0;self.pending=0;self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil
         self.awards={};self.awardQueue={};self.groups={};self.groupCount=0;self.reserved=0
@@ -14,11 +20,13 @@ function M.new(config)
     end
     function s:stanceToggle(crouchPressed,eligible)
         if not eligible or not crouchPressed then return false end
-        if self.locked then self.locked=false;return true end
-        if self.rawLB then self.locked=true;return true end
+        if self.locked then setStanceLocked(false,'crouch_pressed');return true end
+        if self.rawLB then setStanceLocked(true,'guard_crouch');return true end
         return false
     end
-    function s:interruptStance()self.locked=false end
+    function s:interruptStance(reason,detail)
+        setStanceLocked(false,reason or 'core_interrupt',detail)
+    end
     function s:wantsStance()return self.locked or self.rawLB end
     function s:tier()return math.floor((self.energy+1e-8)/100)end
     function s:award(kind,eventId,borrowedForce)
@@ -113,7 +121,7 @@ function M.new(config)
         self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.reason=reason
     end
     function s:execution(id)
-        self:interruptStance()
+        self:interruptStance('core_execution',id)
         if self.mode~='red_active'or not id or self.executions[id]then return false end
         self.executions[id]=true;self.energy=math.min(300,self.energy+3*self.cfg.executionRestorePercent);return true
     end

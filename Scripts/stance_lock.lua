@@ -8,7 +8,27 @@ local RESUME_DELAY=.10
 local RESTART_GRACE=1
 
 function M.new(N,core)
-    local s={hooks={},callbacks={},rawGuard=false}
+    local s={hooks={},callbacks={},rawGuard=false,lockId=0}
+    local function trace(event,reason,detail)
+        local message=('STANCE %s id=%d reason=%s physical_guard=%s game_time=%s'):format(
+            event,s.lockId,reason,tostring(s.rawGuard),tostring(s.lastTime))
+        if detail~=nil then message=message..' detail='..tostring(detail):gsub('[\r\n]+',' ') end
+        N.log(message)
+    end
+    core.onStanceChanged=function(locked,reason,detail)
+        if locked then s.lockId=s.lockId+1 end
+        if reason=='crouch_pressed' or reason=='guard_crouch' then
+            detail=('last_triggered=%s elapsed=%s trigger_event=%s'):format(
+                tostring(s.lastCrouch),tostring(s.crouchElapsed),tostring(s.crouchEvent))
+        end
+        trace(locked and 'LOCK' or 'EXIT',reason,detail)
+        s.resumeWait=nil
+    end
+    local function waitFor(reason,detail)
+        if s.resumeWait==reason then return end
+        s.resumeWait=reason
+        trace('WAIT',reason,detail)
+    end
     local function same(first,second)
         return N.valid(first) and N.valid(second) and first:GetAddress()==second:GetAddress()
             and N.path(first)==N.path(second)
@@ -24,9 +44,9 @@ function M.new(N,core)
         return ability and ability.bIsActive and ability or nil
     end
 
-    function s:unlock(reason,release,playExit)
+    function s:unlock(reason,release,playExit,detail)
         if not core.locked then return end
-        core:interruptStance()
+        core:interruptStance(reason,detail)
         self.nextResume=nil
         self.lastResume=nil
         self.earlyEnd=false
@@ -38,13 +58,13 @@ function M.new(N,core)
                 ability['Go To Stance Or End'](ability,false,true)
             end
         end
-        N.log('STANCE unlocked reason='..reason..' physical_guard='..tostring(self.rawGuard))
     end
 
-    function s:clearScope(reason,samePlayer)
+    function s:clearScope(reason,samePlayer,detail)
         local release=samePlayer and not self.rawGuard
-        local ok,why=pcall(self.unlock,self,reason,release,false)
+        local ok,why=pcall(self.unlock,self,reason,release,false,detail)
         self.scope=nil
+        self.world=nil
         self.rawGuard=false
         core.rawLB=false -- a lifecycle reset must not count as a physical release
         self.stance=nil
@@ -54,10 +74,26 @@ function M.new(N,core)
         if not ok then N.log('STANCE lifecycle release failed: '..tostring(why)) end
     end
 
-    function s:trackScope(c)
-        if not c or not c.alive or c.scope~=s.scope or s.lastTime and c.now<s.lastTime then
-            s:clearScope('player or world changed',c and c.alive and c.scope==s.scope)
-            s.scope=c and c.alive and c.scope or nil
+    function s:trackScope(c,contextError)
+        local reason,detail
+        if not c then
+            reason=contextError and 'context_error' or 'context_unavailable'
+            detail=contextError
+        elseif not c.alive then
+            reason='player_dead'
+        elseif c.scope~=s.scope then
+            reason=s.world and N.valid(c.world) and not N.sameRef(s.world,c.world) and 'world_changed' or 'player_scope_changed'
+            detail=core.locked and ('previous=%s current=%s'):format(tostring(s.scope),tostring(c.scope))
+        elseif s.lastTime and c.now<s.lastTime then
+            reason='world_time_reset'
+            detail='new_game_time='..c.now
+        end
+        if reason then
+            s:clearScope(reason,c and c.alive and c.scope==s.scope,detail or nil)
+            if c and c.alive then
+                s.scope=c.scope
+                s.world=N.ref(c.world)
+            end
         end
         if c and c.alive then s.lastTime=c.now end
         return s.scope~=nil
@@ -72,11 +108,13 @@ function M.new(N,core)
             s.crouchBaseline=false
             crouchPressed(c)
         end
+        local changed=s.rawGuard~=held
         s.rawGuard=held
         core:setLB(held)
+        if changed and core.locked then trace('INPUT',held and 'guard_pressed' or 'guard_released') end
         if not held and core.locked then s.nextResume=c.now+RESUME_DELAY end
     end
-    local function stanceEvent(context,ended)
+    local function stanceEvent(context,ended,cancelled)
         local ability=N.object(context)
         if not N.valid(ability) or N.path(ability:GetClass())~=SWORD_STANCE then return end
         local c=N.context()
@@ -87,9 +125,12 @@ function M.new(N,core)
             if core.locked then
                 s.earlyEnd=s.lastResume~=nil and c.now-s.lastResume<RESTART_GRACE
                 s.nextResume=c.now+RESUME_DELAY
+                trace('NATIVE_END','stance_ability_ended',('cancelled=%s activation=%s early_after_resume=%s'):format(
+                    tostring(N.unwrap(cancelled)),tostring(ability.ActivationCount),tostring(s.earlyEnd)))
             end
         else
             s.stance=N.ref(ability)
+            if core.locked then trace('NATIVE_START','stance_ability_started',ability.ActivationCount) end
         end
     end
     local function releaseEvent(context)
@@ -117,11 +158,11 @@ function M.new(N,core)
         local down=hook(DEFLECT..'On Stance Key Down',function(context)guardEvent(context,true)end)
         local up=hook(DEFLECT..'On Stance Key Release',function(context)guardEvent(context,false)end)
         local begin=hook(STANCE..'K2_ActivateAbility',function(context)stanceEvent(context,false)end)
-        local ended=hook(STANCE..'K2_OnEndAbility',function(context)stanceEvent(context,true)end)
+        local ended=hook(STANCE..'K2_OnEndAbility',function(context,cancelled)stanceEvent(context,true,cancelled)end)
         local release=hook(STANCE..'On Stance Key Up',releaseEvent)
         local loaded=hook(LOADED,function()
             local c=N.context()
-            s:clearScope('loading screen ended',c and c.alive and c.scope==s.scope)
+            s:clearScope('loading_screen_ended',c and c.alive and c.scope==s.scope)
         end)
         self.ready=down and up and begin and ended and release and loaded
         if self.ready and not self.announced then
@@ -162,28 +203,29 @@ function M.new(N,core)
             and (type(s.crouchElapsed)~='number' or elapsed<=s.crouchElapsed)
         s.lastCrouch=stamp
         s.crouchElapsed=elapsed
+        s.crouchEvent=event
         return fresh
     end
 
-    function s:update(c)
-        if not self:trackScope(c) or not self.ready then return end
+    function s:update(c,contextError)
+        if not self:trackScope(c,contextError) or not self.ready then return end
         if not self.rawGuard and not core.locked then
             self.crouchBaseline=false
             return
         end
         if tag(c,'CharacterState.Stand.Break') then
-            self:unlock('guard break',true)
+            self:unlock('guard_break',true)
             self.crouchBaseline=false
             return
         end
         if tag(c,'CharacterState.AbilityState.InSpecialPerform') then
-            if core.locked and not self.suspended then N.log('STANCE suspended for execution') end
+            if core.locked and not self.suspended then trace('SUSPEND','execution_started') end
             self.suspended=core.locked
             self.crouchBaseline=false
             return
         end
         if not N.softSword(c) then
-            self:unlock('weapon change',true)
+            self:unlock('soft_sword_tag_missing',true)
             self.crouchBaseline=false
             return
         end
@@ -191,16 +233,17 @@ function M.new(N,core)
             self.suspended=false
             self.earlyEnd=false
             self.nextResume=c.now+RESUME_DELAY
-            N.log('STANCE execution ended; lock retained')
+            trace('RETAIN','execution_ended')
         end
         local game=N.find('/Script/Engine.Default__GameplayStatics')
         if not game or game:IsGamePaused(c.pawn) then
+            if core.locked then waitFor(game and 'game_paused' or 'game_state_unavailable') end
             self.crouchBaseline=false
             return
         end
         if crouchPressed(c) then
             if core.locked then
-                self:unlock('crouch pressed',not self.rawGuard,true)
+                self:unlock('crouch_pressed',not self.rawGuard,true)
             elseif self.rawGuard and activeStance() then
                 core:setLB(true)
                 core:stanceToggle(true,true)
@@ -209,37 +252,49 @@ function M.new(N,core)
             end
             local movement=c.pawn.CharacterMovement
             if N.valid(movement) and movement.bWantsToCrouch then movement.bWantsToCrouch=false end
-            if core.locked then N.log('STANCE locked: native crouch with physical guard') end
         end
         if not core.locked then return end
         local ability=activeStance()
         if ability then
+            if self.resumeWait then
+                trace('RETAIN','native_stance_active',self.resumeWait)
+                self.resumeWait=nil
+            end
             if ability['Stance Key Down']~=true then ability['Stance Key Down']=true end
             return
         end
-        if not self.nextResume or c.now<self.nextResume then return end
-        if not tag(c,'CharacterState.Space.Ground') then return end
+        if not self.nextResume then waitFor('no_resume_scheduled');return end
+        if c.now<self.nextResume then return end
+        if not tag(c,'CharacterState.Space.Ground') then waitFor('not_grounded');return end
         local montage=c.asc.LocalAnimMontageInfo
         local current=montage and N.object(montage.AnimatingAbility)
         if owns(c,current) and current.bIsActive then
             self.earlyEnd=false
+            waitFor('another_action_active',N.path(current))
             return
         end
         if tag(c,'CharacterState.Hitreact.Phase.Act') or tag(c,'CharacterState.Hitreact.Phase.Combo') then
             self.earlyEnd=false
+            waitFor('hit_reaction_active')
             return
         end
         if self.earlyEnd then
-            self:unlock('native stance ended immediately after resume',false)
+            self:unlock('native_stance_ended_early',false, false, 'grace_seconds='..RESTART_GRACE)
             return
         end
         self.nextResume=nil
         local stanceClass=N.find(SWORD_STANCE)
         self.lastResume=c.now
-        if stanceClass and c.asc:TryActivateAbilityByClass(stanceClass,false) then
-            N.log('STANCE resumed through native stance activation')
+        if not stanceClass then
+            self:unlock('native_stance_class_missing',false)
+            return
+        end
+        trace('RESUME_ATTEMPT','try_activate_stance',self.resumeWait)
+        self.resumeWait=nil
+        if c.asc:TryActivateAbilityByClass(stanceClass,false) then
+            trace('RESUME_ACCEPTED','try_activate_stance')
         else
-            self:unlock('native stance resume rejected',false)
+            self:unlock('native_resume_rejected',false)
         end
     end
     return s

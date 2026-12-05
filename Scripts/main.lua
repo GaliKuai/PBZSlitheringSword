@@ -1,4 +1,4 @@
--- 0.2.18-dodge-dev. Slithering Sword elegant sidestep.
+-- 0.2.19-stance-log-dev. Slithering Sword stance diagnostics.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -54,11 +54,11 @@ LoopInGameThreadWithDelay(50,function()
         Native.update(c)
     end)
     if not ok then Native.log('WINDOW update failed: '..tostring(err));window:clear('update failed',c)end
-    local stanceOK,stanceWhy=pcall(function()stance:update(c)end)
+    local stanceOK,stanceWhy=pcall(function()stance:update(c,not c and not ok and err or nil)end)
     if not stanceOK and tostring(stanceWhy)~=stanceError then
         stanceError=tostring(stanceWhy)
         Native.log('STANCE update failed: '..stanceError)
-        pcall(function()stance:unlock('update failed',true,true)end)
+        pcall(function()stance:unlock('update_error',true,true,stanceError)end)
     end
     local qteOK,qteWhy=pcall(function()qte:update(c)end)
     if not qteOK then pcall(function()qte:fail(c,qteWhy)end)end
@@ -130,4 +130,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.18-dodge-dev loaded; elegant sidestep on lateral perfect evades')
+Native.log('0.2.19-stance-log-dev loaded; STANCE LOCK and EXIT records share a lock ID')

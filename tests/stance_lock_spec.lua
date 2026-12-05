@@ -7,7 +7,7 @@ return function(Stance,Core,cfg)
     local function setup()
         local path='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/GA_Hun_SlitheringSword_Stance.GA_Hun_SlitheringSword_Stance_C'
         local crouchPath='/SGameLocomotionDriver/Input/IA_Crouch.IA_Crouch'
-        local hooks,objects,tags={},{},{['CharacterState.Space.Ground']=1}
+        local hooks,objects,tags,logs={},{},{['CharacterState.Space.Ground']=1},{}
         local function object(name,fields)
             local o=fields or {};o.name=name;o.GetAddress=function()return o end;return o
         end
@@ -19,7 +19,7 @@ return function(Stance,Core,cfg)
         local input=object('Input',{ActionInstanceData={
             Contains=function(_,key)eq(key,crouch);return true end,
             Find=function(_,key)eq(key,crouch);return instance end}})
-        local c={scope='world',alive=true,now=1,pawn=pawn,pc={PlayerInput=input},asc={}}
+        local c={scope='world',world=object('world'),alive=true,now=1,pawn=pawn,pc={PlayerInput=input},asc={}}
         local ability=object('stance',{bIsActive=true,['Stance Key Down']=true,
             GetClass=function()return objects[path]end,GetAvatarActorFromActorInfo=function()return pawn end})
         local passive=object('passive',{GetAvatarActorFromActorInfo=function()return pawn end})
@@ -37,10 +37,11 @@ return function(Stance,Core,cfg)
         local n={context=function()return c end,valid=function(o)return type(o)=='table' and o.name~=nil end,
             path=function(o)return o.name end,object=function(o)return o end,unwrap=function(o)return o end,
             ref=function(o)return o end,resolve=function(o)return o end,sameRef=function(a,b)return a==b end,
-            log=function()end,softSword=function()return c.softSword~=false end}
+            log=function(message)logs[#logs+1]=message end,softSword=function()return c.softSword~=false end}
         local game={IsGamePaused=function()return false end}
         n.find=function(name)
             if name=='/Script/Engine.Default__GameplayStatics' then return game end
+            if name==path and c.stanceClassMissing then return nil end
             return objects[name] or {GetFunctionFlags=function()return 0 end}
         end
         FName=function(x)return x end
@@ -53,7 +54,7 @@ return function(Stance,Core,cfg)
             instance.TriggerEvent=1;instance.ElapsedTriggeredTime=.016
             s:update(c)
         end
-        return s,core,c,hooks,passive,ability,press,tags,instance
+        return s,core,c,hooks,passive,ability,press,tags,instance,logs
     end
     test('真实防御加蹲锁定，松开防御维持架势，再按蹲伏退出',function()
         local s,core,c,h,passive,a,press=setup()
@@ -127,6 +128,52 @@ return function(Stance,Core,cfg)
             elseif change=='clock' then c.now=.01
             else h.EndPBZLoadingScreen() end
             s:update(c);eq(core.locked,false);eq(core.rawLB,false)
+        end
+    end)
+    test('各入口只发出一次带编号和明确原因的退锁记录',function()
+        local cases={
+            crouch_pressed=function(_,_,_,_,_,press)press(1.4)end,
+            guard_break=function(s,_,c,_,_,_,tags)tags['CharacterState.Stand.Break']=1;s:update(c)end,
+            soft_sword_tag_missing=function(s,_,c)c.softSword=false;s:update(c)end,
+            player_dead=function(s,_,c)c.alive=false;s:update(c)end,
+            context_unavailable=function(s)s:update(nil)end,
+            context_error=function(s)s:update(nil,'context failed')end,
+            world_changed=function(s,_,c)c.world={name='new world'};c.scope='new';s:update(c)end,
+            player_scope_changed=function(s,_,c)c.scope='new player';s:update(c)end,
+            world_time_reset=function(s,_,c)c.now=.5;s:update(c)end,
+            loading_screen_ended=function(_,_,_,h)h.EndPBZLoadingScreen()end,
+            native_stance_class_missing=function(s,_,c,h,a)
+                a.bIsActive=false;h.K2_OnEndAbility(a,true);c.stanceClassMissing=true;c.now=1.5;s:update(c)
+            end,
+            native_resume_rejected=function(s,_,c,h,a)
+                a.bIsActive=false;h.K2_OnEndAbility(a,true)
+                function c.asc:TryActivateAbilityByClass()return false end
+                c.now=1.5;s:update(c)
+            end,
+            native_stance_ended_early=function(s,_,c,h,a)
+                a.bIsActive=false;h.K2_OnEndAbility(a,true);c.now=1.5;s:update(c)
+                a.bIsActive=false;h.K2_OnEndAbility(a,true);c.now=1.8;s:update(c)
+            end,
+            update_error=function(s)s:unlock('update_error',true,true,'synthetic update failure')end,
+            core_reset=function(_,core)core:reset('fixture')end,
+            core_execution=function(_,core)core:execution('fixture')end,
+            core_interrupt=function(_,core)core:interruptStance()end,
+        }
+        for reason,exit in pairs(cases)do
+            local s,core,c,h,passive,a,press,tags,_,logs=setup()
+            h['On Stance Key Down'](passive);s:update(c);press(1.2)
+            h['On Stance Key Release'](passive)
+            exit(s,core,c,h,a,press,tags)
+            eq(core.locked,false)
+            local lock,exits=0,0
+            for _,message in ipairs(logs)do
+                if message:find('STANCE LOCK id=1 reason=guard_crouch ',1,true) then lock=lock+1 end
+                if message:find('STANCE EXIT ',1,true) then
+                    exits=exits+1
+                    eq(message:find('id=1 reason='..reason..' physical_guard=false ',1,true)~=nil,true)
+                end
+            end
+            eq(lock,1);eq(exits,1)
         end
     end)
     return rows,count
