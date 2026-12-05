@@ -1,7 +1,8 @@
--- Short native protection granted at the start of a valid pursuit window.
+-- Native protection owned by the current counter or its pursuit window.
 local M={}
 local DURATION=1.5
 local DAMAGE_MULTIPLIER=.4
+local COUNTER_FAILSAFE=30
 local ENDURE_TAG='CharacterState.Hitreact.Endure.Stand.Abstract.Hun.ShachiAttack'
 local ATTRIBUTES={'TakenReductionMultiplier_Physical','TakenReductionMultiplier_Elemental'}
 local EFFECT_PATH='/PBZCombatAsset/Config/AttributesModifyEffect/'
@@ -49,7 +50,7 @@ function M.new(N,Spec)
         assert(type(handle.Handle)=='number' and handle.Handle>=0,'missing active effect handle: '..label)
         local owned={Handle=handle.Handle,bPassedFiltersAndWasExecuted=handle.bPassedFiltersAndWasExecuted}
         lease.handles[#lease.handles+1]=owned
-        assert(near(gas():GetActiveGameplayEffectTotalDuration(owned),DURATION,.05),
+        assert(near(gas():GetActiveGameplayEffectTotalDuration(owned),lease.duration,.05),
             'unexpected protection duration: '..label)
     end
 
@@ -83,9 +84,10 @@ function M.new(N,Spec)
         return true
     end
 
-    function s:grant(c)
-        if not self:clear('refreshed by a new pursuit window') then return false end
-        local lease={owner=c,startedAt=c.now,untilTime=c.now+DURATION,effects={},handles={}}
+    local function grant(self,c,duration,multiplier,counterId)
+        if not self:clear('protection phase changed') then return false end
+        local lease={owner=c,startedAt=c.now,untilTime=c.now+duration,duration=duration,
+            counterId=counterId,effects={},handles={}}
         self.active=lease
         local ok,why=pcall(function()
             local attributes=c.pawn.AttributeSetBase
@@ -96,18 +98,18 @@ function M.new(N,Spec)
             end
             for _,name in ipairs(ATTRIBUTES) do
                 local effect=privateEffect(lease,name)
-                spec.apply(effect,c.pawn,c.asc,DAMAGE_MULTIPLIER,DURATION,function(handle)
+                spec.apply(effect,c.pawn,c.asc,multiplier,duration,function(handle)
                     ownHandle(lease,handle,name)
                 end)
             end
             for _,name in ipairs(ATTRIBUTES) do
                 local attr=attributes[name]
                 assert(near(attr.BaseValue,before[name].base,.00001)
-                    and near(attr.CurrentValue,before[name].current*DAMAGE_MULTIPLIER,.0001),
+                    and near(attr.CurrentValue,before[name].current*multiplier,.0001),
                     'protection attribute readback failed: '..name)
             end
             local combat=assert(N.find('/Script/PBZCombatAsset.Default__PBZCombatUtils'))
-            local endure=combat:ApplyAbstractEndure(c.pawn,{TagName=FName(ENDURE_TAG)},DURATION)
+            local endure=combat:ApplyAbstractEndure(c.pawn,{TagName=FName(ENDURE_TAG)},duration)
             ownHandle(lease,endure,'ShachiAttack endure')
         end)
         if not ok then
@@ -115,8 +117,18 @@ function M.new(N,Spec)
             N.log('PROTECTION failed: '..tostring(why))
             return false
         end
-        N.log('PROTECTION granted: 1.5s ShachiAttack endure; physical and elemental taken x0.4; three owned effects')
+        N.log(string.format('PROTECTION granted: %s; ShachiAttack endure; physical and elemental taken x%g',
+            counterId and 'perfect counter' or '1.5s pursuit window',multiplier))
         return true
+    end
+    function s:grant(c)
+        return grant(self,c,DURATION,DAMAGE_MULTIPLIER)
+    end
+    function s:grantCounter(c,castId,multiplier)
+        return grant(self,c,COUNTER_FAILSAFE,multiplier,castId)
+    end
+    function s:endCounter(castId)
+        if self.active and self.active.counterId==castId then self:clear('counter ended')end
     end
 
     function s:update(c)

@@ -9,7 +9,14 @@ return function(W,C,B,cfg)
             profile=function()return {id='Martial'},true end,validTarget=function()return true end,
             equipped=function()return true end,restore=function()end}
         n.activate=function(_,t,e,done)n.done=done;n.token=t;return 'pending'end
+        n.breakCounterTarget=function(context,actor)eq(context,c);eq(actor,target);n.breaks=(n.breaks or 0)+1 end
         local protection={grant=function(_,context)eq(context,c);n.grants=(n.grants or 0)+1 end}
+        function protection:grantCounter(context,id,multiplier)
+            eq(context,c);eq(multiplier,cfg.counterTakenMultiplier);n.protected=id
+        end
+        function protection:endCounter(id)
+            if n.protected==id then n.protected=nil end
+        end
         local window=W.new(n,C,B,cfg,protection)
         return window,n,c,a,target,bullet
     end
@@ -19,8 +26,9 @@ return function(W,C,B,cfg)
     test('真实完美反击结束前无窗口，结束后同目标且正常追击扣一格',function()
         local s,n,c,a,t,b=setup();s:arm(c);eq(s.core.energy,200)
         s:begin(c,a,1);s:perfect(c,a,1,t,b);eq(s.core.window,nil);eq(s:choose(c),false);eq(n.grants,nil)
+        eq(n.protected,s.cast.id);eq(n.breaks,1)
         c.now=2;s:ended(c,a,1,false);eq(s.core.window.target.object,t);eq(s.core.window.tier,2);eq(s.core.window.untilTime,2+cfg.pursuitSeconds)
-        eq(n.grants,1)
+        eq(n.grants,1);eq(n.protected,nil)
         eq(s:choose(c),true);eq(n.token.target.object,t);eq(s.core.energy,200)
         n.done('started',true);n.done(true,true);eq(s.core.energy,100);eq(s.core.window,nil)
     end)
@@ -36,11 +44,23 @@ return function(W,C,B,cfg)
         c.now=s.core.window.untilTime;s:update(c);eq(s.core.window,nil);eq(s.core.energy,300)
         eq(s:choose(c),false);s:arm(c);eq(s.armed,false)
     end)
-    test('未知或无武学武装不冒充具备补偿/追击能力',function()
+    test('已确认无武学武装时获得补偿，资格未知只保留防反保护',function()
         for _,known in ipairs({false,true})do
-            local s,n,c,a,t,b=setup();n.profile=function()return nil,known end;s:arm(c);success(s,c,a,t,b)
-            eq(s.core.window,nil);eq(s.core.energy,200)
+            local s,n,c,a,t,b=setup();n.profile=function()return nil,known end;s:arm(c)
+            s:begin(c,a,1);s:perfect(c,a,1,t,b)
+            eq(s.cast.damageMultiplier,known and cfg.noEdgeCounterMultiplier or 1)
+            eq(n.protected,s.cast.id);eq(n.breaks,1)
+            s:ended(c,a,1,false)
+            eq(s.core.window,nil);eq(s.core.energy,known and 100 or 200);eq(n.protected,nil)
         end
+    end)
+    test('一段完美反击与武装无关，保护只在反击途中且结束扣一格',function()
+        local s,n,c,a,t,b=setup();n.profile=function()return nil,false end
+        eq(s:arm(c,true),true);eq(s.core.energy,100)
+        s:begin(c,a,1);eq(s:perfect(c,a,1,t,b),true)
+        eq(s.cast.damageMultiplier,1);eq(s.cast.offer,nil);eq(n.protected,s.cast.id);eq(n.breaks,1)
+        eq(s:ended(c,a,1,false),true);eq(s.core.energy,0);eq(n.protected,nil)
+        eq(s:ended(c,a,1,false),false);eq(s.core.energy,0);eq(n.grants,nil)
     end)
     test('窗口内目标无效、死亡换图换刀均取消且不扣费',function()
         local s,n,c,a,t,b=setup();s:arm(c);success(s,c,a,t,b);n.validTarget=function()return false end;s:update(c)

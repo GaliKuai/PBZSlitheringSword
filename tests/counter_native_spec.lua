@@ -17,7 +17,7 @@ return function(CN)
         local bullet=obj('IncomingBullet');local klass=obj(CLASS)
         local ability=obj('Counter',{GetClass=function()return klass end,GetAvatarActorFromActorInfo=function()return player end,ActivationCount=7})
         local c={pawn=player,world=world,scope='scope',now=1,alive=true}
-        local w={armed=true,begin=function(self,...)self.began={...}end,perfect=function(self,...)self.perfected={...}end,
+        local w={armed=true,scope=c.scope,begin=function(self,...)self.began={...}end,perfect=function(self,...)self.perfected={...}end,
             ended=function(self,...)self.finished={...}end,clear=function(self,why)self.failure=why end}
         local function param(o)return {kind='param',get=function()return o end}end
         local function weak(o)return {kind='weak',Get=function()return o end}end
@@ -25,25 +25,62 @@ return function(CN)
             path=function(o)return o and o.path end,context=function()return c end,text=function(x)return x end,log=function()end,
             unwrap=function(x)return type(x)=='table'and x.kind=='param'and x:get()or x end}
         n.object=function(x)x=n.unwrap(x);if type(x)=='table'and x.kind=='weak'then return x:Get()end;return x end
+        n.ref=function(o)return o end;n.sameRef=function(a,b)return a==b end
         local functions={};local hasTag=setmetatable(obj('HasTag'),{__call=function(_,pawn,tag)eq(pawn,player);eq(tag.TagName,'Weapon.Type.SlitheringSword');return true end})
         n.find=function(path)
             if path:find(':HasMatchingGameplayTag',1,true)then return hasTag end
-            functions[path]=functions[path]or obj(path,{GetFunctionFlags=function()return path==TIMELINE and 0x400 or 0 end})
+            functions[path]=functions[path]or obj(path,{GetFunctionFlags=function()
+                return (path==TIMELINE or path:find('/Script/SGameCombatSystem.Bullet',1,true)) and 0x400 or 0
+            end})
             return functions[path]
         end
         FName=function(x)return x end
         local hooks={};local installed=0
         RegisterHook=function(path,pre,post)
             eq(type(pre),'function');if path==TIMELINE then eq(type(post),'function')end
-            hooks[path]=path==TIMELINE and pre or post or pre;installed=installed+1;return installed,installed
+            hooks[path]=(path==TIMELINE or path:find('BulletAttackModule:',1,true)) and pre or post or pre
+            installed=installed+1;return installed,installed
         end
         local native=CN.new(n,w);native:install()
-        return native,n,w,hooks,c,ability,target,bullet,param,weak,klass,functions
+        return native,n,w,hooks,c,ability,target,bullet,param,weak,klass,functions,obj
     end
     test('精确借力打力开始与结束参数，注册幂等',function()
         local s,n,w,h,c,a,t,b,p=setup();eq(s:install(),true);eq(n.softSword(c),true)
         h[TIMELINE](p(a));eq(w.began[2],a);eq(w.began[3],7)
         h[END](p(a),p(false));eq(w.finished[4],false);eq(w.failure,nil)
+    end)
+    test('原生破霸体只交给实际攻击者自己的受击组件',function()
+        local s,n,w,h,c,a,target,b,p,weak,klass,functions,obj=setup()
+        target.AttributeSetBase={Health={CurrentValue=100}}
+        local component=obj('HitreactComponent')
+        local count=0
+        function component:GetOwner()return target end
+        local source=obj('BreakSource')
+        function component:PlayHitreactToAvatar(o)eq(o,source);count=count+1 end
+        function target:GetComponentByClass(class)eq(class,n.find('/Script/SGameCombatSystem.HitreactComponent'));return component end
+        local lib=n.find('/Script/Engine.Default__GameplayStatics')
+        function lib:SpawnObject(class,outer)
+            eq(class,n.find('/PBZDeflectSystem/BP_DeflectHitreactAttackSource_Break.BP_DeflectHitreactAttackSource_Break_C'))
+            eq(outer,component);return source
+        end
+        n.breakCounterTarget(c,target);eq(count,1)
+        function component:GetOwner()return c.pawn end
+        n.breakCounterTarget(c,target);eq(count,1)
+    end)
+    test('补偿倍率只应用到本次反击的原生判定且不重复叠加',function()
+        local s,n,w,h,c,a,t,b,p,weak,klass,functions,obj=setup()
+        w.cast={count=7,ref=a,damageMultiplier=2};b.BulletSourceAbility=a;b.BulletOwnerAvatar=c.pawn
+        local module=obj('AttackModule',{Bullet=b,GetClass=function()return obj('/Script/PBZCombatAsset.PBZ_BulletAttackModule')end,
+            BulletData=obj('/PBZCombatAsset/ActorData/Players/Hun/BulletData/SlitheringSword/Attack/B_Hun_SlitheringSword_DB4_01.B_Hun_SlitheringSword_DB4_01')})
+        local values={}
+        function module:AddModifier(tag,kind,multiplier)eq(kind,1);eq(multiplier,2);values[#values+1]=tag.TagName end
+        local init=h['/Script/SGameCombatSystem.BulletModuleBase:OnBulletInitialized']
+        local damage=h['/Script/SGameCombatSystem.BulletAttackModule:DealDamageToAvatar']
+        b.BulletOwnerAvatar=t;damage(p(module));eq(#values,0)
+        b.BulletOwnerAvatar=c.pawn;a.ActivationCount=8;damage(p(module));eq(#values,0)
+        a.ActivationCount=7;init(p(module));damage(p(module));eq(#values,2)
+        eq(values[1],'Damage.Attack.Target.PhysicalDamage');eq(values[2],'Damage.Attack.Target.ElementDamage')
+        init(p(module));damage(p(module));eq(#values,4)
     end)
     test('完美结果绑定原生攻击者，弱引用解析，不使用当前锁定目标',function()
         local s,n,w,h,c,a,t,b,p,weak=setup()

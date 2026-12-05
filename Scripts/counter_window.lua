@@ -6,14 +6,18 @@ local QTE_DELAY=0.5
 function M.new(N,C,B,cfg,protection)
     local s={armed=false,note=''}
     function s:clear(reason,c)
+        if self.cast then protection:endCounter(self.cast.id)end
         if self.armed then N.restore(c)end
         self.armed=false;self.cast=nil;self.core=nil;self.bridge=nil;self.note=reason
         N.log('WINDOW cleared: '..tostring(reason))
     end
-    function s:arm(c)
+    function s:arm(c,oneSegment)
         if not c or not c.alive or not N.softSword(c)then N.log('WINDOW arm rejected: equip SlitheringSword first');return false end
         if self.cast or N.pursuit.pending then N.log('WINDOW arm rejected: native cast in progress');return false end
-        local tier=self.armed and self.testTier==2 and 3 or not self.armed and 2 or nil
+        local tier
+        if oneSegment then tier=1
+        elseif not self.armed or self.testTier==1 then tier=2
+        elseif self.testTier==2 then tier=3 end
         if not tier then self:clear('manual off',c);return true end
         self.armed=true;self.testTier=tier;self.scope=c.scope
         self.core=C.new(cfg);self.core.scope=c.scope;self.core.now=c.now;self.core.energy=tier*100
@@ -27,7 +31,7 @@ function M.new(N,C,B,cfg,protection)
         end})
         self.bridge.scope=c.scope
         local edge,known,why=N.profile(c)
-        self.note=known and edge and'等待完美借力打力'or'未就绪：请装备可用武学影之武装'
+        self.note=(tier==1 or known) and '等待完美借力打力' or '等待武装信息就绪'
         N.log('WINDOW equipment known='..tostring(known)..' weapon='..tostring(edge and edge.id)..' reason='..tostring(why))
         N.log('WINDOW armed tier='..tier..' synthetic_energy='..self.core.energy)
         return true
@@ -52,17 +56,24 @@ function M.new(N,C,B,cfg,protection)
         if not cast or cast.count~=count or not N.sameRef(cast.ref,ability)or cast.success then return false end
         local targetRef,bulletRef=N.ref(target),N.ref(bullet)
         if not targetRef or not bulletRef then return false end
-        local edge,known,why=N.profile(c)
-        if known~=true or not edge then
-            self.note='武学武装不可用，窗口未开启'
-            N.log('WINDOW perfect rejected: '..tostring(why or'no compatible weapon'));return false
-        end
-        if not self.core:counterSuccess(cast.id,targetRef,true)then return false end
-        cast.success=true;cast.edge=edge;cast.bullet=bulletRef;self.note='完美反击中'
-        N.log('WINDOW counter perfect target='..targetRef.path..' activation='..count..' weapon='..edge.id)
         local tier=self.core.counter.tier
-        if tier>=2 then cast.showAt=c.now+QTE_DELAY end
-        if tier>=2 and N.validTarget(c,targetRef) then
+        if tier<1 then return false end
+        local edge,known,why
+        if tier>=2 then edge,known,why=N.profile(c) end
+        if not self.core:counterSuccess(cast.id,targetRef,edge~=nil)then return false end
+        cast.success=true;cast.edge=edge;cast.target=targetRef;cast.bullet=bulletRef
+        cast.unknownLoadout=tier>=2 and known~=true
+        cast.damageMultiplier=not cast.unknownLoadout and self.core:counterDamageMultiplier(cast.id) or 1
+        self.note='完美反击中'
+        protection:grantCounter(c,cast.id,cfg.counterTakenMultiplier)
+        N.breakCounterTarget(c,target)
+        if cast.unknownLoadout then
+            N.log('WINDOW weapon eligibility unresolved: '..tostring(why))
+        end
+        N.log('WINDOW counter perfect target='..targetRef.path..' activation='..count..
+            ' weapon='..tostring(edge and edge.id)..' damage_multiplier='..cast.damageMultiplier)
+        if edge then cast.showAt=c.now+QTE_DELAY end
+        if edge and N.validTarget(c,targetRef) then
             cast.offer={target=targetRef,tier=tier,showAt=cast.showAt}
             N.log('WINDOW early QTE available activation='..count)
         end
@@ -73,9 +84,10 @@ function M.new(N,C,B,cfg,protection)
         local cast=self.cast
         if not cast or cast.count~=count or not N.sameRef(cast.ref,ability)then return false end
         self.cast=nil;self.bridge.edge=cast.edge
+        protection:endCounter(cast.id)
         local forcedHandoff=cancelled and cast.interrupting and cast.offer and cast.offer.buffered
         if forcedHandoff then N.log('WINDOW accepted pursuit interruption activation='..count)end
-        local result=self.core:finishCounter(cast.id,cancelled and not forcedHandoff)
+        local result=self.core:finishCounter(cast.id,cast.unknownLoadout or cancelled and not forcedHandoff)
         local pursuitWindow=self.core.window
         if pursuitWindow then
             if not N.validTarget(c,pursuitWindow.target) or not N.equipped(c,cast.edge) then
@@ -96,7 +108,10 @@ function M.new(N,C,B,cfg,protection)
             N.log('WINDOW opened tier='..pursuitWindow.tier..' target='..pursuitWindow.target.path
                 ..' seconds='..(pursuitWindow.untilTime-c.now))
             protection:grant(c)
-        else self.note=cancelled and'反击取消'or cast.success and'反击完成（本段位无追击窗口）'or'未触发完美借力打力'end
+        elseif result and cast.success then
+            self.note='反击完成，消耗一格'
+            N.log('WINDOW counter spent one segment activation='..count..' synthetic_energy='..self.core.energy)
+        else self.note=cancelled and '反击取消' or cast.unknownLoadout and '武装资格未确认，势能保留' or '未触发完美借力打力'end
         return result
     end
     function s:choose(c,offer)

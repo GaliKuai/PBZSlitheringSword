@@ -40,7 +40,7 @@ return function(P)
         local combat={}
         function combat:ApplyAbstractEndure(pawn,tag,duration)
             eq(pawn,c.pawn);eq(tag.TagName,'CharacterState.Hitreact.Endure.Stand.Abstract.Hun.ShachiAttack')
-            eq(duration,1.5)
+            eq(duration,state.counter and 30 or 1.5)
             return create(state.badDuration and .25 or duration)
         end
         local n={valid=function(o)return type(o)=='table'end,unwrap=function(o)return o end,
@@ -53,7 +53,8 @@ return function(P)
         end
         local spec={new=function()
             return {apply=function(ge,pawn,asc,multiplier,duration,own)
-                eq(pawn,c.pawn);eq(asc,c.asc);eq(multiplier,.4);eq(duration,1.5)
+                eq(pawn,c.pawn);eq(asc,c.asc);eq(multiplier,state.counter and .5 or .4)
+                eq(duration,state.counter and 30 or 1.5)
                 local modifier=ge.Modifiers[1];eq(modifier.ModifierOp,4)
                 local attribute=attributes[modifier.Attribute.AttributeName]
                 local previous=attribute.CurrentValue
@@ -87,6 +88,14 @@ return function(P)
     test('霸体读回失败会回收已施加的霸体和双通道减伤',function()
         local p,c,state,effects,attributes,names=setup();state.badDuration=true
         eq(p:grant(c),false);eq(p.active,nil);eq(next(effects),nil);eq(attributes[names[2]].CurrentValue,1)
+    end)
+    test('反击保护由本次施放结束回收，追击保护随后独立计时',function()
+        local p,c,state,effects,attributes,names=setup();state.counter=true
+        eq(p:grantCounter(c,'cast',.5),true);eq(attributes[names[1]].CurrentValue,.5)
+        c.now=7;p:update(c);p:endCounter('old');eq(attributes[names[1]].CurrentValue,.5)
+        p:endCounter('cast');eq(next(effects),nil);eq(attributes[names[1]].CurrentValue,1)
+        state.counter=false;eq(p:grant(c),true)
+        p:endCounter('cast');eq(attributes[names[1]].CurrentValue,.4);eq(p.active.untilTime,8.5)
     end)
     return rows,count
 end

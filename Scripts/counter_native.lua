@@ -6,6 +6,9 @@ local CLASSES={}
 for i=1,5 do local name='GA_Hun_SlitheringSword_DB'..i;CLASSES[ROOT..name..'.'..name..'_C']=true end
 local IMPACT='/PBZDeflectSystem/BPL_DeflectUtils.BPL_DeflectUtils_C:Play Impact'
 local END=BASE..':K2_OnEndAbility'
+local BREAK='/PBZDeflectSystem/BP_DeflectHitreactAttackSource_Break.BP_DeflectHitreactAttackSource_Break_C'
+local BULLET_ROOT='/PBZCombatAsset/ActorData/Players/Hun/BulletData/SlitheringSword/Attack/'
+local DAMAGE_TAGS={'Damage.Attack.Target.PhysicalDamage','Damage.Attack.Target.ElementDamage'}
 function M.new(N,window)
     local s={hooks={},callbacks={}}
     local function same(a,b)return N.valid(a)and N.valid(b)and a:GetAddress()==b:GetAddress()and N.path(a)==N.path(b)end
@@ -15,6 +18,59 @@ function M.new(N,window)
     end
     local function own(a,c)
         return N.valid(a)and CLASSES[N.path(a:GetClass())]==true and same(a:GetAvatarActorFromActorInfo(),c.pawn)
+    end
+    function N.breakCounterTarget(c,target)
+        local ok,reason=pcall(function()
+            if not N.valid(target) or same(target,c.pawn) or not same(target:GetWorld(),c.world)
+                or target.AttributeSetBase.Health.CurrentValue<=0 then return end
+            local componentClass=assert(N.find('/Script/SGameCombatSystem.HitreactComponent'))
+            local component=target:GetComponentByClass(componentClass)
+            assert(N.valid(component) and same(component:GetOwner(),target),'hit reaction component unavailable')
+            local cls=N.find(BREAK)
+            if not cls and type(LoadAsset)=='function' then cls=LoadAsset(BREAK)end
+            assert(N.valid(cls),'native break reaction class unavailable')
+            local lib=assert(N.find('/Script/Engine.Default__GameplayStatics'))
+            local source=lib:SpawnObject(cls,component)
+            assert(N.valid(source),'could not create break reaction')
+            component:PlayHitreactToAvatar(source)
+            N.log('COUNTER requested native break reaction target='..N.path(target))
+        end)
+        if not ok then N.log('COUNTER native break failed: '..tostring(reason))end
+    end
+
+    local function scaleCounterBullet(context,newLifetime)
+        local cast=window.cast
+        if not cast or not cast.damageMultiplier or cast.damageMultiplier==1 then return end
+        local ok,why=pcall(function()
+            local module=N.object(context)
+            if not N.valid(module) or N.path(module:GetClass())~='/Script/PBZCombatAsset.PBZ_BulletAttackModule' then return end
+            local bullet=N.object(module.Bullet)
+            if not N.valid(bullet) then return end
+            local ability=N.object(bullet.BulletSourceAbility)
+            if not N.sameRef(cast.ref,ability) or ability.ActivationCount~=cast.count then return end
+            local c=N.context()
+            if not c or not c.alive or c.scope~=window.scope
+                or not same(N.object(bullet.BulletOwnerAvatar),c.pawn) or not own(ability,c) then return end
+            local variant=N.path(ability:GetClass()):match('SlitheringSword_(DB[1-5])_C$')
+            local data=N.object(module.BulletData)
+            local path=N.path(data)
+            local name=variant and path and path:match('/(B_Hun_SlitheringSword_'..variant..'_%d+)%.')
+            if not name or path~=BULLET_ROOT..name..'.'..name then return end
+            cast.scaledBullets=cast.scaledBullets or {}
+            local key=module:GetAddress()
+            local life=cast.scaledBullets[key]
+            if not newLifetime and life and N.sameRef(life,bullet) then return end
+            cast.scaledBullets[key]=N.ref(bullet)
+            for _,channel in ipairs(DAMAGE_TAGS) do
+                module:AddModifier({TagName=FName(channel)},1,cast.damageMultiplier)
+            end
+            N.log(string.format('COUNTER damage applied: %s; physical and elemental x%g; activation=%d',
+                name,cast.damageMultiplier,cast.count))
+        end)
+        if not ok and not cast.damageError then
+            cast.damageError=true
+            N.log('COUNTER damage modifier failed: '..tostring(why))
+        end
     end
     function N.interruptCounter(c,cast,target)
         local ability=N.resolve(cast.ref)
@@ -84,6 +140,12 @@ function M.new(N,window)
         -- Read-only diagnostics: do not equate an arbitrary event with success.
         install(BASE..':EventReceived_25CB3F1A437D802844DC89B1E1C792DA',observeEvent,false)
         install(BASE..':EventReceived_12F1E8BF48B75178D37251812C563920',observeEvent,false)
+        install('/Script/SGameCombatSystem.BulletModuleBase:OnBulletInitialized',
+            function(context)scaleCounterBullet(context,true)end,true)
+        for _,name in ipairs({'GetModifiedAttackData','DealDamageToAvatar','DealDamageCustom','TryAttack'}) do
+            install('/Script/SGameCombatSystem.BulletAttackModule:'..name,
+                function(context)scaleCounterBullet(context,false)end,true,true)
+        end
         return timeline and activate and impact and ended
     end
     return s

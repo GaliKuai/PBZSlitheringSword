@@ -1,4 +1,4 @@
--- 0.2.12-qte-timing-dev. Visible meter and opt-in counter-window test.
+-- 0.2.13-counter-dev. Opt-in borrowed-force validation.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -27,15 +27,17 @@ RegisterKeyBind(Key.F9,function()
         if not ok then Native.log('VALIDATION failed: '..tostring(err))end
     end)
 end)
-RegisterKeyBind(Key.F10,function()
+local function armCounterTest(oneSegment)
     ExecuteInGameThread(function()
         local ok,err=pcall(function()
             assert(counter:install(),'borrowed-force hooks unavailable; equip soft sword and retry')
-            window:arm(Native.context())
+            window:arm(Native.context(),oneSegment)
         end)
         if not ok then Native.log('WINDOW arm failed: '..tostring(err))end
     end)
-end)
+end
+RegisterKeyBind(Key.F10,function()armCounterTest(false)end)
+RegisterKeyBind(Key.F10,{ModifierKey.SHIFT},function()armCounterTest(true)end)
 local idleFrames=0
 LoopInGameThreadWithDelay(50,function()
     if not window.armed and not validation.active then
@@ -98,4 +100,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.12-qte-timing-dev loaded; QTE appears after 0.5 game seconds with no fade; the Shadow Arm input in a valid QTE interrupts the current action and starts pursuit; F8 preview; F10 test tiers')
+Native.log('0.2.13-counter-dev loaded; F10 two/three segments; Shift+F10 one segment; enhanced perfect counter and pursuit active in test mode')

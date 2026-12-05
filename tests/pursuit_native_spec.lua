@@ -139,6 +139,17 @@ return function(Native,P,cfg)
         local edge,known=n.profile(c);eq(known,true);eq(edge.slot,1);eq(edge.id,'TieKuangQuanTao')
         eq(n.validTarget(c,n.ref(t)),true)
     end)
+    test('原生槽和背包均为空且确认已持灵蛇时，允许无武装补偿',function()
+        local n,c,t,w,d,calls,ec,h,make,param,asc,world,weapons,back=setup()
+        back.ShaqiWeapons={}
+        weapons.GetSlotWeapons=function()return 0 end
+        weapons.GetCurrentWeaponIndex=function()return -1 end
+        local edge,known=n.profile(c);eq(edge,nil);eq(known,false)
+        n.softSword=function()return true end
+        edge,known=n.profile(c);eq(edge,nil);eq(known,true)
+        back.ShaqiWeapons={'None',''}
+        edge,known=n.profile(c);eq(edge,nil);eq(known,true)
+    end)
     test('单次验收从锁定插槽直接取得目标，失败保留具体原因',function()
         local n,c,t,w,d,calls,ec,h,make,param,asc,world,weapons,back,targeting=setup()
         eq(n.lockedTarget(c),t)

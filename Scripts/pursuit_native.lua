@@ -62,6 +62,8 @@ function M.new(cfg,PursuitModule)
     end
     local function readSlot(c,weapons,back,index)
         if type(index)~='number'or index<0 or index>=#back.ShaqiWeapons then return end
+        local id=N.text(N.unwrap(back.ShaqiWeapons[index+1]))
+        if id=='' or id=='None' then return {empty=true} end
         local observed=N.equipmentEvents[index]
         local config
         if observed and observed.scope==c.scope and N.sameRef(observed.component,weapons)then config=N.resolve(observed.config)end
@@ -73,7 +75,6 @@ function M.new(cfg,PursuitModule)
             config=N.unwrap(data.WeaponConfig)
         end
         if not N.valid(config)then return end
-        local id=N.text(N.unwrap(back.ShaqiWeapons[index+1]))
         -- SDK renders both FName and FString as string. Query by the already
         -- authenticated numeric slot instead of guessing the WeaponID ABI.
         local info=back:GetShaqiWeaponTableDataByIndex(index)
@@ -83,7 +84,7 @@ function M.new(cfg,PursuitModule)
     end
     local function profileFor(c,slot)
         if not slot then return nil,false,'weapon getter unresolved'end
-        if slot.kind~=2 then return nil,true end
+        if slot.empty or slot.kind~=2 then return nil,true end
         local config=slot.config;local key=c.scope..'/'..config:GetAddress()
         local cached=N.profiles[key]
         if cached and cached.slot==slot.index and cached.id==slot.id and cached.kind==slot.kind and N.resolve(cached.source)then return cached,true end
@@ -106,9 +107,18 @@ function M.new(cfg,PursuitModule)
             local weapons,back=equipment(c);if not weapons then return nil,false,'equipment component unavailable'end
             local count=#back.ShaqiWeapons
             N.diagnostics.slots=weapons:GetSlotWeapons(tag('Weapon.Slot.Shachi'));N.diagnostics.backpackSlots=count
-            if count==0 then return nil,false,'weapon slots not initialized' end
-            if count~=1 and count~=2 then return nil,false,'unexpected weapon slot count'end
             local index=weapons:GetCurrentWeaponIndex(tag('Weapon.Slot.Shachi'),false)
+            if count==0 then
+                if N.diagnostics.slots==0 and index==-1 and N.softSword and N.softSword(c) then return nil,true end
+                return nil,false,'weapon slots not initialized'
+            end
+            if count~=1 and count~=2 then return nil,false,'unexpected weapon slot count'end
+            if index==-1 then
+                local first=readSlot(c,weapons,back,0)
+                local second=count==2 and readSlot(c,weapons,back,1)
+                if first and first.empty and (count==1 or second and second.empty) then return nil,true end
+                return nil,false,'current weapon index unresolved'
+            end
             local first,resolved,why=profileFor(c,readSlot(c,weapons,back,index))
             if first or not resolved or count==1 then return first,resolved,why end
             -- Named native indices, at most two fixed slots; no slot/ability
