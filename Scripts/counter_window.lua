@@ -73,6 +73,13 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         if not red or not red.ready or not offer or not self:touch(c) or self.core:redOffer(c.now)~=offer then
             return false
         end
+        if self.cast then
+            if offer.input or self.cast.pursuitChosen then return false end
+            offer.input=source
+            N.log('RED input buffered during counter source='..source)
+            return true
+        end
+        offer.input=nil
         N.log('RED input received source='..source)
         local accepted=self.bridge:choice(c,'red')
         if not accepted then N.log('RED input rejected: five-hit activation was not accepted') end
@@ -103,9 +110,14 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         local edge,known,why
         if tier>=2 then edge,known,why=N.profile(c) end
         if not self.core:counterSuccess(cast.id,targetRef,edge~=nil)then return false end
-        cast.success=true;cast.edge=edge;cast.target=targetRef;cast.bullet=bulletRef;cast.perfectAt=c.now
+        cast.success=true;cast.edge=edge;cast.target=targetRef;cast.bullet=bulletRef
         cast.unknownLoadout=tier>=2 and known~=true
         cast.damageMultiplier=not cast.unknownLoadout and self.core:counterDamageMultiplier(cast.id) or 1
+        if red and red.ready and tier==3 and edge and not cast.unknownLoadout then
+            cast.redChoice={showAt=c.now}
+            self.core.counter.redChoice=cast.redChoice
+            N.log('RED choice opened at perfect guard activation='..count)
+        end
         self.note='完美反击中'
         protection:grantCounter(c,cast.id,cfg.counterTakenMultiplier)
         if cast.unknownLoadout then
@@ -135,9 +147,7 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         if not pursuitWindow then self.core:settlePursuitPayment(cast.offer,false) end
         if pursuitWindow and pursuitWindow.redOnly then
             pursuitWindow.showAt=c.now
-            pursuitWindow.redInputSince=cast.perfectAt
-            pursuitWindow.redReady=true
-            self.note='防御＋长按轻击'
+            self.note='B · 剑花如盾'
             N.log('RED window opened after cancelled counter activation='..count..' seconds='..cfg.choiceSeconds)
         elseif pursuitWindow then
             local canPursue=N.validTarget(c,pursuitWindow.target) and N.equipped(c,cast.edge)
@@ -160,20 +170,19 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
                 self.core.window=pursuitWindow
             end
             pursuitWindow.showAt=cast.showAt
-            pursuitWindow.redReady=red and red.ready and pursuitWindow.tier==3
-            pursuitWindow.redInputSince=cast.perfectAt
             pursuitWindow.untilTime=pursuitWindow.untilTime+math.max(0,pursuitWindow.showAt-c.now)
             self.note=pursuitWindow.buffered and '正在接出追击' or '追击窗口'
             N.log('WINDOW opened tier='..pursuitWindow.tier..' target='..pursuitWindow.target.path
                 ..' seconds='..(pursuitWindow.untilTime-c.now))
-            if pursuitWindow.redReady and not pursuitWindow.buffered then
-                N.log('RED window opened after completed counter activation='..count..' seconds='..cfg.choiceSeconds)
-            end
             if canPursue then protection:grant(c) end
         elseif result and cast.success then
             self.note='反击完成，消耗一格'
             N.log('WINDOW counter spent one segment activation='..count..' energy='..self.core.energy)
         else self.note=cancelled and '反击取消' or cast.unknownLoadout and '武装资格未确认，势能保留' or '未触发完美借力打力'end
+        if pursuitWindow and cast.redChoice and not cast.pursuitChosen then
+            pursuitWindow.redChoice=cast.redChoice
+            cast.redChoice.untilTime=pursuitWindow.untilTime
+        end
         return result
     end
     function s:choose(c,offer)
@@ -181,6 +190,7 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         local cast=self.cast
         if offer and cast and offer==cast.offer then
             if c.now<offer.showAt then return false end
+            if cast.redChoice and cast.redChoice.input then return false end
             if offer.buffered or not N.validTarget(c,offer.target) or not N.equipped(c,cast.edge) then return false end
             if not self.core:payPursuit(offer) then return false end
             offer.buffered=true
@@ -190,7 +200,8 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
             return true
         end
         local w=self.core.window
-        if not w or (offer and offer~=w) or w.pursuitUnavailable or self.core.selection or (w.showAt and c.now<w.showAt) then return false end
+        if not w or (offer and offer~=w) or w.pursuitUnavailable or self.core.selection or (w.showAt and c.now<w.showAt)
+            or w.redChoice and w.redChoice.input then return false end
         if not N.validTarget(c,w.target) or not N.equipped(c,self.bridge.edge) then
             self.core:settlePursuitPayment(w,false)
             if red and w.tier==3 then
@@ -240,7 +251,7 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
             if red and w.tier==3 then
                 w.pursuitUnavailable=true
                 w.buffered=nil
-                self.note='防御＋长按轻击转红'
+                self.note='B · 剑花如盾'
             else
                 self.core.window=nil
                 self.note='目标失效，追击取消'
@@ -269,10 +280,10 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         if not self.testTier or not c then return ''end
         local core=self.core;local w=core.window
         local message=self.note
-        if w and w.showAt and c.now<w.showAt then
+        if core:redOffer(c.now) then
+            message='B · 剑花如盾'
+        elseif w and w.showAt and c.now<w.showAt then
             message='完美反击'
-        elseif w and w.pursuitUnavailable and core:redOffer(c.now) then
-            message='防御＋长按轻击'
         elseif w and not w.pursuitUnavailable and not core.selection and not w.buffered then
             message='追击 · 影之武装'
         elseif self.cast and self.cast.offer and c.now>=self.cast.offer.showAt and not self.cast.offer.buffered then

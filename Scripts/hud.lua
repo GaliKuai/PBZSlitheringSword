@@ -72,7 +72,7 @@ function M.new(N,cfg,Visibility,Equipment)
         local text=s.testMeter and'测试势能'or'势能'
         local redOffer=s:redOffer(c.now)
         if redOffer then
-            text='防御＋长按轻击'
+            text='B · 剑花如盾'
         end
         if self.lastLabel~=text then self.label:SetText(FText(text));self.lastLabel=text end
         local mode=s.mode:match('^(%a+)');local color=colors[mode]or colors.purple

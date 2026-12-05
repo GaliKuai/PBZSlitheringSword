@@ -4,6 +4,8 @@ return function(Core,Red,Bridge,cfg)
     local ROOT='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/Attack/'
     local HEAVY='/PBZCombatAsset/Prototypes/Abilities/Base/BP_HeavyAttack_Base.BP_HeavyAttack_Base_C'
     local TIMELINE='/Script/LegoAbility.LegoAbility:PlayTimeline'
+    local INPUT_EVENT='/Script/SGameInputSystem.AbilityInputUtils:TryActivateAbilitiesByTagAndInput'
+    local INPUT='/PBZInput/InputActions/IA_Execution.IA_Execution'
     local EXEC='/SGameExecution/GA/GA_ExecutionAbilityBase.GA_ExecutionAbilityBase_C:K2_OnEndAbility'
     local function path(move)
         local name='GA_Hun_SlitheringSword_'..move
@@ -36,7 +38,9 @@ return function(Core,Red,Bridge,cfg)
                 if name=='/Script/SGameInputSystem.Default__SGameInputUtils' then
                     return {GetSGameInputComponent=function()return component end}
                 end
-                return {GetFunctionFlags=function()return name==TIMELINE and 0x400 or 0 end}
+                return {GetFunctionFlags=function()
+                    return (name==TIMELINE or name:find('AbilityInputUtils:',1,true)) and 0x400 or 0
+                end}
             end}
         RegisterHook=function(name,pre)hooks[name]=pre end
         function c.asc:TryActivateAbilityByClass(cls)
@@ -45,14 +49,15 @@ return function(Core,Red,Bridge,cfg)
             return true
         end
         local state=Core.new(cfg);state.scope=c.scope;state.now=c.now;state.energy=300;state.goldRuntimeReady=false
-        state.window={tier=3,untilTime=2,showAt=1,redReady=true,redInputSince=.5}
+        state.window={tier=3,untilTime=2,showAt=1,redChoice={untilTime=2,showAt=1}}
         state:setLB(true)
         local window={core=state,scope=c.scope}
         local red=Red.new(native,state)
         local bridge=Bridge.new(state,{activate=function(ctx,token,_,done)return red:activate(ctx,state,token,done)end})
         bridge.scope=c.scope
         function window:chooseRed(_,offer,source)
-            eq(offer,state.window);eq(source,'held light attack')
+            eq(offer,state.window.redChoice)
+            eq(source=='IA_Execution press' or source=='IA_Execution event',true)
             return bridge:choice(c,'red')
         end
         red:install(window);eq(red.ready,true)
@@ -81,17 +86,22 @@ return function(Core,Red,Bridge,cfg)
         c.now=2;hooks[HEAVY..':K2_OnEndAbility'](dance,true)
         eq(state.mode,'purple');eq(state.energy,300);eq(state.pending,0)
     end)
-    test('可接入完美反击恢复期间开始的长按，忽略完美前一直按住的轻击',function()
+    test('原生处决派生按键接入转红，忽略窗口前一直按住的按键',function()
         for _,heldBeforePerfect in ipairs({false,true}) do
-            local c,state,_,_,_,_,_,_,red,window,held=setup()
-            held.down=true;held.time=heldBeforePerfect and .75 or .35
+            local c,state,_,hooks,_,_,_,_,red,window,held=setup()
+            held.down=heldBeforePerfect;held.time=heldBeforePerfect and .75 or 0
             red:update(c,window)
-            eq(state.mode,heldBeforePerfect and 'purple' or 'red_dance')
+            eq(state.mode,'purple')
             if heldBeforePerfect then
                 held.down=false;c.now=1.1;red:update(c,window)
-                held.down=true;held.time=.3;c.now=1.4;red:update(c,window)
-                eq(state.mode,'red_dance')
+                held.down=true;held.time=.02;c.now=1.4
+            else
+                hooks[INPUT_EVENT](nil,c.asc,'/PBZInput/InputActions/IA_AttackL_Hold.IA_AttackL_Hold')
+                hooks[INPUT_EVENT](nil,{},INPUT)
+                eq(state.window.redChoice.input,nil)
+                hooks[INPUT_EVENT](nil,c.asc,INPUT)
             end
+            red:update(c,window);eq(state.mode,'red_dance')
             eq(state.energy,300)
         end
     end)

@@ -12,10 +12,10 @@ local AIR=ATTACK_ROOT..'BP_HeavyAttack_Air_Base.BP_HeavyAttack_Air_Base_C'
 local ACTION='/MagCombatAbilities/Abilities/BP_ActionAbilityBase.BP_ActionAbilityBase_C'
 local EXEC='/SGameExecution/GA/GA_ExecutionAbilityBase.GA_ExecutionAbilityBase_C'
 local TIMELINE='/Script/LegoAbility.LegoAbility:PlayTimeline'
-local INPUT='/PBZInput/InputActions/IA_AttackL_Hold.IA_AttackL_Hold'
-local HOLD_SECONDS=.3
+local INPUT='/PBZInput/InputActions/IA_Execution.IA_Execution'
+local INPUT_UTILS='/Script/SGameInputSystem.AbilityInputUtils:'
 
-function M.new(N,live)
+function M.new(N)
     local s={hooks={},callbacks={}}
     local function owner(c,ability)
         return c and c.alive and N.valid(ability) and N.sameRef(N.ref(c.pawn),ability:GetAvatarActorFromActorInfo())
@@ -51,7 +51,7 @@ function M.new(N,live)
         end
         self.flower=nil
         self.flowerOffer=nil
-        self.offer=nil
+        self.inputOffer=nil
         self.execution=nil
     end
     function s:activate(c,state,_,done)
@@ -87,17 +87,17 @@ function M.new(N,live)
                 or (not active.ability and c.now>=active.deadline) then finish(false) end
         end
         local offer=offerFor(window,c)
-        if not offer then self.offer=nil;self.flower=nil;self.flowerOffer=nil;return end
+        if not offer then self.inputOffer=nil;self.flower=nil;self.flowerOffer=nil;return end
         if not self.ready or not N.softSword(c) then return end
         local game=N.find('/Script/Engine.Default__GameplayStatics')
         if not game or game:IsGamePaused(c.pawn) then return end
-        if self.flowerOffer==offer and N.resolve(self.flower) then
-            self.flowerOffer=nil
-            window:chooseRed(c,offer,'native Sword Blossom')
+        if offer.input and not window.cast then
+            if self.flowerOffer~=offer then self.flower=nil end
+            window:chooseRed(c,offer,offer.input)
+            self.flower=nil;self.flowerOffer=nil
             return
         end
-        self.flower=nil;self.flowerOffer=nil
-        if not live:wantsStance() then self.offer=nil;return end
+        if offer.input then return end
         local input=N.resolve(self.input)
         if not input then
             input=loaded(INPUT)
@@ -107,16 +107,16 @@ function M.new(N,live)
         local component=utils and utils:GetSGameInputComponent(c.pawn)
         if not input or not N.valid(component) then return end
         local down=component:IsHolding(input)==true
-        local heldFor=down and component:GetHoldTime(input) or 0
-        if self.offer~=offer then
-            self.offer=offer
-            -- A fresh light attack can begin during the perfect counter's recovery.
-            self.blockHeld=down and c.now-heldFor<(offer.redInputSince or offer.showAt)
+        local firstUpdate=self.inputOffer~=offer
+        if firstUpdate then
+            self.inputOffer=offer
+            self.inputDown=down and component:GetHoldTime(input)>c.now-offer.showAt+.05
         end
-        if not down then self.blockHeld=false end
-        if down and not self.blockHeld and heldFor>=HOLD_SECONDS then
-            self.blockHeld=true
-            window:chooseRed(c,offer,'held light attack')
+        local pressed=down and not self.inputDown
+        self.inputDown=down
+        if pressed then
+            if self.flowerOffer~=offer then self.flower=nil end
+            window:chooseRed(c,offer,'IA_Execution press')
         end
     end
     function s:install(window)
@@ -135,12 +135,27 @@ function M.new(N,live)
             self.hooks[path]=true
             return true
         end
-        hook(FLOWER..':K2_ActivateAbility',false,function(context)
-            if not window.core or not window.core.window then return end
+        local function executionInput(_,asc,rawInput)
+            if not window.core or N.path(N.object(rawInput))~=INPUT then return end
+            local c=N.context()
+            local offer=offerFor(window,c)
+            if offer and N.sameRef(N.ref(c.asc),N.object(asc)) and not self.inputDown then
+                -- Let the native input finish dispatching before switching the action.
+                offer.input=offer.input or 'IA_Execution event'
+            end
+        end
+        hook(INPUT_UTILS..'TryActivateAbilitiesByTagAndInput',true,executionInput)
+        hook(INPUT_UTILS..'TryActivateAbilityByClassAndInput',true,executionInput)
+        local flowerStart=hook(FLOWER..':K2_ActivateAbility',false,function(context)
+            if not window.core then return end
             local c=N.context()
             local offer=offerFor(window,c)
             local ability=N.object(context)
-            if offer and owner(c,ability) then self.flower=N.ref(ability);self.flowerOffer=offer end
+            if offer and owner(c,ability) then
+                self.flower=N.ref(ability)
+                self.flowerOffer=offer
+                offer.input=offer.input or 'native Sword Blossom'
+            end
         end)
         local timeline=hook(TIMELINE,true,function(context,rawTimeline,rate)
             local state=window.core
@@ -205,7 +220,7 @@ function M.new(N,live)
             local id=ability:GetAddress()..'/'..tostring(ability.ActivationCount)
             if state:execution(id,true) then N.log('RED execution restored energy='..state.energy) end
         end)
-        self.ready=timeline and endHeavy and endAction and groundCost
+        self.ready=flowerStart and timeline and endHeavy and endAction and groundCost
         if self.ready and not self.announced then self.announced=true;N.log('RED native dance and attack hooks ready') end
     end
     return s

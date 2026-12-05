@@ -94,10 +94,11 @@ function M.new(config)
         return true
     end
     function s:redOffer(now)
-        local offer=self.window
-        if self.mode=='purple' and offer and offer.redReady and offer.tier==3 and not offer.buffered
-            and not self.selection and self.energy>=M.CAPACITY
-            and now>=(offer.showAt or 0) and now<offer.untilTime then
+        local w=self.window
+        local offer=w and w.redChoice or self.counter and self.counter.redChoice
+        if self.mode=='purple' and offer and not (w and w.buffered)
+            and not self.selection and self.energy>=M.CAPACITY and now>=offer.showAt
+            and (not offer.untilTime or now<offer.untilTime) then
             return offer
         end
     end
