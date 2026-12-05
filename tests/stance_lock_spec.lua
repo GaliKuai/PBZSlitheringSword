@@ -6,6 +6,7 @@ return function(Stance,Core,cfg)
     end
     local function setup()
         local path='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/GA_Hun_SlitheringSword_Stance.GA_Hun_SlitheringSword_Stance_C'
+        local breakPath='/PBZCombatAsset/ActorData/Players/Hun/Abilities/BreakEscape/GA_Hun_BreakEscape.GA_Hun_BreakEscape_C:K2_ActivateAbility'
         local crouchPath='/SGameLocomotionDriver/Input/IA_Crouch.IA_Crouch'
         local hooks,objects,tags,logs={},{},{['CharacterState.Space.Ground']=1},{}
         local function object(name,fields)
@@ -45,7 +46,10 @@ return function(Stance,Core,cfg)
             return objects[name] or {GetFunctionFlags=function()return 0 end}
         end
         FName=function(x)return x end
-        RegisterHook=function(name,fn)hooks[name:match(':([^:]+)$')]=fn end
+        RegisterHook=function(name,fn)
+            local key=name==breakPath and 'BreakEscape' or name:match(':([^:]+)$')
+            hooks[key]=fn
+        end
         local core=Core.new(cfg);local s=Stance.new(n,core)
         eq(s:install(),true)
         hooks['K2_ActivateAbility'](ability)
@@ -74,14 +78,37 @@ return function(Stance,Core,cfg)
         s:update(c);eq(core.locked,true)
         press(1.4);eq(core.locked,false);eq(core.rawLB,true);eq(a['Stance Key Down'],true);eq(a.usedExit,nil)
     end)
-    test('锁定在正常架势结束后维持，破防后不自动恢复',function()
+    test('破防与原生脱身动作期间保留锁定，动作结束后恢复同一次锁定',function()
+        local s,core,c,h,passive,a,press,tags,_,logs=setup()
+        h['On Stance Key Down'](passive);s:update(c);press(1.2)
+        h['On Stance Key Release'](passive)
+        tags['CharacterState.Stand.Break']=1;s:update(c)
+        eq(core.locked,true);eq(a['Stance Key Down'],false);eq(c.asc.resumes,nil)
+        a.bIsActive=false;h.K2_OnEndAbility(a,true)
+        local escape={name='escape',bIsActive=true,ActivationCount=1,GetAddress=function(self)return self end,
+            GetAvatarActorFromActorInfo=function()return c.pawn end}
+        h.BreakEscape(escape)
+        tags['CharacterState.Stand.Break']=0
+        c.now=1.5;s:update(c);eq(c.asc.resumes,nil);eq(core.locked,true)
+        escape.bIsActive=false;c.now=2;s:update(c);eq(c.asc.resumes,nil)
+        c.now=2.2;s:update(c);eq(c.asc.resumes,1);eq(core.locked,true);eq(core.rawLB,false)
+        local messages=table.concat(logs,'\n')
+        eq(messages:find('STANCE SUSPEND id=1 reason=guard_break',1,true)~=nil,true)
+        eq(messages:find('STANCE RETAIN id=1 reason=guard_break_recovered',1,true)~=nil,true)
+        eq(messages:find('STANCE EXIT ',1,true),nil)
+    end)
+    test('破防后最多尝试五次续接，拒绝时保留锁定状态',function()
         local s,core,c,h,passive,a,press,tags=setup()
         h['On Stance Key Down'](passive);s:update(c);press(1.2)
-        a.bIsActive=false;h['K2_OnEndAbility'](a);s:update(c);eq(c.asc.resumes,nil)
-        c.now=1.35;s:update(c);eq(c.asc.resumes,1)
-        tags['CharacterState.Stand.Break']=1;s:update(c);eq(core.locked,false)
-        a.bIsActive=false;h['K2_OnEndAbility'](a)
-        tags['CharacterState.Stand.Break']=0;s:update(c);eq(c.asc.resumes,1)
+        h['On Stance Key Release'](passive)
+        tags['CharacterState.Stand.Break']=1;s:update(c)
+        a.bIsActive=false;h.K2_OnEndAbility(a,true)
+        tags['CharacterState.Stand.Break']=0;c.now=2;s:update(c)
+        local attempts=0
+        function c.asc:TryActivateAbilityByClass()attempts=attempts+1;return false end
+        for tick=1,10 do c.now=2+tick*.25;s:update(c) end
+        eq(attempts,5);eq(core.locked,true);eq(s.nextResume,nil)
+        press(5);eq(core.locked,false)
     end)
     test('处决暂时让出架势，收招后沿用原锁定并保留真实防御状态',function()
         local s,core,c,h,passive,a,press,tags=setup()
@@ -133,7 +160,6 @@ return function(Stance,Core,cfg)
     test('各入口只发出一次带编号和明确原因的退锁记录',function()
         local cases={
             crouch_pressed=function(_,_,_,_,_,press)press(1.4)end,
-            guard_break=function(s,_,c,_,_,_,tags)tags['CharacterState.Stand.Break']=1;s:update(c)end,
             soft_sword_tag_missing=function(s,_,c)c.softSword=false;s:update(c)end,
             player_dead=function(s,_,c)c.alive=false;s:update(c)end,
             context_unavailable=function(s)s:update(nil)end,

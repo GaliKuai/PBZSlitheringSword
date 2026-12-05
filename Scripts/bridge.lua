@@ -15,10 +15,9 @@ function M.new(core,native)
         end
         if self.scope~=c.scope then self:clear('world or player changed',c.scope);core.now=c.now end
         core:advance(c.now)
-        if c.breaking then core:interruptStance('guard_break')end
         core:setLB(c.rawLB)
         core:stanceToggle(c.crouchPressed,c.softSword and not c.breaking and not c.executing)
-        need('stance')(c,core.locked,core.rawLB)
+        need('stance')(c,core.locked and not c.breaking,core.rawLB)
         need('effects')(c,core:buffs(c.weapon))
         need('hud')(c,core)
     end

@@ -2,10 +2,13 @@ local M={}
 local DEFLECT='/PBZDeflectSystem/Abilities/BP_PlayerDeflectPassive.BP_PlayerDeflectPassive_C:'
 local STANCE='/PBZDeflectSystem/Abilities/BP_StanceAction_Base_Player.BP_StanceAction_Base_Player_C:'
 local SWORD_STANCE='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/GA_Hun_SlitheringSword_Stance.GA_Hun_SlitheringSword_Stance_C'
+local BREAK_ESCAPE='/PBZCombatAsset/ActorData/Players/Hun/Abilities/BreakEscape/GA_Hun_BreakEscape.GA_Hun_BreakEscape_C:K2_ActivateAbility'
 local CROUCH='/SGameLocomotionDriver/Input/IA_Crouch.IA_Crouch'
 local LOADED='/Game/PBZContent/Blueprint/BP_GameInstance.BP_GameInstance_C:EndPBZLoadingScreen'
 local RESUME_DELAY=.10
 local RESTART_GRACE=1
+local RECOVERY_ATTEMPTS=5
+local RECOVERY_RETRY_DELAY=.20
 
 function M.new(N,core)
     local s={hooks={},callbacks={},rawGuard=false,lockId=0}
@@ -43,6 +46,26 @@ function M.new(N,core)
         local ability=N.resolve(s.stance)
         return ability and ability.bIsActive and ability or nil
     end
+    local function startRecovery(c,reason)
+        s.lastResume=nil
+        s.earlyEnd=false
+        s.nextResume=c.now+RESUME_DELAY
+        s.recovery={reason=reason,remaining=RECOVERY_ATTEMPTS}
+        trace('RETAIN',reason)
+    end
+
+    local function postponeRecovery(c,reason)
+        local recovery=s.recovery
+        if recovery.remaining>0 then
+            s.nextResume=c.now+RECOVERY_RETRY_DELAY
+            s.earlyEnd=false
+            trace('RESUME_RETRY',reason,
+                ('after=%s remaining=%d'):format(recovery.reason,recovery.remaining))
+        else
+            s.nextResume=nil
+            waitFor('recovery_attempts_exhausted',recovery.reason)
+        end
+    end
 
     function s:unlock(reason,release,playExit,detail)
         if not core.locked then return end
@@ -51,6 +74,9 @@ function M.new(N,core)
         self.lastResume=nil
         self.earlyEnd=false
         self.suspended=false
+        self.breakSuspended=false
+        self.breakAction=nil
+        self.recovery=nil
         local ability=activeStance()
         if release and ability then
             ability['Stance Key Down']=false
@@ -68,6 +94,9 @@ function M.new(N,core)
         self.rawGuard=false
         core.rawLB=false -- a lifecycle reset must not count as a physical release
         self.stance=nil
+        self.breakSuspended=false
+        self.breakAction=nil
+        self.recovery=nil
         self.lastCrouch=nil
         self.crouchBaseline=false
         self.lastTime=nil
@@ -112,7 +141,9 @@ function M.new(N,core)
         s.rawGuard=held
         core:setLB(held)
         if changed and core.locked then trace('INPUT',held and 'guard_pressed' or 'guard_released') end
-        if not held and core.locked then s.nextResume=c.now+RESUME_DELAY end
+        if not held and core.locked and (not s.recovery or s.recovery.remaining>0) then
+            s.nextResume=c.now+RESUME_DELAY
+        end
     end
     local function stanceEvent(context,ended,cancelled)
         local ability=N.object(context)
@@ -138,8 +169,28 @@ function M.new(N,core)
         local ability=N.object(context)
         local c=N.context()
         if not owns(c,ability) or not s:trackScope(c) or not core.locked or not N.sameRef(s.stance,ability) then return end
-        if tag(c,'CharacterState.Stand.Break') or tag(c,'CharacterState.AbilityState.InSpecialPerform') then return end
+        if s.breakSuspended or tag(c,'CharacterState.Stand.Break')
+            or tag(c,'CharacterState.AbilityState.InSpecialPerform') then return end
         if ability.bIsActive then ability['Stance Key Down']=true end
+    end
+    local function suspendForBreak(ability)
+        if s.breakSuspended then return end
+        s.breakSuspended=true
+        s.nextResume=nil
+        s.recovery=nil
+        s.resumeWait=nil
+        s.crouchBaseline=false
+        if ability then ability['Stance Key Down']=false end
+        trace('SUSPEND','guard_break')
+    end
+    local function breakActionStarted(context)
+        if not core.locked then return end
+        local ability=N.object(context)
+        local c=N.context()
+        if not owns(c,ability) or not s:trackScope(c) or not core.locked or not N.softSword(c) then return end
+        suspendForBreak(nil)
+        s.breakAction=N.ref(ability)
+        trace('NATIVE_START','break_escape_started',ability.ActivationCount)
     end
     local function hook(path,callback)
         if s.hooks[path] then return true end
@@ -164,6 +215,11 @@ function M.new(N,core)
             local c=N.context()
             s:clearScope('loading_screen_ended',c and c.alive and c.scope==s.scope)
         end)
+        self.breakHookReady=hook(BREAK_ESCAPE,breakActionStarted)
+        if self.breakHookReady and not self.breakHookAnnounced then
+            self.breakHookAnnounced=true
+            N.log('STANCE break recovery hook ready: GA_Hun_BreakEscape')
+        end
         self.ready=down and up and begin and ended and release and loaded
         if self.ready and not self.announced then
             self.announced=true
@@ -214,7 +270,7 @@ function M.new(N,core)
             return
         end
         if tag(c,'CharacterState.Stand.Break') then
-            self:unlock('guard_break',true)
+            if core.locked then suspendForBreak(activeStance()) end
             self.crouchBaseline=false
             return
         end
@@ -228,6 +284,16 @@ function M.new(N,core)
             self:unlock('soft_sword_tag_missing',true)
             self.crouchBaseline=false
             return
+        end
+        if self.breakSuspended then
+            local action=N.resolve(self.breakAction)
+            if action and action.bIsActive then
+                waitFor('break_escape_active')
+                return
+            end
+            self.breakAction=nil
+            self.breakSuspended=false
+            startRecovery(c,'guard_break_recovered')
         end
         if self.suspended then
             self.suspended=false
@@ -256,6 +322,9 @@ function M.new(N,core)
         if not core.locked then return end
         local ability=activeStance()
         if ability then
+            if self.recovery and (not self.lastResume or c.now-self.lastResume>=RESTART_GRACE) then
+                self.recovery=nil
+            end
             if self.resumeWait then
                 trace('RETAIN','native_stance_active',self.resumeWait)
                 self.resumeWait=nil
@@ -263,7 +332,10 @@ function M.new(N,core)
             if ability['Stance Key Down']~=true then ability['Stance Key Down']=true end
             return
         end
-        if not self.nextResume then waitFor('no_resume_scheduled');return end
+        if not self.nextResume then
+            if not self.recovery or self.recovery.remaining>0 then waitFor('no_resume_scheduled') end
+            return
+        end
         if c.now<self.nextResume then return end
         if not tag(c,'CharacterState.Space.Ground') then waitFor('not_grounded');return end
         local montage=c.asc.LocalAnimMontageInfo
@@ -279,7 +351,11 @@ function M.new(N,core)
             return
         end
         if self.earlyEnd then
-            self:unlock('native_stance_ended_early',false, false, 'grace_seconds='..RESTART_GRACE)
+            if self.recovery then
+                postponeRecovery(c,'native_stance_ended_early')
+            else
+                self:unlock('native_stance_ended_early',false, false, 'grace_seconds='..RESTART_GRACE)
+            end
             return
         end
         self.nextResume=nil
@@ -289,10 +365,13 @@ function M.new(N,core)
             self:unlock('native_stance_class_missing',false)
             return
         end
-        trace('RESUME_ATTEMPT','try_activate_stance',self.resumeWait)
+        if self.recovery then self.recovery.remaining=self.recovery.remaining-1 end
+        trace('RESUME_ATTEMPT','try_activate_stance',self.recovery and self.recovery.reason or self.resumeWait)
         self.resumeWait=nil
         if c.asc:TryActivateAbilityByClass(stanceClass,false) then
             trace('RESUME_ACCEPTED','try_activate_stance')
+        elseif self.recovery then
+            postponeRecovery(c,'native_resume_rejected')
         else
             self:unlock('native_resume_rejected',false)
         end

@@ -93,7 +93,7 @@ LoopInGameThreadWithDelay(1000,function()
             scope=c.scope;signature=nil;attempts=0
         end
         Native.update(c)
-        if not stance.ready then
+        if not stance.ready or not stance.breakHookReady then
             local installed,why=pcall(function()stance:install()end)
             if not installed and stanceError~=tostring(why) then
                 stanceError=tostring(why)
