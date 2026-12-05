@@ -60,27 +60,50 @@ return function(Stance,Core,cfg)
         end
         return s,core,c,hooks,passive,ability,press,tags,instance,logs
     end
-    test('真实防御加蹲锁定，松开防御维持架势，再按蹲伏退出',function()
+    local function lock(s,c,h,passive)
+        h['On Stance Key Down'](passive)
+        c.now=c.now+1
+        s:update(c)
+    end
+    test('实际维持架势满一秒自动锁定，松防维持，蹲伏解锁',function()
         local s,core,c,h,passive,a,press=setup()
-        press(1.1);eq(core.locked,false)
-        h['On Stance Key Down'](passive);s:update(c)
+        h['On Stance Key Down'](passive)
+        press(1.2);eq(core.locked,false)
+        c.now=1.99;s:update(c);eq(core.locked,false)
+        c.now=2;s:update(c);eq(core.locked,true)
         c.pawn.CharacterMovement.bWantsToCrouch=true
-        press(1.2);eq(core.locked,true);eq(c.pawn.CharacterMovement.bWantsToCrouch,false)
         h['On Stance Key Release'](passive);eq(core.rawLB,false)
         a['Stance Key Down']=false;h['On Stance Key Up'](a)
         eq(a['Stance Key Down'],true);eq(a.usedExit,nil)
-        press(1.4);eq(core.locked,false);eq(a['Stance Key Down'],false);eq(a.usedExit,true)
+        press(2.4);eq(core.locked,false);eq(a['Stance Key Down'],false);eq(a.usedExit,true)
+        eq(c.pawn.CharacterMovement.bWantsToCrouch,false)
     end)
-    test('仍按防御时解锁保持原生防御，按住蹲伏不会反复切换',function()
-        local s,core,c,h,passive,a,press,tags,input=setup()
-        h['On Stance Key Down'](passive);s:update(c);press(1.2);eq(core.locked,true)
-        c.now=1.28;input.LastTriggeredWorldTime=1.28;input.ElapsedTriggeredTime=.096
-        s:update(c);eq(core.locked,true)
-        press(1.4);eq(core.locked,false);eq(core.rawLB,true);eq(a['Stance Key Down'],true);eq(a.usedExit,nil)
+    test('按住防御时蹲伏解锁，松开防御后才可开始下一次锁定',function()
+        local s,core,c,h,passive,a,press=setup()
+        lock(s,c,h,passive);eq(core.locked,true)
+        press(2.4);eq(core.locked,false);eq(core.rawLB,true);eq(a['Stance Key Down'],true);eq(a.usedExit,nil)
+        c.now=4;s:update(c);eq(core.locked,false)
+        h['On Stance Key Release'](passive)
+        h['On Stance Key Down'](passive)
+        c.now=4.9;s:update(c);eq(core.locked,false)
+        c.now=5;s:update(c);eq(core.locked,true)
+    end)
+    test('防御未进入架势不计时，松防或架势结束会清除未满的计时',function()
+        local s,core,c,h,passive,a=setup()
+        a.bIsActive=false;h.K2_OnEndAbility(a,true)
+        h['On Stance Key Down'](passive)
+        c.now=2;s:update(c);eq(core.locked,false)
+        a.bIsActive=true;h.K2_ActivateAbility(a)
+        c.now=2.8;h['On Stance Key Release'](passive);h['On Stance Key Down'](passive)
+        c.now=3.2;s:update(c);eq(core.locked,false)
+        a.bIsActive=false;h.K2_OnEndAbility(a,true)
+        a.bIsActive=true;c.now=3.4;h.K2_ActivateAbility(a)
+        c.now=4;s:update(c);eq(core.locked,false)
+        c.now=4.4;s:update(c);eq(core.locked,true)
     end)
     test('破防与原生脱身动作期间保留锁定，动作结束后恢复同一次锁定',function()
         local s,core,c,h,passive,a,press,tags,_,logs=setup()
-        h['On Stance Key Down'](passive);s:update(c);press(1.2)
+        lock(s,c,h,passive)
         h['On Stance Key Release'](passive)
         tags['CharacterState.Stand.Break']=1;s:update(c)
         eq(core.locked,true);eq(a['Stance Key Down'],false);eq(c.asc.resumes,nil)
@@ -89,9 +112,9 @@ return function(Stance,Core,cfg)
             GetAvatarActorFromActorInfo=function()return c.pawn end}
         h.BreakEscape(escape)
         tags['CharacterState.Stand.Break']=0
-        c.now=1.5;s:update(c);eq(c.asc.resumes,nil);eq(core.locked,true)
-        escape.bIsActive=false;c.now=2;s:update(c);eq(c.asc.resumes,nil)
-        c.now=2.2;s:update(c);eq(c.asc.resumes,1);eq(core.locked,true);eq(core.rawLB,false)
+        c.now=2.5;s:update(c);eq(c.asc.resumes,nil);eq(core.locked,true)
+        escape.bIsActive=false;c.now=3;s:update(c);eq(c.asc.resumes,nil)
+        c.now=3.2;s:update(c);eq(c.asc.resumes,1);eq(core.locked,true);eq(core.rawLB,false)
         local messages=table.concat(logs,'\n')
         eq(messages:find('STANCE SUSPEND id=1 reason=guard_break',1,true)~=nil,true)
         eq(messages:find('STANCE RETAIN id=1 reason=guard_break_recovered',1,true)~=nil,true)
@@ -99,20 +122,20 @@ return function(Stance,Core,cfg)
     end)
     test('破防后最多尝试五次续接，拒绝时保留锁定状态',function()
         local s,core,c,h,passive,a,press,tags=setup()
-        h['On Stance Key Down'](passive);s:update(c);press(1.2)
+        lock(s,c,h,passive)
         h['On Stance Key Release'](passive)
         tags['CharacterState.Stand.Break']=1;s:update(c)
         a.bIsActive=false;h.K2_OnEndAbility(a,true)
-        tags['CharacterState.Stand.Break']=0;c.now=2;s:update(c)
+        tags['CharacterState.Stand.Break']=0;c.now=3;s:update(c)
         local attempts=0
         function c.asc:TryActivateAbilityByClass()attempts=attempts+1;return false end
-        for tick=1,10 do c.now=2+tick*.25;s:update(c) end
+        for tick=1,10 do c.now=3+tick*.25;s:update(c) end
         eq(attempts,5);eq(core.locked,true);eq(s.nextResume,nil)
-        press(5);eq(core.locked,false)
+        press(6);eq(core.locked,false)
     end)
     test('连续闪避结束后恢复架势，原生暂拒时等待重试',function()
         local s,core,c,h,passive,a,press,_,_,logs=setup()
-        h['On Stance Key Down'](passive);s:update(c);press(1.2)
+        lock(s,c,h,passive)
         h['On Stance Key Release'](passive)
         local function dodge(name)
             return {name=name,bIsActive=true,GetAddress=function(self)return self end,
@@ -120,62 +143,62 @@ return function(Stance,Core,cfg)
         end
         local first,second=dodge('dodge 1'),dodge('dodge 2')
         a.bIsActive=false;h.K2_OnEndAbility(a,true);s:dodgeStarted(first)
-        c.now=1.5;s:update(c);eq(c.asc.resumes,nil)
+        c.now=2.5;s:update(c);eq(c.asc.resumes,nil)
         s:dodgeStarted(second);first.bIsActive=false
-        c.now=2;s:update(c);eq(c.asc.resumes,nil);eq(core.locked,true)
-        second.bIsActive=false;c.now=2.1;s:update(c)
+        c.now=3;s:update(c);eq(c.asc.resumes,nil);eq(core.locked,true)
+        second.bIsActive=false;c.now=3.1;s:update(c)
         local nativeResume=c.asc.TryActivateAbilityByClass
         local rejected=0
         function c.asc:TryActivateAbilityByClass(class,remote)
             if rejected==0 then rejected=1;return false end
             return nativeResume(self,class,remote)
         end
-        c.now=2.25;s:update(c);eq(rejected,1);eq(core.locked,true);eq(c.asc.resumes,nil)
-        c.now=2.5;s:update(c);eq(c.asc.resumes,1);eq(core.locked,true);eq(core.rawLB,false)
+        c.now=3.25;s:update(c);eq(rejected,1);eq(core.locked,true);eq(c.asc.resumes,nil)
+        c.now=3.5;s:update(c);eq(c.asc.resumes,1);eq(core.locked,true);eq(core.rawLB,false)
         local messages=table.concat(logs,'\n')
         eq(messages:find('STANCE RETAIN id=1 reason=dodge_ended',1,true)~=nil,true)
         eq(messages:find('STANCE EXIT ',1,true),nil)
     end)
     test('处决暂时让出架势，收招后沿用原锁定并保留真实防御状态',function()
         local s,core,c,h,passive,a,press,tags=setup()
-        h['On Stance Key Down'](passive);s:update(c);press(1.2)
+        lock(s,c,h,passive)
         h['On Stance Key Release'](passive)
         local executing='CharacterState.AbilityState.InSpecialPerform'
-        c.now=1.25;tags[executing]=1;c.softSword=false
+        c.now=2.25;tags[executing]=1;c.softSword=false
         a.bIsActive=false;h.K2_OnEndAbility(a)
-        c.now=2;s:update(c);eq(core.locked,true);eq(c.asc.resumes,nil)
-        tags[executing]=0;c.softSword=true
         c.now=3;s:update(c);eq(core.locked,true);eq(c.asc.resumes,nil)
-        c.now=3.15;s:update(c);eq(c.asc.resumes,1);eq(core.rawLB,false)
-        press(3.3);eq(core.locked,false);eq(a.usedExit,true)
+        tags[executing]=0;c.softSword=true
+        c.now=4;s:update(c);eq(core.locked,true);eq(c.asc.resumes,nil)
+        c.now=4.15;s:update(c);eq(c.asc.resumes,1);eq(core.rawLB,false)
+        press(4.3);eq(core.locked,false);eq(a.usedExit,true)
     end)
     test('延后续接直到本地当前动作结束，原生架势立即退出时停止重启',function()
         local s,core,c,h,passive,a,press=setup()
-        h['On Stance Key Down'](passive);s:update(c);press(1.2)
+        lock(s,c,h,passive)
         h['On Stance Key Release'](passive)
         a.bIsActive=false;h.K2_OnEndAbility(a)
         local attack={name='attack',bIsActive=true,GetAvatarActorFromActorInfo=function()return c.pawn end}
         c.asc.LocalAnimMontageInfo={AnimatingAbility=attack}
-        c.now=1.5;s:update(c);eq(c.asc.resumes,nil);eq(core.locked,true)
-        attack.bIsActive=false;c.now=1.6;s:update(c);eq(c.asc.resumes,1)
+        c.now=2.5;s:update(c);eq(c.asc.resumes,nil);eq(core.locked,true)
+        attack.bIsActive=false;c.now=2.6;s:update(c);eq(c.asc.resumes,1)
         a.bIsActive=false;h.K2_OnEndAbility(a)
-        c.now=1.8;s:update(c);eq(c.asc.resumes,1);eq(core.locked,false)
+        c.now=2.8;s:update(c);eq(c.asc.resumes,1);eq(core.locked,false)
         c.now=4;s:update(c);eq(c.asc.resumes,1)
     end)
     test('一次续接遭原生拒绝后不自动重试',function()
         local s,core,c,h,passive,a,press=setup()
-        h['On Stance Key Down'](passive);s:update(c);press(1.2)
+        lock(s,c,h,passive)
         h['On Stance Key Release'](passive)
         a.bIsActive=false;h.K2_OnEndAbility(a)
         local attempts=0
         function c.asc:TryActivateAbilityByClass()attempts=attempts+1;return false end
-        c.now=1.5;s:update(c);eq(attempts,1);eq(core.locked,false)
+        c.now=2.5;s:update(c);eq(attempts,1);eq(core.locked,false)
         c.now=4;s:update(c);eq(attempts,1)
     end)
     test('死亡、同角色读档、计时重置和换图清除锁定及输入状态',function()
         for _,change in ipairs({'death','world','clock','reload'})do
             local s,core,c,h,passive,a,press=setup()
-            h['On Stance Key Down'](passive);s:update(c);press(1.2)
+            lock(s,c,h,passive)
             if change=='death' then c.alive=false
             elseif change=='world' then c.scope='other'
             elseif change=='clock' then c.now=.01
@@ -185,7 +208,7 @@ return function(Stance,Core,cfg)
     end)
     test('各入口只发出一次带编号和明确原因的退锁记录',function()
         local cases={
-            crouch_pressed=function(_,_,_,_,_,press)press(1.4)end,
+            crouch_pressed=function(_,_,_,_,_,press)press(2.4)end,
             soft_sword_tag_missing=function(s,_,c)c.softSword=false;s:update(c)end,
             player_dead=function(s,_,c)c.alive=false;s:update(c)end,
             context_unavailable=function(s)s:update(nil)end,
@@ -195,16 +218,16 @@ return function(Stance,Core,cfg)
             world_time_reset=function(s,_,c)c.now=.5;s:update(c)end,
             loading_screen_ended=function(_,_,_,h)h.EndPBZLoadingScreen()end,
             native_stance_class_missing=function(s,_,c,h,a)
-                a.bIsActive=false;h.K2_OnEndAbility(a,true);c.stanceClassMissing=true;c.now=1.5;s:update(c)
+                a.bIsActive=false;h.K2_OnEndAbility(a,true);c.stanceClassMissing=true;c.now=2.5;s:update(c)
             end,
             native_resume_rejected=function(s,_,c,h,a)
                 a.bIsActive=false;h.K2_OnEndAbility(a,true)
                 function c.asc:TryActivateAbilityByClass()return false end
-                c.now=1.5;s:update(c)
+                c.now=2.5;s:update(c)
             end,
             native_stance_ended_early=function(s,_,c,h,a)
-                a.bIsActive=false;h.K2_OnEndAbility(a,true);c.now=1.5;s:update(c)
-                a.bIsActive=false;h.K2_OnEndAbility(a,true);c.now=1.8;s:update(c)
+                a.bIsActive=false;h.K2_OnEndAbility(a,true);c.now=2.5;s:update(c)
+                a.bIsActive=false;h.K2_OnEndAbility(a,true);c.now=2.8;s:update(c)
             end,
             update_error=function(s)s:unlock('update_error',true,true,'synthetic update failure')end,
             core_reset=function(_,core)core:reset('fixture')end,
@@ -213,13 +236,13 @@ return function(Stance,Core,cfg)
         }
         for reason,exit in pairs(cases)do
             local s,core,c,h,passive,a,press,tags,_,logs=setup()
-            h['On Stance Key Down'](passive);s:update(c);press(1.2)
+            lock(s,c,h,passive)
             h['On Stance Key Release'](passive)
             exit(s,core,c,h,a,press,tags)
             eq(core.locked,false)
             local lock,exits=0,0
             for _,message in ipairs(logs)do
-                if message:find('STANCE LOCK id=1 reason=guard_crouch ',1,true) then lock=lock+1 end
+                if message:find('STANCE LOCK id=1 reason=stance_held ',1,true) then lock=lock+1 end
                 if message:find('STANCE EXIT ',1,true) then
                     exits=exits+1
                     eq(message:find('id=1 reason='..reason..' physical_guard=false ',1,true)~=nil,true)

@@ -1,5 +1,6 @@
 -- Pure event reducer. Native object access belongs to the adapter, never here.
 local M={CAPACITY=300,SEGMENT=100}
+local STANCE_LOCK_SECONDS=1
 local gains={guard='gainPerfectGuard',dodge='gainPerfectDodge',blue='gainPerfectBlue',red='gainPerfectRed'}
 local function clamp(v,a,b)return math.max(a,math.min(b,v))end
 function M.new(config)
@@ -12,19 +13,34 @@ function M.new(config)
     function s:reset(reason,scope)
         setStanceLocked(false,'core_reset',reason)
         self.generation=self.generation+1;self.scope=scope;self.reason=reason
-        self.mode='purple';self.energy=0;self.rawLB=false
+        self.mode='purple';self.energy=0;self:resetStanceInput()
         self.counter=nil;self.window=nil;self.selection=nil;self.protected=false
         self.charge=0;self.pending=0;self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil
         self.awards={};self.awardQueue={};self.groups={};self.groupCount=0;self.reserved=0
         self.executions={};self.now=0
     end
-    function s:stanceToggle(crouchPressed,eligible)
-        if not eligible or not crouchPressed then return false end
-        if self.locked then setStanceLocked(false,'crouch_pressed');return true end
-        if self.rawLB then setStanceLocked(true,'guard_crouch');return true end
+    function s:resetStanceInput()
+        self.rawLB=false
+        self.stanceSince=nil
+        self.stanceNeedsRelease=false
+    end
+    function s:updateStanceLock(now,nativeActive)
+        if self.locked or not nativeActive or not self.rawLB or self.stanceNeedsRelease then
+            self.stanceSince=nil
+            return false
+        end
+        if not self.stanceSince or now<self.stanceSince then self.stanceSince=now end
+        if now>=self.stanceSince+STANCE_LOCK_SECONDS then
+            local elapsed=now-self.stanceSince
+            self.stanceSince=nil
+            setStanceLocked(true,'stance_held',('held_seconds=%.3f'):format(elapsed))
+            return true
+        end
         return false
     end
     function s:interruptStance(reason,detail)
+        self.stanceSince=nil
+        if reason=='crouch_pressed' and self.rawLB then self.stanceNeedsRelease=true end
         setStanceLocked(false,reason or 'core_interrupt',detail)
     end
     function s:wantsStance()return self.locked or self.rawLB end
@@ -92,7 +108,7 @@ function M.new(config)
     local function pending(s)return s.mode=='red_pending'or s.mode=='blue_pending'end
     function s:setLB(down)
         down=down==true;if down==self.rawLB then return end
-        self.rawLB=down
+        if down then self.rawLB=true else self:resetStanceInput() end
         if not down and pending(self)and self.energy>=300 and self.charge>=1 then
             self.mode='gold';self.goldLeft=3;self.goldUntil=self.now+self.cfg.goldActiveSeconds
             self.energy=300;self.charge=0;self.pending=0;self.boundWeapon=nil

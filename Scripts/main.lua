@@ -1,4 +1,4 @@
--- 0.2.20-stance-recovery-dev. Slithering Sword stance recovery.
+-- 0.2.21-auto-stance-dev. Slithering Sword automatic stance lock.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -130,4 +130,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.20-stance-recovery-dev loaded; stance lock survives guard break and dodge')
+Native.log('0.2.21-auto-stance-dev loaded; holding the native stance for one second locks it')

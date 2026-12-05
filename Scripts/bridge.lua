@@ -16,7 +16,9 @@ function M.new(core,native)
         if self.scope~=c.scope then self:clear('world or player changed',c.scope);core.now=c.now end
         core:advance(c.now)
         core:setLB(c.rawLB)
-        core:stanceToggle(c.crouchPressed,c.softSword and not c.breaking and not c.executing)
+        local stanceEligible=c.softSword and not c.breaking and not c.executing
+        if stanceEligible and c.crouchPressed and core.locked then core:interruptStance('crouch_pressed') end
+        core:updateStanceLock(c.now,stanceEligible and c.stanceActive)
         need('stance')(c,core.locked and not c.breaking,core.rawLB)
         need('effects')(c,core:buffs(c.weapon))
         need('hud')(c,core)

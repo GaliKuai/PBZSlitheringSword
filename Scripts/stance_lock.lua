@@ -20,7 +20,7 @@ function M.new(N,core)
     end
     core.onStanceChanged=function(locked,reason,detail)
         if locked then s.lockId=s.lockId+1 end
-        if reason=='crouch_pressed' or reason=='guard_crouch' then
+        if reason=='crouch_pressed' then
             detail=('last_triggered=%s elapsed=%s trigger_event=%s'):format(
                 tostring(s.lastCrouch),tostring(s.crouchElapsed),tostring(s.crouchEvent))
         end
@@ -93,7 +93,7 @@ function M.new(N,core)
         self.scope=nil
         self.world=nil
         self.rawGuard=false
-        core.rawLB=false -- a lifecycle reset must not count as a physical release
+        core:resetStanceInput() -- a lifecycle reset must not count as a physical release
         self.stance=nil
         self.breakSuspended=false
         self.breakAction=nil
@@ -130,18 +130,16 @@ function M.new(N,core)
         return s.scope~=nil
     end
 
-    local crouchPressed
     local function guardEvent(context,held)
         local c=N.context()
         local ability=N.object(context)
         if not owns(c,ability) or not s:trackScope(c) then return end
-        if held and not s.rawGuard and not core.locked and s.ready then
-            s.crouchBaseline=false
-            crouchPressed(c)
-        end
         local changed=s.rawGuard~=held
         s.rawGuard=held
         core:setLB(held)
+        if changed and held and s.ready and not core.locked and activeStance() then
+            core:updateStanceLock(c.now,true)
+        end
         if changed and core.locked then trace('INPUT',held and 'guard_pressed' or 'guard_released') end
         if not held and core.locked and (not s.recovery or s.recovery.remaining>0) then
             s.nextResume=c.now+RESUME_DELAY
@@ -155,6 +153,7 @@ function M.new(N,core)
         if ended then
             if not N.sameRef(s.stance,ability) then return end
             s.stance=nil
+            core:updateStanceLock(c.now,false)
             if core.locked then
                 s.earlyEnd=s.lastResume~=nil and c.now-s.lastResume<RESTART_GRACE
                 s.nextResume=c.now+RESUME_DELAY
@@ -163,6 +162,8 @@ function M.new(N,core)
             end
         else
             s.stance=N.ref(ability)
+            core:updateStanceLock(c.now,false)
+            if s.ready and not core.locked then core:updateStanceLock(c.now,true) end
             if core.locked then trace('NATIVE_START','stance_ability_started',ability.ActivationCount) end
         end
     end
@@ -239,7 +240,7 @@ function M.new(N,core)
         return self.ready
     end
 
-    crouchPressed=function(c)
+    local function crouchPressed(c)
         local action=N.resolve(s.crouch)
         if not action then
             action=N.find(CROUCH)
@@ -282,17 +283,20 @@ function M.new(N,core)
         end
         if tag(c,'CharacterState.Stand.Break') then
             if core.locked then suspendForBreak(activeStance()) end
+            core:updateStanceLock(c.now,false)
             self.crouchBaseline=false
             return
         end
         if tag(c,'CharacterState.AbilityState.InSpecialPerform') then
             if core.locked and not self.suspended then trace('SUSPEND','execution_started') end
             self.suspended=core.locked
+            core:updateStanceLock(c.now,false)
             self.crouchBaseline=false
             return
         end
         if not N.softSword(c) then
             self:unlock('soft_sword_tag_missing',true)
+            core:updateStanceLock(c.now,false)
             self.crouchBaseline=false
             return
         end
@@ -318,17 +322,16 @@ function M.new(N,core)
             self.crouchBaseline=false
             return
         end
-        if crouchPressed(c) then
-            if core.locked then
-                self:unlock('crouch_pressed',not self.rawGuard,true)
-            elseif self.rawGuard and activeStance() then
-                core:setLB(true)
-                core:stanceToggle(true,true)
-            else
-                return
-            end
+        if not core.locked then
+            if not core:updateStanceLock(c.now,activeStance()~=nil) then return end
+            self.crouchBaseline=false
+            crouchPressed(c)
+        elseif crouchPressed(c) then
+            self:unlock('crouch_pressed',not self.rawGuard,true)
             local movement=c.pawn.CharacterMovement
-            if N.valid(movement) and movement.bWantsToCrouch then movement.bWantsToCrouch=false end
+            if N.valid(movement) and movement.bWantsToCrouch then
+                movement.bWantsToCrouch=false
+            end
         end
         if not core.locked then return end
         if self.dodgeAction then
