@@ -10,6 +10,15 @@ function M.new(cfg,PursuitModule)
         if ok and(t=='RemoteUnrealParam'or t=='LocalUnrealParam')then return x:get()end
         return x
     end
+    function N.object(x)
+        x=N.unwrap(x)
+        local ok,t=pcall(function()return x:type()end)
+        -- CurrentExecutionInfo stores actor references as FWeakObjectPtr on
+        -- this build. Get() performs the native weak-index/serial resolution;
+        -- never treat the wrapper itself as the actor or cache its address.
+        if ok and t=='FWeakObjectPtr'then return x:Get()end
+        return x
+    end
     function N.valid(o)local ok,v=pcall(function()return o:IsValid()end);return ok and v==true end
     function N.path(o)if N.valid(o)then return o:GetFullName():match('^[^ ]+ (.+)$')end;return nil end
     function N.text(x)if type(x)=='string'then return x end;return x:ToString()end
@@ -156,7 +165,7 @@ function M.new(cfg,PursuitModule)
         ec:PlayExactExecution(data,target,0)
         local after=c.pawn.AttributeSetBase.SpiritShadow.CurrentValue
         local observed=ec.CurrentExecutionInfo
-        N.log('DISPATCH returned_void serial='..r.serial..' distance='..c.pawn:GetDistanceTo(target)..' spirit_before='..r.spiritBefore..' spirit_after='..after..' component_target='..tostring(N.path(N.unwrap(observed.Target)))..' component_executor='..tostring(N.path(N.unwrap(observed.Executor)))..'; not activation proof')
+        N.log('DISPATCH returned_void serial='..r.serial..' distance='..c.pawn:GetDistanceTo(target)..' spirit_before='..r.spiritBefore..' spirit_after='..after..' component_target='..tostring(N.path(N.object(observed.Target)))..' component_executor='..tostring(N.path(N.object(observed.Executor)))..'; not activation proof')
         assert(after>=r.spiritBefore,'native pursuit unexpectedly spent SpiritShadow; module must remain gated')
     end
     function N.matches(c,a,info,r)
@@ -189,7 +198,7 @@ function M.new(cfg,PursuitModule)
     local pursuit=(PursuitModule or dofile(dir..'pursuit.lua')).new(N)
     local function info(a)
         local value=a['Execution Info']
-        return {target=N.unwrap(value.Target),executor=N.unwrap(value.Executor),isTarget=value.IsTarget==true,activation=a.ActivationCount}
+        return {target=N.object(value.Target),executor=N.object(value.Executor),isTarget=value.IsTarget==true,activation=a.ActivationCount}
     end
     local function abilityEvent(event,context,cancelled)
         local r=pursuit.pending;if not r then return end

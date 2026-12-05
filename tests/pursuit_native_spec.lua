@@ -129,5 +129,19 @@ return function(Native,P,cfg)
         h['/MagCombatAbilities/Abilities/BP_ActionAbilityBase.BP_ActionAbilityBase_C:K2_OnEndAbility'](param(a),param(false))
         eq(got[2][1],true);eq(n.pursuit.pending,nil)
     end)
+    test('原生弱引用执行者与目标先解包，再严格核对并正常结算',function()
+        local n,c,t,w,d,calls,ec,h,make,param=setup();local edge=n.profile(c);local got={}
+        local function weak(o)return {type=function()return 'FWeakObjectPtr'end,Get=function()return o end}end
+        ec.PlayExactExecution=function(_,data,target)
+            ec.CurrentExecutionInfo={Target=weak(target),Executor=weak(c.pawn)}
+        end
+        n.activate(c,{kind='pursuit',target=n.ref(t)},edge,function(...)got[#got+1]={...}end)
+        local a=make();a['Execution Info'].Executor=weak(c.pawn);a['Execution Info'].Target=weak(c.pawn)
+        local root='/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C:'
+        h[root..'K2_ActivateAbility'](param(a));eq(#got,0);eq(n.pursuit.pending.lastReject,'target')
+        a['Execution Info'].Target=weak(t);h[root..'K2_ActivateAbility'](param(a));eq(got[1][1],'started')
+        h[root..'K2_OnEndAbility'](param(a),param(false));eq(got[2][1],true);eq(n.pursuit.pending,nil)
+        eq(n.object(param(weak(t))),t);eq(n.object(weak(nil)),nil)
+    end)
     return results,count
 end

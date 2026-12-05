@@ -1,4 +1,4 @@
--- 0.1.2-ack-probe. Single-key native pursuit validation; auto counter gated.
+-- 0.1.3-weakref. Single-key native pursuit validation; auto counter gated.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -38,4 +38,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.1.2-ack-probe loaded; F9 validates one locked-target pursuit with synthetic energy; old Ctrl+Alt+F9 retired; automatic counter gameplay disabled')
+Native.log('0.1.3-weakref loaded; F9 validates one locked-target pursuit with synthetic energy; execution actors resolve FWeakObjectPtr; automatic counter gameplay disabled')
