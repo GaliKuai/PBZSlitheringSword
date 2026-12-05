@@ -73,6 +73,31 @@ function M.new(N,protection)
         local name=timeline:GetFName():ToString()
         return name=='Failed' or name:match('^Failed_%d+$')~=nil
     end
+    local function boostTimeline(state,ability,task,timeline,source)
+        if state.cfg.redSpeedMultiplier==1 then return end
+        local lease=s.speed
+        if lease and lease.activation==ability.ActivationCount and N.sameRef(lease.ability,ability)
+            and N.sameRef(lease.task,task) and N.sameRef(lease.timeline,timeline) then return end
+        releaseSpeed()
+        local stock=timelineRate(task)
+        local base=stock or 1
+        local applied=base*state.cfg.redSpeedMultiplier
+        s.speed={ability=N.ref(ability),activation=ability.ActivationCount,task=N.ref(task),
+            timeline=N.ref(timeline),base=base,applied=applied}
+        task:SetPlayRate(applied)
+        N.log(('RED timeline speed set base=%.3f rate=%.3f activation=%d base_source=%s move=%s'):format(
+            base,applied,s.speed.activation,stock and 'native' or 'default',source))
+    end
+    local function boostDance(ability,expectedTimeline)
+        local entry=s.dance
+        if not entry or not N.sameRef(entry.ability,ability) or ability.ActivationCount~=entry.activation then return end
+        local task=ability:GetPlayTimelineTask()
+        if not N.valid(task) then return end
+        local timeline=N.object(task.Timeline)
+        if not N.valid(timeline) or (expectedTimeline and not N.sameRef(N.ref(timeline),expectedTimeline)) then return end
+        if failedTimeline(timeline) then entry.failed=true;return end
+        boostTimeline(entry.state,ability,task,timeline,'five-hit')
+    end
     local function observeAttack(c,state,ability,expectedTimeline)
         if not isRed(state.mode) or not N.valid(ability) or not ability.bIsActive
             or type(ability.ActivationCount)~='number' then return end
@@ -87,19 +112,7 @@ function M.new(N,protection)
         if state:attack('SlitheringSword',false,true) then
             N.log('RED first attack: '..path..' energy='..state.energy..' drain_seconds='..state.cfg.redDrainSeconds)
         end
-        if state.mode~='red_active' or state.cfg.redSpeedMultiplier==1 then return end
-        local lease=s.speed
-        if lease and lease.activation==ability.ActivationCount and N.sameRef(lease.ability,ability)
-            and N.sameRef(lease.task,task) and N.sameRef(lease.timeline,timeline) then return end
-        releaseSpeed()
-        local stock=timelineRate(task)
-        local base=stock or 1
-        local applied=base*state.cfg.redSpeedMultiplier
-        s.speed={ability=N.ref(ability),activation=ability.ActivationCount,task=N.ref(task),
-            timeline=N.ref(timeline),base=base,applied=applied}
-        task:SetPlayRate(applied)
-        N.log(('RED timeline speed set base=%.3f rate=%.3f activation=%d base_source=%s'):format(
-            base,applied,s.speed.activation,stock and 'native' or 'default'))
+        if state.mode=='red_active' then boostTimeline(state,ability,task,timeline,'attack') end
     end
     function s:clear(state)
         local ok,why=pcall(releaseSpeed)
@@ -147,6 +160,8 @@ function M.new(N,protection)
                 finish(false,'native ability ended without a completion callback')
             elseif not active.ability and c.now>=active.deadline then
                 finish(false,'no native activation callback')
+            elseif ability then
+                boostDance(ability)
             end
         end
         local state=window.core
@@ -157,7 +172,7 @@ function M.new(N,protection)
             if montage then observeAttack(c,state,N.object(montage.AnimatingAbility)) end
         end
         mode=state and state.mode
-        if mode~='red_active' and self.speed then releaseSpeed() end
+        if mode~='red_active' and mode~='red_dance' and self.speed then releaseSpeed() end
         if isRed(self.lastMode) and not isRed(mode) then
             N.log('RED left active cycle reason='..tostring(state and state.reason or 'weapon or scope changed'))
         end
@@ -260,10 +275,14 @@ function M.new(N,protection)
         end)
         local phase=hook(ATTACK_PHASE,false,function(context)
             local state=window.core
-            if not state or not isRed(state.mode) then return end
+            if not state or (not self.dance and not isRed(state.mode)) then return end
             local action=N.object(context)
             if not N.valid(action) then return end
             local ability=action:GetAbility()
+            if class(ability)==DANCE then
+                boostDance(ability,action:GetTimeline())
+                return
+            end
             if not eligibleAttack(class(ability)) then return end
             local c=N.context()
             if not c or not c.alive or c.scope~=window.scope or not N.softSword(c) then return end

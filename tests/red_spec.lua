@@ -101,6 +101,21 @@ return function(Core,Red,Bridge,cfg)
         c.now=2;hooks[HEAVY..':K2_OnEndAbility'](dance,true)
         eq(state.mode,'purple');eq(state.energy,300);eq(state.pending,0)
     end)
+    test('B 键接出的五连在施放期间加速，结束后进入待启动',function()
+        local c,state,bridge,hooks,dance,_,_,_,red,window=setup()
+        local timeline={GetFName=function()return {ToString=function()return 'Main' end}end}
+        local task={Timeline=timeline,SwapTimelinePlayRate=1,writes=0}
+        function task:SetPlayRate(rate) self.rate=rate;self.writes=self.writes+1 end
+        function dance:GetPlayTimelineTask()return task end
+        local phase={GetAbility=function()return dance end,GetTimeline=function()return timeline end}
+        eq(bridge:choice(c,'red'),true)
+        hooks[ATTACK_PHASE](phase)
+        eq(task.rate,1.5);eq(task.writes,1)
+        c.now=2;red:update(c,window);eq(task.writes,1);eq(state.energy,300);eq(state.mode,'red_dance')
+        c.now=3;hooks[HEAVY..':K2_OnEndAbility'](dance,false)
+        red:update(c,window)
+        eq(task.rate,1);eq(state.mode,'red_pending');eq(state.energy,300)
+    end)
     test('旧代次结束不影响五连，原生失败时间线结束时不转红',function()
         local c,state,bridge,hooks,dance=setup()
         eq(bridge:choice(c,'red'),true)
