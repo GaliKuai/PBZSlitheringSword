@@ -33,10 +33,8 @@ function M.new(N,live)
     end
     local function offerFor(window,c)
         local state=window.core
-        local offer=state and state.window
-        if c and c.alive and window.scope==c.scope and offer and offer.tier==3 and not offer.buffered
-            and not state.selection and state.energy>=300 and c.now>=(offer.showAt or 0) and c.now<offer.untilTime then
-            return offer
+        if c and c.alive and window.scope==c.scope and state then
+            return state:redOffer(c.now)
         end
     end
     local function finish(completed)
@@ -52,6 +50,8 @@ function M.new(N,live)
             state:switchWeapon()
         end
         self.flower=nil
+        self.flowerOffer=nil
+        self.offer=nil
         self.execution=nil
     end
     function s:activate(c,state,_,done)
@@ -87,15 +87,16 @@ function M.new(N,live)
                 or (not active.ability and c.now>=active.deadline) then finish(false) end
         end
         local offer=offerFor(window,c)
-        if not offer then self.offer=nil;self.flower=nil;return end
+        if not offer then self.offer=nil;self.flower=nil;self.flowerOffer=nil;return end
         if not self.ready or not N.softSword(c) then return end
         local game=N.find('/Script/Engine.Default__GameplayStatics')
         if not game or game:IsGamePaused(c.pawn) then return end
         if self.flowerOffer==offer and N.resolve(self.flower) then
             self.flowerOffer=nil
-            window:chooseRed(c,offer)
+            window:chooseRed(c,offer,'native Sword Blossom')
             return
         end
+        self.flower=nil;self.flowerOffer=nil
         if not live:wantsStance() then self.offer=nil;return end
         local input=N.resolve(self.input)
         if not input then
@@ -106,11 +107,16 @@ function M.new(N,live)
         local component=utils and utils:GetSGameInputComponent(c.pawn)
         if not input or not N.valid(component) then return end
         local down=component:IsHolding(input)==true
-        if self.offer~=offer then self.offer=offer;self.blockHeld=down end
+        local heldFor=down and component:GetHoldTime(input) or 0
+        if self.offer~=offer then
+            self.offer=offer
+            -- A fresh light attack can begin during the perfect counter's recovery.
+            self.blockHeld=down and c.now-heldFor<(offer.redInputSince or offer.showAt)
+        end
         if not down then self.blockHeld=false end
-        if down and not self.blockHeld and component:GetHoldTime(input)>=HOLD_SECONDS then
+        if down and not self.blockHeld and heldFor>=HOLD_SECONDS then
             self.blockHeld=true
-            window:chooseRed(c,offer)
+            window:chooseRed(c,offer,'held light attack')
         end
     end
     function s:install(window)

@@ -20,6 +20,8 @@ return function(Core,Red,Bridge,cfg)
         function dance:GetTimelineByName(name) eq(name,'Main');return timeline end
         local rate={value=1,set=function(self,value)self.value=value end}
         local hooks={}
+        local held={down=false,time=0}
+        local component={IsHolding=function()return held.down end,GetHoldTime=function()return held.time end}
         local native={valid=function(o)return o~=nil end,path=function(o)return o end,object=function(o)return o end,
             unwrap=function(o)return o==rate and rate.value or o end,ref=function(o)return o end,resolve=function(o)return o end,
             sameRef=function(a,b)return a~=nil and a==b end,context=function()return c end,softSword=function()return true end,
@@ -27,6 +29,12 @@ return function(Core,Red,Bridge,cfg)
                 if name==path('Potential') then return name end
                 if name=='/Script/SGameUtils.Default__AbilityUtils' then
                     return {FindAbilityByClass=function()return {Handle=1}end}
+                end
+                if name=='/Script/Engine.Default__GameplayStatics' then
+                    return {IsGamePaused=function()return false end}
+                end
+                if name=='/Script/SGameInputSystem.Default__SGameInputUtils' then
+                    return {GetSGameInputComponent=function()return component end}
                 end
                 return {GetFunctionFlags=function()return name==TIMELINE and 0x400 or 0 end}
             end}
@@ -37,13 +45,18 @@ return function(Core,Red,Bridge,cfg)
             return true
         end
         local state=Core.new(cfg);state.scope=c.scope;state.now=c.now;state.energy=300;state.goldRuntimeReady=false
-        state.window={tier=3,untilTime=2,showAt=1}
+        state.window={tier=3,untilTime=2,showAt=1,redReady=true,redInputSince=.5}
+        state:setLB(true)
         local window={core=state,scope=c.scope}
         local red=Red.new(native,state)
         local bridge=Bridge.new(state,{activate=function(ctx,token,_,done)return red:activate(ctx,state,token,done)end})
         bridge.scope=c.scope
+        function window:chooseRed(_,offer,source)
+            eq(offer,state.window);eq(source,'held light attack')
+            return bridge:choice(c,'red')
+        end
         red:install(window);eq(red.ready,true)
-        return c,state,bridge,hooks,dance,attack,timeline,rate
+        return c,state,bridge,hooks,dance,attack,timeline,rate,red,window,held
     end
     local function test(name,f)
         local ok,err=pcall(f);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err) or nil}
@@ -67,6 +80,20 @@ return function(Core,Red,Bridge,cfg)
         eq(bridge:choice(c,'red'),true)
         c.now=2;hooks[HEAVY..':K2_OnEndAbility'](dance,true)
         eq(state.mode,'purple');eq(state.energy,300);eq(state.pending,0)
+    end)
+    test('可接入完美反击恢复期间开始的长按，忽略完美前一直按住的轻击',function()
+        for _,heldBeforePerfect in ipairs({false,true}) do
+            local c,state,_,_,_,_,_,_,red,window,held=setup()
+            held.down=true;held.time=heldBeforePerfect and .75 or .35
+            red:update(c,window)
+            eq(state.mode,heldBeforePerfect and 'purple' or 'red_dance')
+            if heldBeforePerfect then
+                held.down=false;c.now=1.1;red:update(c,window)
+                held.down=true;held.time=.3;c.now=1.4;red:update(c,window)
+                eq(state.mode,'red_dance')
+            end
+            eq(state.energy,300)
+        end
     end)
     return rows,count
 end

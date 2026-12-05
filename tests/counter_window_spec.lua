@@ -2,7 +2,7 @@ return function(W,C,B,cfg)
     local rows,count={},0
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
     local function test(name,fn)local ok,err=pcall(fn);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err)or nil}end
-    local function setup(liveCore)
+    local function setup(liveCore,red)
         local c={scope='world',now=1,alive=true};local a={path='Counter',address=1};local target={path='Enemy',address=2};local bullet={path='Bullet',address=3}
         local n={pursuit={},log=function()end,softSword=function()return true end,
             ref=function(o)return o and{object=o,path=o.path,address=o.address}end,sameRef=function(r,o)return r and r.object==o end,
@@ -17,7 +17,7 @@ return function(W,C,B,cfg)
         function protection:endCounter(id)
             if n.protected==id then n.protected=nil end
         end
-        local window=W.new(n,C,B,cfg,protection,liveCore)
+        local window=W.new(n,C,B,cfg,protection,liveCore,red)
         return window,n,c,a,target,bullet
     end
     local function success(s,c,a,t,b)
@@ -60,6 +60,39 @@ return function(W,C,B,cfg)
         eq(s.core.window.untilTime,1.5+cfg.choiceSeconds)
         c.now=s.core.window.untilTime;s:update(c);eq(s.core.window,nil);eq(s.core.energy,300)
         eq(s:choose(c),false);s:arm(c);eq(s.armed,false)
+    end)
+    test('三段完美反击原生取消后，立即高亮并保留完整一秒转红窗口',function()
+        local red={ready=true,clear=function()end,activate=function(_,_,state,token,done)
+            eq(token.kind,'red');eq(state.energy,300);done('started',true);return 'pending'
+        end}
+        local s,n,c,a,t,b=setup(nil,red)
+        s:arm(c);s:arm(c);s:begin(c,a,1);s:perfect(c,a,1,t,b)
+        c.now=1.25;eq(s:ended(c,a,1,true),true)
+        local offer=s.core.window
+        eq(offer.redOnly,true);eq(offer.pursuitUnavailable,true);eq(offer.redInputSince,1)
+        eq(offer.showAt,c.now);eq(offer.untilTime,c.now+cfg.choiceSeconds)
+        eq(s.core:redOffer(c.now),offer);eq(s.core:redOffer(offer.untilTime),nil)
+        eq(s:choose(c),false);eq(s.core:requestChoice('blue',true,'Other'),nil)
+        eq(n.grants,nil);eq(n.protected,nil);eq(s.core.energy,300)
+        n.validTarget=function()return false end
+        s:update(c);eq(s:chooseRed(c,offer,'test'),true)
+        eq(s.core.mode,'red_dance');eq(s.core.energy,300);eq(s.core:redOffer(c.now),nil)
+    end)
+    test('取消时未完美、武装不合格、红色未就绪、已选追击或作用域失效均不开红窗',function()
+        for _,case in ipairs({'imperfect','no_edge','unknown','not_ready','pursuit','world','death','weapon'}) do
+            local s,n,c,a,t,b=setup(nil,{ready=case~='not_ready',clear=function()end})
+            if case=='no_edge' or case=='unknown' then n.profile=function()return nil,case=='no_edge' end end
+            s:arm(c);s:arm(c);s:begin(c,a,1)
+            if case~='imperfect' then s:perfect(c,a,1,t,b) end
+            if case=='pursuit' then
+                local offer=s.cast.offer;c.now=offer.showAt
+                eq(s:choose(c,offer),true);eq(s.core.energy,200)
+            elseif case=='world' then c.scope='other'
+            elseif case=='death' then c.alive=false
+            elseif case=='weapon' then n.softSword=function()return false end end
+            local state=s.core
+            eq(s:ended(c,a,1,true),false);eq(state.window,nil);eq(state.energy,300);eq(n.grants,nil)
+        end
     end)
     test('已确认无武学武装时获得补偿，资格未知只保留防反保护',function()
         for _,known in ipairs({false,true})do

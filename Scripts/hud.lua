@@ -11,13 +11,15 @@ function M.new(N,cfg,Visibility,Equipment)
     end
     local h={serial=0,segments={}}
     local colors={purple={R=.66,G=.18,B=1,A=1},red={R=1,G=.13,B=.22,A=1},blue={R=.12,G=.5,B=1,A=1},gold={R=1,G=.72,B=.12,A=1}}
+    local choiceFill={R=.92,G=.62,B=1,A=1}
+    local choiceGlow={R=1,G=.86,B=1,A=.95}
     local function make(kind,outer,name)
         local o=StaticConstructObject(assert(N.find('/Script/UMG.'..kind)),outer,FName(name),EObjectFlags.RF_Transient)
         assert(N.valid(o),'widget construction failed '..kind);return o
     end
     function h:remove()
         if N.valid(self.widget)then self.widget:RemoveFromParent()end
-        self.widget=nil;self.scope=nil;self.segments={};self.label=nil;self.lastLabel=nil
+        self.widget=nil;self.scope=nil;self.segments={};self.label=nil;self.lastLabel=nil;self.lastRedOffer=nil
     end
     function h:create(c)
         self:remove();self.serial=self.serial+1
@@ -68,22 +70,27 @@ function M.new(N,cfg,Visibility,Equipment)
         self.widget:SetRenderOpacity(alpha)
         self.widget:SetVisibility(alpha>0 and 4 or 2) -- no combat input interception
         local text=s.testMeter and'测试势能'or'势能'
-        if s.mode=='purple' and s.window and s.window.redReady and not s.window.buffered and not s.selection
-            and c.now>=(s.window.showAt or 0) then
+        local redOffer=s:redOffer(c.now)
+        if redOffer then
             text='防御＋长按轻击'
         end
         if self.lastLabel~=text then self.label:SetText(FText(text));self.lastLabel=text end
         local mode=s.mode:match('^(%a+)');local color=colors[mode]or colors.purple
+        local goldGlow=s.mode=='gold' or s.charge>=1
+        local glowColor=redOffer and choiceGlow or {R=color.R,G=color.G,B=color.B,A=goldGlow and .35 or 0}
         local width=(cfg.hudWidth-12)/3
         for i,layers in ipairs(self.segments)do
             local fill=math.max(0,math.min(1,s.energy/100-i+1))
             local gold=math.max(0,math.min(1,s.charge*3-i+1))
-            layers.fill.slot:SetSize({X=width*fill,Y=cfg.hudHeight});layers.fill.widget:SetColorAndOpacity(color)
+            layers.fill.slot:SetSize({X=width*fill,Y=cfg.hudHeight});layers.fill.widget:SetColorAndOpacity(redOffer and choiceFill or color)
             layers.gold.slot:SetSize({X=width*gold,Y=cfg.hudHeight});layers.gold.widget:SetColorAndOpacity(colors.gold)
-            local glow=(s.window and s.window.tier==3)or s.mode=='gold'or s.charge>=1
             layers.glow.slot:SetSize({X=width*fill,Y=cfg.hudHeight+4})
-            layers.glow.widget:SetColorAndOpacity({R=color.R,G=color.G,B=color.B,A=glow and .35 or 0})
+            layers.glow.widget:SetColorAndOpacity(glowColor)
         end
+        if redOffer and alpha>0 and self.lastRedOffer~=redOffer then
+            N.log('HUD red choice highlighted')
+        end
+        self.lastRedOffer=alpha>0 and redOffer or nil
     end
     return h
 end

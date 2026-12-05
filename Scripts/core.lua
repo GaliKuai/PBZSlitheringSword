@@ -65,10 +65,16 @@ function M.new(config)
         local c=self.counter
         return c and c.id==castId and c.success and c.tier>=2 and not c.hasEdge and self.cfg.noEdgeCounterMultiplier or 1
     end
-    function s:finishCounter(castId,cancelled)
+    function s:finishCounter(castId,cancelled,allowRedOnCancel)
         local c=self.counter;if not c or c.id~=castId then return false end
         self.protected=false;self.counter=nil
-        if cancelled or not c.success then return false end
+        if not c.success then return false end
+        if cancelled then
+            if not allowRedOnCancel or c.tier~=3 or not c.hasEdge then return false end
+            self.window={tier=3,target=c.target,untilTime=self.now+self.cfg.choiceSeconds,
+                redOnly=true,pursuitUnavailable=true}
+            return true
+        end
         if c.tier==1 or not c.hasEdge then self.energy=math.max(0,self.energy-100);return true end
         local duration=c.tier==3 and self.cfg.choiceSeconds or self.cfg.pursuitSeconds
         self.window={tier=c.tier,target=c.target,untilTime=self.now+duration};return true
@@ -87,12 +93,21 @@ function M.new(config)
         if not completed then self.energy=math.min(M.CAPACITY,self.energy+M.SEGMENT) end
         return true
     end
+    function s:redOffer(now)
+        local offer=self.window
+        if self.mode=='purple' and offer and offer.redReady and offer.tier==3 and not offer.buffered
+            and not self.selection and self.energy>=M.CAPACITY
+            and now>=(offer.showAt or 0) and now<offer.untilTime then
+            return offer
+        end
+    end
     -- Native activation commits the route. A rejected activation releases it
     -- without extending the original deadline.
     function s:requestChoice(kind,targetValid,weapon)
         local w=self.window
         if not w or self.selection or self.now>=w.untilTime then return end
         if kind~='pursuit'and kind~='red'and kind~='blue'then return end
+        if w.redOnly and kind~='red' then return end
         if kind~='pursuit'and(w.tier~=3 or self.energy<300)then return end
         if kind=='pursuit'and not targetValid then
             self:settlePursuitPayment(w,false)
