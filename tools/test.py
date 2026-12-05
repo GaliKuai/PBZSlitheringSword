@@ -24,6 +24,8 @@ counter,counter_count=module('tests/counter_native_spec.lua')(module('Scripts/co
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in counter.values());count+=counter_count
 hud,hud_count=module('tests/hud_visibility_spec.lua')(module('Scripts/hud_visibility.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in hud.values());count+=hud_count
+equipment,equipment_count=module('tests/hud_equipment_spec.lua')(module('Scripts/hud_equipment.lua'),module('Scripts/hud_visibility.lua'))
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in equipment.values());count+=equipment_count
 syntax=[]
 for p in (ROOT/'Scripts').glob('*.lua'):
     lua.execute('assert(load(...))',p.read_text('utf-8'));syntax.append(p.name)

@@ -1,8 +1,12 @@
 -- Follow the known native player-health widget, including its fade ancestors.
 -- Exact layout getter / named field only; no object or widget searches.
 local M={}
-function M.read(N,c)
+function M.read(N,c,Equipment,state)
     if not c or not c.alive then return 0,'player unavailable' end
+    if Equipment then
+        local equipped,reason=Equipment.read(N,c,state)
+        if not equipped then return 0,reason end
+    end
     local lib=N.find('/Script/ProjectPBZ.Default__PBZHUDLayout')
     if not N.valid(lib)then return 0,'layout library unavailable'end
     local layout=lib:GetHUDLayout(c.pawn)

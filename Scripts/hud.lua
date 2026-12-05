@@ -1,9 +1,13 @@
 -- Owned viewport widget. No global widget/object enumeration.
 local M={}
-function M.new(N,cfg,Visibility)
+function M.new(N,cfg,Visibility,Equipment)
     if not Visibility then
         local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
         Visibility=dofile(dir..'hud_visibility.lua')
+    end
+    if not Equipment then
+        local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
+        Equipment=dofile(dir..'hud_equipment.lua')
     end
     local h={serial=0,segments={}}
     local colors={purple={R=.66,G=.18,B=1,A=1},red={R=1,G=.13,B=.22,A=1},blue={R=.12,G=.5,B=1,A=1},gold={R=1,G=.72,B=.12,A=1}}
@@ -55,7 +59,7 @@ function M.new(N,cfg,Visibility)
             self:remove();return
         end
         if self.scope~=c.scope or not N.valid(self.widget)then self:create(c)end
-        local ok,alpha,reason=pcall(Visibility.read,N,c)
+        local ok,alpha,reason=pcall(Visibility.read,N,c,Equipment,s)
         if not ok then reason='native visibility read failed: '..tostring(alpha);alpha=0 end
         local status=alpha>0 and'visible'or'hidden: '..tostring(reason)
         if self.visibilityStatus~=status then
