@@ -1,6 +1,10 @@
 -- Owned viewport widget. No global widget/object enumeration.
 local M={}
-function M.new(N,cfg)
+function M.new(N,cfg,Visibility)
+    if not Visibility then
+        local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
+        Visibility=dofile(dir..'hud_visibility.lua')
+    end
     local h={serial=0,segments={}}
     local colors={purple={R=.66,G=.18,B=1,A=1},red={R=1,G=.13,B=.22,A=1},blue={R=.12,G=.5,B=1,A=1},gold={R=1,G=.72,B=.12,A=1}}
     local function make(kind,outer,name)
@@ -42,7 +46,7 @@ function M.new(N,cfg)
         labelSlot:SetAnchors({Minimum={X=0,Y=1},Maximum={X=0,Y=1}})
         labelSlot:SetPosition({X=cfg.hudOffsetX+cfg.hudWidth+8,Y=cfg.hudOffsetY-1080-3})
         labelSlot:SetSize({X=100,Y=25})
-        w:SetVisibility(4) -- HitTestInvisible, no interception of combat input.
+        w:SetVisibility(2) -- Fail closed until native HUD visibility is known.
         assert(w:AddToPlayerScreen(5),'viewport attach failed')
         N.log('HUD created: three bottom-anchored segments x='..cfg.hudOffsetX..' reference_y='..cfg.hudOffsetY..' width='..cfg.hudWidth)
     end
@@ -51,7 +55,14 @@ function M.new(N,cfg)
             self:remove();return
         end
         if self.scope~=c.scope or not N.valid(self.widget)then self:create(c)end
-        self.widget:SetVisibility(4)
+        local ok,alpha,reason=pcall(Visibility.read,N,c)
+        if not ok then reason='native visibility read failed: '..tostring(alpha);alpha=0 end
+        local status=alpha>0 and'visible'or'hidden: '..tostring(reason)
+        if self.visibilityStatus~=status then
+            self.visibilityStatus=status;N.log('HUD visibility '..status)
+        end
+        self.widget:SetRenderOpacity(alpha)
+        self.widget:SetVisibility(alpha>0 and 4 or 2) -- no combat input interception
         local text=s.testMeter and'测试势能'or'势能'
         if self.lastLabel~=text then self.label:SetText(FText(text));self.lastLabel=text end
         local mode=s.mode:match('^(%a+)');local color=colors[mode]or colors.purple
