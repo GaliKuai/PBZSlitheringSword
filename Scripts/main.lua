@@ -1,4 +1,4 @@
--- 0.2.5-qte-fix-dev. Visible three-segment meter and opt-in counter-window test.
+-- 0.2.6-qte-preview-dev. Visible three-segment meter and opt-in counter-window test.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -96,4 +96,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.5-qte-fix-dev loaded; visible three-segment meter; F10 cycles counter-window test 2 segments / 3 segments / off; window uses original IA_Execution and native pursuit QTE; F9 is direct validation only when test mode is off; native protection/damage and full gameplay gated')
+Native.log('0.2.6-qte-preview-dev loaded; F8 shows the original input glyph for five seconds; F10 cycles counter-window test 2 segments / 3 segments / off; window uses original IA_Execution and native pursuit QTE; F9 is direct validation only when test mode is off; native protection/damage and full gameplay gated')

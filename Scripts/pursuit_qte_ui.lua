@@ -8,7 +8,7 @@ function M.new(N)
         if N.valid(self.widget)then self.widget:RemoveFromParent()end
         self.widget=nil;self.window=nil;self.scope=nil;self.projected=nil
     end
-    function s:show(c,w,input)
+    function s:show(c,w,input,preview)
         self:remove()
         local cls=N.find(CLASS)
         if not cls and type(LoadAsset)=='function'then cls=LoadAsset(CLASS)end
@@ -22,17 +22,24 @@ function M.new(N)
         local icon=widget.InputActionWidget
         assert(N.valid(icon),'native pursuit action glyph unavailable')
         icon:SetPBZInputAction(input)
-        local animation=widget.AI_ExecutePointTriggerCountdownStart
-        assert(N.valid(animation),'native pursuit countdown animation unavailable')
         local remaining=math.max(.001,w.untilTime-c.now)
-        local length=animation:GetEndTime()
-        assert(length>0,'native pursuit countdown has no duration')
-        widget:PlayAnimation(animation,0,1,0,length/remaining,false)
+        if preview then
+            -- The native countdown also animates the entrance. Keep the
+            -- debug preview at full opacity for its entire five seconds.
+            icon:SetVisibility(4)
+            icon:SetRenderOpacity(1)
+        else
+            local animation=widget.AI_ExecutePointTriggerCountdownStart
+            assert(N.valid(animation),'native pursuit countdown animation unavailable')
+            local length=animation:GetEndTime()
+            assert(length>0,'native pursuit countdown has no duration')
+            widget:PlayAnimation(animation,0,1,0,length/remaining,false)
+        end
         self.scope=c.scope;self.window=w
-        N.log('QTE native widget created; original action glyph; remaining='..remaining)
+        N.log('QTE native widget created; original action glyph; static_preview='..tostring(preview==true)..'; remaining='..remaining)
     end
     function s:update(c,w,input,paused,preview)
-        if self.window~=w or self.scope~=c.scope or not N.valid(self.widget)then self:show(c,w,input)end
+        if self.window~=w or self.scope~=c.scope or not N.valid(self.widget)then self:show(c,w,input,preview)end
         local actor=N.resolve(w.target)
         if not actor then self:remove();return false end
         local position=actor:K2_GetActorLocation();position.Z=position.Z+100

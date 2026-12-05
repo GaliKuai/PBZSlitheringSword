@@ -5,7 +5,11 @@ return function(U)
     local function setup()
         local record={};local valid=function(o)return type(o)=='table'and o.ok~=false end
         local input={};local animation={GetEndTime=function()return 1 end}
-        local widget={InputActionWidget={SetPBZInputAction=function(_,action)eq(action,input);record.glyph=true end},AI_ExecutePointTriggerCountdownStart=animation,
+        local widget={InputActionWidget={
+                SetPBZInputAction=function(_,action)eq(action,input);record.glyph=true end,
+                SetVisibility=function(_,value)record.glyphVisibility=value end,
+                SetRenderOpacity=function(_,value)record.glyphOpacity=value end,
+            },AI_ExecutePointTriggerCountdownStart=animation,
             SetVisibility=function(_,value)record.visibility=value end,SetDesiredSizeInViewport=function()end,SetAlignmentInViewport=function()end,
             AddToPlayerScreen=function()return true end,PlayAnimation=function(_,a,start,loops,mode,rate)eq(a,animation);record.rate=rate end,
             SetPositionInViewport=function(_,p,removeDPI)record.x=p.X;record.y=p.Y;eq(removeDPI,true)end,
@@ -30,9 +34,11 @@ return function(U)
         r.project=true;eq(u:update(c,w,i,true),false);eq(r.visibility,2)
         u:remove();eq(r.removed,true);eq(u.widget,nil);eq(u.window,nil)
     end)
-    test('五秒预览固定屏幕中央，不要求敌人在镜头内',function()
-        local u,n,c,w,i,r=setup();w.untilTime=6;r.project=false
-        eq(u:update(c,w,i,false,true),true);eq(r.x,960);eq(r.y,486);eq(r.rate,.2)
+    test('五秒预览立即显示中央原生图标，不播放拉长的倒计时',function()
+        local u,n,c,w,i,r,widget=setup();w.untilTime=6;r.project=false
+        widget.AI_ExecutePointTriggerCountdownStart=nil
+        eq(u:update(c,w,i,false,true),true);eq(r.x,960);eq(r.y,486);eq(r.rate,nil)
+        eq(r.glyph,true);eq(r.glyphVisibility,4);eq(r.glyphOpacity,1)
     end)
     test('失效目标删除控件，不保留伪可见窗口',function()
         local u,n,c,w,i,r=setup();w.target.object=nil
