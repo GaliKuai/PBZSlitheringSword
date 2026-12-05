@@ -16,6 +16,8 @@ pursuit,pursuit_count=module('tests/pursuit_spec.lua')(module('Scripts/pursuit.l
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in pursuit.values());count+=pursuit_count
 native,native_count=module('tests/pursuit_native_spec.lua')(module('Scripts/pursuit_native.lua'),module('Scripts/pursuit.lua'),values)
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in native.values());count+=native_count
+validation,validation_count=module('tests/pursuit_validation_spec.lua')(module('Scripts/pursuit_validation.lua'),module('Scripts/core.lua'),module('Scripts/bridge.lua'),values)
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in validation.values());count+=validation_count
 syntax=[]
 for p in (ROOT/'Scripts').glob('*.lua'):
     lua.execute('assert(load(...))',p.read_text('utf-8'));syntax.append(p.name)

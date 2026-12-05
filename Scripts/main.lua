@@ -1,60 +1,41 @@
--- 0.1.0-dev: read-only native evidence probe. Gameplay is intentionally gated
--- until the native contracts listed in docs/原生接入.md are verified.
-local dir=debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])')
+-- 0.1.2-ack-probe. Single-key native pursuit validation; auto counter gated.
+local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
-local core=dofile(dir..'core.lua').new(cfg)
-local N={}
-function N.valid(o)local ok,v=pcall(function()return o:IsValid()end);return ok and v==true end
-function N.unwrap(o)local ok,v=pcall(function()return o:get()end);return ok and v or o end
-function N.path(o)if N.valid(o)then return o:GetFullName():match('^[^ ]+ (.+)$')end end
-function N.find(path)local o=StaticFindObject(path);if N.valid(o)then return o end end
-local function log(s)print('[PBZSlitheringSword] '..tostring(s)..'\n')end
-local function player()
-    local gi=require('UEHelpers').GetGameInstance()
-    if not N.valid(gi)or #gi.LocalPlayers<1 then return end
-    local lp=N.unwrap(gi.LocalPlayers[1]);local pc=lp.PlayerController
-    if N.valid(pc)and N.valid(pc.Pawn)then return pc.Pawn end
-end
-local pinned,registered,counts={},{},{}
-local function owned(a)
-    if not N.valid(a)then return false end
-    local p=player();if not p then return false end
-    local avatar=a:GetAvatarActorFromActorInfo()
-    return N.valid(avatar)and avatar:GetAddress()==p:GetAddress()
-end
-local paths={
-    {id='timeline',path='/Script/LegoAbility.LegoAbility:PlayTimeline'},
-    {id='ability_end',path='/MagCombatAbilities/Abilities/BP_ActionAbilityBase.BP_ActionAbilityBase_C:K2_OnEndAbility'},
-    {id='impact',path='/PBZDeflectSystem/BPL_DeflectUtils.BPL_DeflectUtils_C:Play Impact',argument=true},
-    {id='gameplay_event',path='/Script/GameplayAbilities.GameplayAbility:SendGameplayEvent'},
-}
-local attempts=0
+local Native=dofile(dir..'pursuit_native.lua').new(cfg)
+local Core=dofile(dir..'core.lua');local core=Core.new(cfg)
+local validation=dofile(dir..'pursuit_validation.lua').new(Native,Core,dofile(dir..'bridge.lua'),cfg)
+RegisterKeyBind(Key.F9,function()
+    ExecuteInGameThread(function()
+        local ok,err=pcall(function()validation:request(Native.context())end)
+        if not ok then Native.log('VALIDATION failed: '..tostring(err))end
+    end)
+end)
+local scope,signature,attempts=nil,nil,0
+Native.install() -- bind native equipment writes before the first player loads
 LoopInGameThreadWithDelay(1000,function()
-    attempts=attempts+1
-    for _,row in ipairs(paths)do
-        if not registered[row.id]and N.find(row.path)then
-            local fn=function(context,arg)
-                local ok,err=pcall(function()
-                    local a=N.unwrap(row.argument and arg or context)
-                    if not owned(a)then return end
-                    local path=N.path(a)or''
-                    if not path:find('SlitheringSword',1,true)and row.id~='impact'then return end
-                    counts[row.id]=(counts[row.id]or 0)+1
-                    if counts[row.id]<=5 then log('OBSERVED '..row.id..' '..path)end
-                end)
-                if not ok and not row.error then row.error=true;log('PROBE ERROR '..row.id..' '..tostring(err))end
-            end
-            pinned[#pinned+1]=fn
-            local ok,err=pcall(RegisterHook,row.path,fn)
-            if ok then registered[row.id]=true;log('REGISTERED '..row.id..'; trigger unproven')
-            else registered[row.id]='failed';log('REGISTER FAILED '..row.id..' '..tostring(err))end
+    local ok,err=pcall(function()
+        local c=Native.context()
+        if not c then Native.update(nil);return end
+        if scope~=c.scope then
+            Native.restore(c);core:reset('scope changed',c.scope);core.now=c.now
+            scope=c.scope;signature=nil;attempts=0
         end
-    end
-    if attempts>=6 then
-        for _,row in ipairs(paths)do if not registered[row.id]then log('UNAVAILABLE '..row.id)end end
-        log('DEVELOPMENT GATE CLOSED: native combat contracts unverified; no gameplay writes, scans or automatic rewards')
-        return true
-    end
+        Native.update(c)
+        if attempts>=30 then return end
+        attempts=attempts+1
+        local hooks=Native.install()
+        local edge,known,why=Native.profile(c)
+        local status=tostring(hooks)..'/'..tostring(known)..'/'..tostring(edge and edge.id)..'/'..tostring(why)
+        if signature~=status then
+            signature=status
+            Native.log('PREFLIGHT hooks='..tostring(hooks)..' equipment_resolved='..tostring(known)..' weapon='..tostring(edge and edge.id)..' reason='..tostring(why))
+            local d=Native.diagnostics;local s=d.slot or{}
+            Native.log('EQUIPMENT slots='..tostring(d.slots)..' backpack='..tostring(d.backpackSlots)..' getter='..tostring(d.getterAccepted)..' index='..tostring(s.index)..' id='..tostring(s.id)..' kind='..tostring(s.kind)..' config='..tostring(s.config))
+            if edge then Native.log('PROFILE type='..edge.type..' source='..edge.source.path..' execution='..edge.execution.path..' executed='..tostring(edge.executed and edge.executed.path))end
+        end
+        if hooks and known then attempts=30 end
+    end)
+    if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-log('0.1.0-dev evidence probe started; gameplay disabled; config loaded once')
+Native.log('0.1.2-ack-probe loaded; F9 validates one locked-target pursuit with synthetic energy; old Ctrl+Alt+F9 retired; automatic counter gameplay disabled')
