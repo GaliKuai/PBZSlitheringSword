@@ -14,14 +14,16 @@ function M.new(N,window,UI)
         return action
     end
     function s:active(c)
-        local core=window.core;local w=core and core.window
+        local core=window.core
+        local w=core and (core.window or window.cast and window.cast.offer)
         return window.armed and c and c.alive and c.scope==window.scope and w and not core.selection
-            and c.now<w.untilTime and N.validTarget(c,w.target)and not self.paused and w or nil
+            and (not w.untilTime or c.now<w.untilTime) and N.validTarget(c,w.target)and not self.paused and w or nil
     end
-    function s:choose(c,source)
-        if not self:active(c)or not self.visible or self.queued then return false end
+    function s:choose(c,source,fromBuffer)
+        local w=self:active(c)
+        if not w or self.queued or (not self.visible and not fromBuffer) then return false end
         self.queued=true
-        local ok,accepted=pcall(function()return window:choose(c)end)
+        local ok,accepted=pcall(function()return window:choose(c,w)end)
         self.queued=false
         if not ok then N.log('QTE choice failed: '..tostring(accepted));return false end
         if accepted then UI:remove();self.visible=false;N.log('QTE original input accepted source='..source)end
@@ -46,10 +48,11 @@ function M.new(N,window,UI)
         -- Ordinary Shadow Arm activations share this base. The pursuit
         -- execution is on a separate inheritance chain.
         local gate=hook(CAN,function(context,actorInfo)
-            if not s.visible and not s.queued and not N.pursuit.pending then return end
+            local ownsPrompt=s.visible or s.window and s.window.buffered
+            if not ownsPrompt and not s.queued and not N.pursuit.pending then return end
             local c=N.context();if not c then return end
             if s.paused then return end
-            local owns=s.visible and s:active(c)or(s.queued or N.pursuit.pending)and s.claimScope==c.scope
+            local owns=ownsPrompt and s:active(c)or(s.queued or N.pursuit.pending)and s.claimScope==c.scope
             if not owns then return end
             local a=N.object(context)
             if not N.valid(a)then return end
@@ -93,6 +96,12 @@ function M.new(N,window,UI)
         self.paused=assert(N.find('/Script/Engine.Default__GameplayStatics')):IsGamePaused(c.pawn)
         local w=self:active(c)
         if not w then UI:remove();self.visible=false;self.window=nil;self.down=false;return end
+        if w.buffered then
+            -- Execute on the next game-thread tick after the native end
+            -- callback returns, once the counter has released the ability.
+            if w.untilTime then self:choose(c,'buffered during counter',true)end
+            return
+        end
         assert(self:install(),'normal Shadow Arm activation gate unavailable')
         local input=N.resolve(self.input)
         if not input then input=resolveAction(INPUT);self.input=N.ref(input)end
@@ -114,6 +123,7 @@ function M.new(N,window,UI)
     function s:fail(c,why)
         UI:remove();self.visible=false;self.window=nil
         self.previewWindow=nil
+        if window.cast then window.cast.offer=nil end
         if window.core and window.core.window and not window.core.selection then
             window.core.window=nil;window.note='追击QTE不可用，势能保留'
         end

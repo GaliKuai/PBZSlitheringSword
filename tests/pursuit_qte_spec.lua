@@ -91,5 +91,25 @@ return function(Q)
         local q,n,w,ui,c=setup();q:update(c);local active=w.core.window
         q:preview(c);eq(q.previewWindow,nil);eq(q.visible,true);eq(w.core.window,active)
     end)
+    test('早亮提示接收一次武装输入，收招后的第一轮更新交给追击',function()
+        local q,n,w,ui,c,f,h,input,a=setup()
+        local offer=w.core.window;w.core.window=nil;offer.untilTime=nil
+        w.cast={offer=offer}
+        local dispatch=w.choose
+        function w:choose(context,chosen)
+            eq(chosen,offer)
+            if self.cast then chosen.buffered=true;return true end
+            eq(chosen.buffered,true);chosen.buffered=nil
+            return dispatch(self,context)
+        end
+        q:update(c);eq(q.visible,true)
+        h[EVENT].pre({},c.asc,input);eq(offer.buffered,true);eq(q.visible,false)
+        eq(h[CAN].pre(a),false)
+        q:update(c);eq(w.choices,0)
+        h[EVENT].pre({},c.asc,input);eq(w.choices,0)
+        w.cast=nil;w.core.window=offer;offer.untilTime=2
+        q:update(c);eq(w.choices,1);eq(w.core.energy,200)
+        q:update(c);eq(w.choices,1)
+    end)
     return rows,count
 end

@@ -58,6 +58,11 @@ function M.new(N,C,B,cfg,protection)
         if not self.core:counterSuccess(cast.id,targetRef,true)then return false end
         cast.success=true;cast.edge=edge;cast.bullet=bulletRef;self.note='完美反击中'
         N.log('WINDOW counter perfect target='..targetRef.path..' activation='..count..' weapon='..edge.id)
+        local tier=self.core.counter.tier
+        if tier>=2 and N.validTarget(c,targetRef) then
+            cast.offer={target=targetRef,tier=tier}
+            N.log('WINDOW early QTE available activation='..count)
+        end
         return true
     end
     function s:ended(c,ability,count,cancelled)
@@ -74,21 +79,46 @@ function M.new(N,C,B,cfg,protection)
                 N.log('WINDOW opening rejected: target or equipped Shadow Arm changed')
                 return false
             end
-            self.note='追击窗口'
+            if cast.offer then
+                -- Keep the same prompt and input identity through recovery.
+                cast.offer.untilTime=pursuitWindow.untilTime
+                pursuitWindow=cast.offer
+                self.core.window=pursuitWindow
+            end
+            self.note=pursuitWindow.buffered and '已预输入追击' or '追击窗口'
             N.log('WINDOW opened tier='..pursuitWindow.tier..' target='..pursuitWindow.target.path
                 ..' seconds='..(pursuitWindow.untilTime-c.now))
             protection:grant(c)
         else self.note=cancelled and'反击取消'or cast.success and'反击完成（本段位无追击窗口）'or'未触发完美借力打力'end
         return result
     end
-    function s:choose(c)
+    function s:choose(c,offer)
         if not self:touch(c)then return false end
+        local cast=self.cast
+        if offer and cast and offer==cast.offer then
+            if offer.buffered or not N.validTarget(c,offer.target) or not N.equipped(c,cast.edge) then return false end
+            offer.buffered=true
+            self.note='已预输入追击'
+            N.log('WINDOW buffered Shadow Arm input activation='..cast.count)
+            return true
+        end
+        local w=self.core.window
+        if offer and offer~=w then return false end
+        if w then
+            w.buffered=nil
+            self.note='追击窗口'
+        end
         local accepted=self.bridge:choice(c,'pursuit')
         if not accepted then N.log('WINDOW pursuit rejected: no valid unexpired choice')end
         return accepted
     end
     function s:update(c)
         if not self:touch(c)then return end
+        local cast=self.cast
+        if cast and cast.offer and not N.validTarget(c,cast.offer.target) then
+            cast.offer=nil
+            self.note='追击目标已失效'
+        end
         local w=self.core.window
         if w and not self.core.selection and not N.validTarget(c,w.target)then
             self.core.window=nil;self.note='目标失效，追击取消';N.log('WINDOW target invalid; no fee')
@@ -97,7 +127,12 @@ function M.new(N,C,B,cfg,protection)
     function s:prompt(c)
         if not self.armed then return ''end
         local core=self.core;local w=core.window
-        local message=w and not core.selection and string.format('追击 · 影之武装  %.1fs',math.max(0,w.untilTime-c.now))or self.note
+        local message=self.note
+        if w and not core.selection and not w.buffered then
+            message=string.format('追击 · 影之武装  %.1fs',math.max(0,w.untilTime-c.now))
+        elseif self.cast and self.cast.offer and not self.cast.offer.buffered then
+            message='追击 · 可预输入影之武装'
+        end
         return string.format('追击窗口测试 · 势能 %.0f/300\n%s',core.energy,message)
     end
     return s

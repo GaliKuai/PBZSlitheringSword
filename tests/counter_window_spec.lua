@@ -61,5 +61,27 @@ return function(W,C,B,cfg)
             eq(s:ended(c,a,1,false),false);eq(s.core.window,nil);eq(n.grants,nil);eq(s.core.energy,200)
         end
     end)
+    test('完美格挡显示同一目标的QTE，预输入在反击结束后才允许派发',function()
+        local s,n,c,a,t,b=setup();s:arm(c);s:begin(c,a,1)
+        eq(s.cast.offer,nil);eq(s:perfect(c,a,1,t,b),true)
+        local offer=s.cast.offer
+        eq(offer.target.object,t);eq(offer.untilTime,nil);eq(n.grants,nil)
+        eq(s:choose(c,offer),true);eq(s:choose(c,offer),false)
+        eq(n.token,nil);eq(s.core.energy,200)
+        c.now=3;s:ended(c,a,1,false)
+        eq(n.token,nil);eq(s.core.window,offer);eq(offer.buffered,true)
+        eq(offer.untilTime,3+cfg.pursuitSeconds);eq(n.grants,1)
+        eq(s:choose(c,offer),true);eq(offer.buffered,nil)
+        eq(s.core.energy,200);n.done('started',true);n.done(true,true);eq(s.core.energy,100)
+    end)
+    test('反击取消或目标失效会丢弃预输入',function()
+        for _,cancelled in ipairs({true,false}) do
+            local s,n,c,a,t,b=setup();s:arm(c);s:begin(c,a,1);s:perfect(c,a,1,t,b)
+            local offer=s.cast.offer;eq(s:choose(c,offer),true)
+            if not cancelled then n.validTarget=function()return false end end
+            s:ended(c,a,1,cancelled)
+            eq(s:choose(c,offer),false);eq(n.token,nil);eq(n.grants,nil);eq(s.core.energy,200)
+        end
+    end)
     return rows,count
 end

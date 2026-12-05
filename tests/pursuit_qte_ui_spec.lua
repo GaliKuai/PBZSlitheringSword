@@ -73,5 +73,11 @@ return function(U)
         local u,n,c,w,i,r=setup();w.target.object=nil
         eq(u:update(c,w,i,false),false);eq(r.glyphLayerRemoved,true);eq(u.widget,nil)
     end)
+    test('提前亮按键，收招开始倒计时且保留原按键控件',function()
+        local u,n,c,w,i,r=setup();w.untilTime=nil
+        eq(u:update(c,w,i,false),true);eq(r.glyph,true);eq(r.countdownZ,nil)
+        local glyph=u.widget;c.now=3;w.untilTime=4
+        eq(u:update(c,w,i,false),true);eq(u.widget,glyph);eq(u.serial,1);eq(r.rate,1)
+    end)
     return rows,count
 end

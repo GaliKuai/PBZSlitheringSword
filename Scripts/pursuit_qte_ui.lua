@@ -47,31 +47,29 @@ function M.new(N)
         icon:SetPBZInputAction(input)
         icon:SetVisibility(4)
         icon:SetRenderOpacity(1)
-        local remaining=math.max(.001,w.untilTime-c.now)
-        if not preview then
-            local countdown=lib:Create(c.pc,asset(COUNTDOWN),c.pc)
-            assert(N.valid(countdown),'native pursuit countdown creation failed')
-            self.countdown=countdown
-            attach(countdown,160,9)
-            local nativeIcon=countdown.InputActionWidget
-            if N.valid(nativeIcon)then
-                -- The countdown layer is decorative. Its original icon is
-                -- collapsed because the independently owned glyph is on top.
-                nativeIcon:SetVisibility(1)
-            end
-            local animation=countdown.AI_ExecutePointTriggerCountdownStart
-            assert(N.valid(animation),'native pursuit countdown animation unavailable')
-            local length=animation:GetEndTime()
-            assert(length>0,'native pursuit countdown has no duration')
-            countdown:PlayAnimation(animation,0,1,0,length/remaining,false)
-        end
         self.scope=c.scope;self.window=w
-        N.log('QTE independent glyph created; preview='..tostring(preview==true)..'; remaining='..remaining)
+        N.log('QTE independent glyph created; preview='..tostring(preview==true)..'; early='..tostring(w.untilTime==nil))
+    end
+    function s:startCountdown(c,w)
+        local lib=assert(N.find('/Script/UMG.Default__WidgetBlueprintLibrary'))
+        local countdown=lib:Create(c.pc,asset(COUNTDOWN),c.pc)
+        assert(N.valid(countdown),'native pursuit countdown creation failed')
+        self.countdown=countdown
+        attach(countdown,160,9)
+        local nativeIcon=countdown.InputActionWidget
+        if N.valid(nativeIcon)then nativeIcon:SetVisibility(1)end
+        local animation=countdown.AI_ExecutePointTriggerCountdownStart
+        assert(N.valid(animation),'native pursuit countdown animation unavailable')
+        local length=animation:GetEndTime()
+        assert(length>0,'native pursuit countdown has no duration')
+        local remaining=math.max(.001,w.untilTime-c.now)
+        countdown:PlayAnimation(animation,0,1,0,length/remaining,false)
     end
     function s:update(c,w,input,paused,preview)
         if self.window~=w or self.scope~=c.scope or not N.valid(self.widget)then self:show(c,w,input,preview)end
         local actor=N.resolve(w.target)
         if not actor then self:remove();return false end
+        if not preview and w.untilTime and not self.countdown then self:startCountdown(c,w)end
         local position=actor:K2_GetActorLocation();position.Z=position.Z+100
         local screen={X=0,Y=0}
         local projected
