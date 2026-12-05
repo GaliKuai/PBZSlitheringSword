@@ -45,7 +45,7 @@ return function(Core,Red,Bridge,cfg)
         RegisterHook=function(name,pre)hooks[name]=pre end
         function c.asc:TryActivateAbilityByClass(cls)
             eq(cls,path('Potential'))
-            hooks[TIMELINE](dance,timeline,rate)
+            hooks[path('Potential')..':K2_ActivateAbility'](dance)
             return true
         end
         local state=Core.new(cfg);state.scope=c.scope;state.now=c.now;state.energy=300;state.goldRuntimeReady=false
@@ -85,6 +85,18 @@ return function(Core,Red,Bridge,cfg)
         eq(bridge:choice(c,'red'),true)
         c.now=2;hooks[HEAVY..':K2_OnEndAbility'](dance,true)
         eq(state.mode,'purple');eq(state.energy,300);eq(state.pending,0)
+    end)
+    test('旧代次结束不影响五连，原生失败时间线结束时不转红',function()
+        local c,state,bridge,hooks,dance=setup()
+        eq(bridge:choice(c,'red'),true)
+        dance.ActivationCount=2
+        hooks[HEAVY..':K2_OnEndAbility'](dance,false)
+        eq(state.mode,'red_dance')
+        dance.ActivationCount=1
+        local failed={GetFName=function()return {ToString=function()return 'Failed'end}end}
+        hooks[TIMELINE](dance,failed)
+        hooks[HEAVY..':K2_OnEndAbility'](dance,false)
+        eq(state.mode,'purple');eq(state.energy,300)
     end)
     test('原生处决派生按键接入转红，忽略窗口前一直按住的按键',function()
         for _,heldBeforePerfect in ipairs({false,true}) do

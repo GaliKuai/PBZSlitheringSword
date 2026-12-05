@@ -75,7 +75,8 @@ function M.new(N,cfg,Visibility,Equipment)
             text='B · 剑花如盾'
         end
         if self.lastLabel~=text then self.label:SetText(FText(text));self.lastLabel=text end
-        local mode=s.mode:match('^(%a+)');local color=colors[mode]or colors.purple
+        local mode=s.mode~='red_dance' and s.mode:match('^(%a+)')
+        local color=colors[mode]or colors.purple
         local goldGlow=s.mode=='gold' or s.charge>=1
         local glowColor=redOffer and choiceGlow or {R=color.R,G=color.G,B=color.B,A=goldGlow and .35 or 0}
         local width=(cfg.hudWidth-12)/3

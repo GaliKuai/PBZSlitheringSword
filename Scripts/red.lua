@@ -37,15 +37,15 @@ function M.new(N)
             return state:redOffer(c.now)
         end
     end
-    local function finish(completed)
+    local function finish(completed,reason)
         local entry=s.dance
         if not entry then return end
         s.dance=nil
         entry.done(completed,completed)
-        N.log('RED dance ended completed='..tostring(completed)..' mode='..entry.state.mode)
+        N.log('RED dance ended completed='..tostring(completed)..' mode='..entry.state.mode..' reason='..reason)
     end
     function s:clear(state)
-        if self.dance and self.dance.state==state then finish(false) end
+        if self.dance and self.dance.state==state then finish(false,'window cleared') end
         if state and (state.mode=='red_dance' or state.mode=='red_pending' or state.mode=='red_active') then
             state:switchWeapon()
         end
@@ -82,9 +82,13 @@ function M.new(N)
         local active=self.dance
         if active then
             local ability=N.resolve(active.ability)
-            if not c or not c.alive or c.scope~=active.scope or not N.softSword(c)
-                or (active.ability and (not ability or not ability.bIsActive))
-                or (not active.ability and c.now>=active.deadline) then finish(false) end
+            if not c or not c.alive or c.scope~=active.scope or not N.softSword(c) then
+                finish(false,'player or weapon changed')
+            elseif active.ability and (not ability or not ability.bIsActive or ability.ActivationCount~=active.activation) then
+                finish(false,'native ability ended without a completion callback')
+            elseif not active.ability and c.now>=active.deadline then
+                finish(false,'no native activation callback')
+            end
         end
         local offer=offerFor(window,c)
         if not offer then self.inputOffer=nil;self.flower=nil;self.flowerOffer=nil;return end
@@ -139,7 +143,7 @@ function M.new(N)
             if not window.core or N.path(N.object(rawInput))~=INPUT then return end
             local c=N.context()
             local offer=offerFor(window,c)
-            if offer and N.sameRef(N.ref(c.asc),N.object(asc)) and not self.inputDown then
+            if offer and N.sameRef(N.ref(c.asc),N.object(asc)) and (self.inputOffer~=offer or not self.inputDown) then
                 -- Let the native input finish dispatching before switching the action.
                 offer.input=offer.input or 'IA_Execution event'
             end
@@ -157,6 +161,19 @@ function M.new(N)
                 offer.input=offer.input or 'native Sword Blossom'
             end
         end)
+        if not self.danceClass then self.danceClass=N.ref(loaded(DANCE)) end
+        local danceStart=hook(DANCE..':K2_ActivateAbility',false,function(context)
+            local entry=self.dance
+            if not entry or entry.ability or entry.state~=window.core then return end
+            local ability=N.object(context)
+            if class(ability)~=DANCE or type(ability.ActivationCount)~='number' then return end
+            local c=N.context()
+            if not owner(c,ability) or c.scope~=entry.scope or not N.softSword(c) then return end
+            entry.ability=N.ref(ability)
+            entry.activation=ability.ActivationCount
+            entry.done('started',true)
+            N.log('RED native five-hit activated energy='..entry.state.energy..' activation='..entry.activation)
+        end)
         local timeline=hook(TIMELINE,true,function(context,rawTimeline,rate)
             local state=window.core
             if not state or (not self.dance and state.mode~='red_pending' and state.mode~='red_active') then return end
@@ -169,11 +186,10 @@ function M.new(N)
             if not N.valid(nativeTimeline) then return end
             if path==DANCE then
                 local entry=self.dance
-                if entry and entry.state==state and not entry.ability and N.sameRef(N.ref(ability:GetTimelineByName('Main')),nativeTimeline) then
-                    entry.ability=N.ref(ability)
-                    entry.activation=ability.ActivationCount
-                    entry.done('started',true)
-                    N.log('RED native five-hit dance started energy='..state.energy..' activation='..entry.activation)
+                if entry and entry.state==state and N.sameRef(entry.ability,ability) and entry.activation==ability.ActivationCount then
+                    local name=nativeTimeline:GetFName():ToString()
+                    if name=='Failed' then entry.failed=true end
+                    N.log('RED five-hit timeline='..name..' activation='..entry.activation)
                 end
                 return
             end
@@ -193,7 +209,9 @@ function M.new(N)
             local c=N.context()
             local valid=owner(c,ability) and c.scope==entry.scope and N.softSword(c)
             if valid then entry.state:advance(c.now) end
-            finish(valid and N.unwrap(cancelled)==false)
+            local wasCancelled=N.unwrap(cancelled)
+            finish(valid and wasCancelled==false and not entry.failed,
+                'native end activation='..entry.activation..' cancelled='..tostring(wasCancelled)..' failed_timeline='..tostring(entry.failed==true))
         end
         local endHeavy=hook(HEAVY..':K2_OnEndAbility',false,ended)
         local endAction=hook(ACTION..':K2_OnEndAbility',false,ended)
@@ -220,7 +238,7 @@ function M.new(N)
             local id=ability:GetAddress()..'/'..tostring(ability.ActivationCount)
             if state:execution(id,true) then N.log('RED execution restored energy='..state.energy) end
         end)
-        self.ready=flowerStart and timeline and endHeavy and endAction and groundCost
+        self.ready=flowerStart and danceStart and timeline and endHeavy and endAction and groundCost
         if self.ready and not self.announced then self.announced=true;N.log('RED native dance and attack hooks ready') end
     end
     return s
