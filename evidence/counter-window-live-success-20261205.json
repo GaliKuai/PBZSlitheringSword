@@ -1,0 +1,33 @@
+{
+  "version": "0.2.3-counter-fix-dev",
+  "user_report": "二段借力打力、武学追击、扣一格的全链路基本通过",
+  "original_log_sha256": "3bf3a93fdbb40a57e03d56396366c08ec19e86c5c7d1df78ad517ebb54cd9275",
+  "verified": {
+    "counter_class": "GA_Hun_SlitheringSword_DB5_C",
+    "counter_activation": 2,
+    "tier": 2,
+    "perfect_result": "Deflect.Result.Perfect",
+    "target_class": "BP_Monster_SpearMan_Spear_White_C",
+    "weapon": "TieGongZhuQuanTao",
+    "counter_ended": "16:21:51.2101098",
+    "window_opened": "16:21:51.2102310",
+    "window_seconds": 1,
+    "pursuit_started": "16:21:51.7869114",
+    "pursuit_ended": "16:21:54.2835770",
+    "cancelled": false,
+    "energy_at_started": 200,
+    "energy_after_completed": 100,
+    "completed_fee_events": 1,
+    "spirit_before": 5,
+    "spirit_immediate_after": 5,
+    "spirit_at_end": 5
+  },
+  "boundaries": [
+    "反击未结束时一次F9被拒绝，没有提前消费",
+    "F10合成势能，不等于自然获取已接入",
+    "只验证铁狂拳套和普通长枪兵，不推广全部武装或Boss",
+    "暗源是三个时点的净值采样",
+    "强打断、霸体减伤、红蓝金原生效果未验收"
+  ],
+  "archive_note": "第一次离线筛选误用日期字符范围导致断言失败；改用时间戳解析后验证通过，未改变或重放游戏行为"
+}
