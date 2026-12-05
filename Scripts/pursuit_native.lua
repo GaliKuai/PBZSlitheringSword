@@ -153,6 +153,7 @@ function M.new(cfg,PursuitModule)
         N.log('LOCK rejected: '..tostring(why)..' target='..tostring(N.path(actor)))
     end
     function N.dispatch(c,target,edge,r)
+        assert(not lib('Engine.Default__GameplayStatics'):IsGamePaused(c.pawn),'game paused')
         local ec=assert(component(c),'execution component unavailable')
         assert(N.equipped(c,edge)and N.validTarget(c,target),'pursuit target/equipment changed')
         assert(c.asc:GetGameplayTagCount(tag('CharacterState.AbilityState.InSpecialPerform'))==0,'another execution is active')

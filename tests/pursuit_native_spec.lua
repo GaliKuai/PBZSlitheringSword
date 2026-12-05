@@ -89,6 +89,11 @@ return function(Native,P,cfg)
         local ok=pcall(n.dispatch,c,t,edge,{})
         eq(ok,false)
     end)
+    test('暂停菜单中拒绝追击，不调用原生执行入口',function()
+        local n,c,t,w,d,calls=setup();local edge=n.profile(c)
+        n.find('/Script/Engine.Default__GameplayStatics').IsGamePaused=function()return true end
+        eq(pcall(n.dispatch,c,t,edge,{}),false);eq(#calls,0)
+    end)
     test('读档装备事件可在直接输出 getter 不可用时提供已确认配置',function()
         local n,c,t,w,d,calls,ec,h,make,param,asc,world,weapons,back=setup()
         weapons.GetOwner=function()return c.pawn end
