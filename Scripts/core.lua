@@ -69,15 +69,16 @@ function M.new(config)
         local c=self.counter;if not c or c.id~=castId then return false end
         self.protected=false;self.counter=nil
         if not c.success then return false end
+        if c.blueChoice then c.blueChoice.untilTime=self.now+self.cfg.choiceSeconds end
         if cancelled then
-            if not allowRedOnCancel or c.tier~=3 or not c.hasEdge then return false end
+            if (not allowRedOnCancel and not c.blueChoice) or c.tier~=3 or not c.hasEdge then return false end
             self.window={tier=3,target=c.target,untilTime=self.now+self.cfg.choiceSeconds,
-                redOnly=true,pursuitUnavailable=true}
+                redOnly=true,pursuitUnavailable=true,blueChoice=c.blueChoice}
             return true
         end
         if c.tier==1 or not c.hasEdge then self.energy=math.max(0,self.energy-100);return true end
         local duration=c.tier==3 and self.cfg.choiceSeconds or self.cfg.pursuitSeconds
-        self.window={tier=c.tier,target=c.target,untilTime=self.now+duration};return true
+        self.window={tier=c.tier,target=c.target,untilTime=self.now+duration,blueChoice=c.blueChoice};return true
     end
     function s:payPursuit(offer)
         if not offer then return false end
@@ -101,6 +102,24 @@ function M.new(config)
             and (not offer.untilTime or now<offer.untilTime) then
             return offer
         end
+    end
+    function s:blueOffer()
+        local w=self.window
+        local active=self.counter
+        local redOffer=w and w.redChoice or active and active.redChoice
+        if self.mode~='purple' or self.energy<M.CAPACITY or self.selection or self.pursuitPayment
+            or redOffer and redOffer.input then return end
+        if w and w.blueChoice and self.now<w.untilTime and self.now<w.blueChoice.untilTime then return w.blueChoice end
+        return active and active.blueChoice
+    end
+    function s:confirmBlueSwitch(offer,weapon)
+        if not offer or offer~=self:blueOffer() or not weapon or weapon=='SlitheringSword' then return false end
+        self.window=nil
+        self.mode='blue_pending'
+        self.pending=self.cfg.pendingSeconds
+        self.charge=0
+        self.boundWeapon=weapon
+        return true
     end
     -- Native activation commits the route. A rejected activation releases it
     -- without extending the original deadline.
@@ -181,6 +200,13 @@ function M.new(config)
         if self.mode~='red_active'or not id or self.executions[id]then return false end
         self.executions[id]=true;self.energy=math.min(300,self.energy+3*self.cfg.executionRestorePercent);return true
     end
+    function s:blueMultipliers(weapon,isSwitch)
+        if weapon==self.boundWeapon and
+            (self.mode=='blue_active' or self.mode=='blue_pending' and isSwitch
+                and (self.goldRuntimeReady==false or not self.rawLB or self.energy<M.CAPACITY)) then
+            return self.cfg.blueHealthMultiplier,self.cfg.blueShachiMultiplier
+        end
+    end
     -- Exact hit-group ID must be supplied by native execution/segment lifetime.
     -- Never infer grouping from time, damage channel, or the enemy identity.
     function s:planHit(groupId,weapon,eligible,isCounter,castId)
@@ -193,7 +219,7 @@ function M.new(config)
                 g.gold=true;g.hp=self.cfg.goldMultiplier;g.shachi=self.cfg.goldMultiplier
                 self.reserved=self.reserved+1
             elseif(self.mode=='blue_active'or self.mode=='blue_pending')and weapon==self.boundWeapon
-                and not(self.mode=='blue_pending'and self.rawLB and self.energy>=300)then
+                and not(self.mode=='blue_pending'and self.goldRuntimeReady~=false and self.rawLB and self.energy>=300)then
                 g.hp=self.cfg.blueHealthMultiplier;g.shachi=self.cfg.blueShachiMultiplier
             end
             if isCounter then g.hp=g.hp*self:counterDamageMultiplier(castId)end

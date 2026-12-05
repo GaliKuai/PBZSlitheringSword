@@ -51,7 +51,7 @@ function M.new(N,cfg,Visibility,Equipment)
         local labelSlot=canvas:AddChildToCanvas(label)
         labelSlot:SetAnchors({Minimum={X=0,Y=1},Maximum={X=0,Y=1}})
         labelSlot:SetPosition({X=cfg.hudOffsetX+cfg.hudWidth+8,Y=cfg.hudOffsetY-1080-3})
-        labelSlot:SetSize({X=100,Y=25})
+        labelSlot:SetSize({X=100,Y=32})
         w:SetVisibility(2) -- Fail closed until native HUD visibility is known.
         assert(w:AddToPlayerScreen(5),'viewport attach failed')
         N.log('HUD created: three bottom-anchored segments x='..cfg.hudOffsetX..' reference_y='..cfg.hudOffsetY..' width='..cfg.hudWidth)
@@ -71,19 +71,23 @@ function M.new(N,cfg,Visibility,Equipment)
         self.widget:SetVisibility(alpha>0 and 4 or 2) -- no combat input interception
         local text=s.testMeter and'测试势能'or'势能'
         local redOffer=s:redOffer(c.now)
+        local blueOffer=s:blueOffer()
+        local choice=redOffer or blueOffer
         if redOffer then
-            text='B · 剑花如盾'
+            text=blueOffer and 'B · 剑花如盾\n切刀 · 转蓝' or 'B · 剑花如盾'
+        elseif blueOffer then
+            text='切刀 · 转蓝'
         end
         if self.lastLabel~=text then self.label:SetText(FText(text));self.lastLabel=text end
         local mode=s.mode~='red_dance' and s.mode:match('^(%a+)')
         local color=colors[mode]or colors.purple
         local goldGlow=s.mode=='gold' or s.charge>=1
-        local glowColor=redOffer and choiceGlow or {R=color.R,G=color.G,B=color.B,A=goldGlow and .35 or 0}
+        local glowColor=choice and choiceGlow or {R=color.R,G=color.G,B=color.B,A=goldGlow and .35 or 0}
         local width=(cfg.hudWidth-12)/3
         for i,layers in ipairs(self.segments)do
             local fill=math.max(0,math.min(1,s.energy/100-i+1))
             local gold=math.max(0,math.min(1,s.charge*3-i+1))
-            layers.fill.slot:SetSize({X=width*fill,Y=cfg.hudHeight});layers.fill.widget:SetColorAndOpacity(redOffer and choiceFill or color)
+            layers.fill.slot:SetSize({X=width*fill,Y=cfg.hudHeight});layers.fill.widget:SetColorAndOpacity(choice and choiceFill or color)
             layers.gold.slot:SetSize({X=width*gold,Y=cfg.hudHeight});layers.gold.widget:SetColorAndOpacity(colors.gold)
             layers.glow.slot:SetSize({X=width*fill,Y=cfg.hudHeight+4})
             layers.glow.widget:SetColorAndOpacity(glowColor)

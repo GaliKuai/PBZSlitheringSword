@@ -23,7 +23,7 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
             self.core.protected=false
             if self.core.mode=='pursuit' then self.core.mode='purple' end
         end
-        self.armed=false;self.cast=nil;self.core=nil;self.bridge=nil;self.note=reason;self.testTier=nil
+        self.armed=false;self.cast=nil;self.core=nil;self.bridge=nil;self.note=reason;self.testTier=nil;self.switchOffer=nil
         N.log('WINDOW cleared: '..tostring(reason))
     end
     local function bind(self,c,tier)
@@ -91,6 +91,17 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         if not c or not c.alive or c.scope~=self.scope or c.now<self.core.now or not N.softSword(c)then self:clear('death/world/weapon changed',c);return false end
         self.core:advance(c.now);return true
     end
+    function s:offerBlueSwitch(c)
+        if not self.blueReady or not self:touch(c) then return end
+        return self.core:blueOffer()
+    end
+    function s:commitBlueSwitch(c,state,offer,weapon)
+        if self.core~=state or not c or not c.alive or c.scope~=self.scope then return false end
+        state:advance(c.now)
+        if not state:confirmBlueSwitch(offer,weapon) then return false end
+        self:clear('blue switch confirmed',c)
+        return true
+    end
     function s:begin(c,ability,count)
         if not self:touch(c)or self.cast or type(count)~='number'then return false end
         local ref=N.ref(ability);if not ref then return false end
@@ -114,6 +125,9 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         cast.success=true;cast.edge=edge;cast.target=targetRef;cast.bullet=bulletRef
         cast.unknownLoadout=tier>=2 and known~=true
         cast.damageMultiplier=not cast.unknownLoadout and self.core:counterDamageMultiplier(cast.id) or 1
+        if self.blueReady and tier==3 and edge and not cast.unknownLoadout then
+            self.core.counter.blueChoice={}
+        end
         if red and red.ready and tier==3 and edge and not cast.unknownLoadout then
             cast.redChoice={showAt=c.now}
             self.core.counter.redChoice=cast.redChoice
@@ -134,9 +148,13 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         return true
     end
     function s:ended(c,ability,count,cancelled)
-        if not self:touch(c)then return false end
         local cast=self.cast
         if not cast or cast.count~=count or not N.sameRef(cast.ref,ability)then return false end
+        local counter=self.core.counter
+        if self.switchOffer and counter and counter.blueChoice==self.switchOffer
+            and c and c.alive and c.scope==self.scope and c.now>=self.core.now then
+            self.core:advance(c.now)
+        elseif not self:touch(c) then return false end
         self.cast=nil;self.bridge.edge=cast.edge
         restoreFrame(cast)
         protection:endCounter(cast.id)
@@ -155,7 +173,7 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
             if not canPursue then
                 self.core:settlePursuitPayment(cast.offer,false)
                 if cast.offer then cast.offer.buffered=nil end
-                if not red or pursuitWindow.tier~=3 then
+                if not pursuitWindow.blueChoice and (not red or pursuitWindow.tier~=3) then
                     self.core.window=nil
                     self.note='追击条件已失效'
                     N.log('WINDOW opening rejected: target or equipped Shadow Arm changed')
@@ -167,6 +185,7 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
                 -- Keep the same prompt and input identity through recovery.
                 cast.offer.untilTime=pursuitWindow.untilTime
                 cast.offer.pursuitUnavailable=pursuitWindow.pursuitUnavailable
+                cast.offer.blueChoice=pursuitWindow.blueChoice
                 pursuitWindow=cast.offer
                 self.core.window=pursuitWindow
             end
@@ -205,7 +224,7 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
             or w.redChoice and w.redChoice.input then return false end
         if not N.validTarget(c,w.target) or not N.equipped(c,self.bridge.edge) then
             self.core:settlePursuitPayment(w,false)
-            if red and w.tier==3 then
+            if w.blueChoice or red and w.tier==3 then
                 w.pursuitUnavailable=true
                 w.buffered=nil
             else
@@ -249,7 +268,7 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         local w=self.core.window
         if w and not w.pursuitUnavailable and not self.core.selection and not N.validTarget(c,w.target) then
             self.core:settlePursuitPayment(w,false)
-            if red and w.tier==3 then
+            if w.blueChoice or red and w.tier==3 then
                 w.pursuitUnavailable=true
                 w.buffered=nil
                 self.note='B · 剑花如盾'
@@ -268,7 +287,7 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         if self.core and self.core.window and not self.core.selection then
             local w=self.core.window
             self.core:settlePursuitPayment(w,false)
-            if red and w.tier==3 then
+            if w.blueChoice or red and w.tier==3 then
                 w.pursuitUnavailable=true
                 w.buffered=nil
             else

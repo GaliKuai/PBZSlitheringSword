@@ -1,4 +1,4 @@
--- 0.2.32-stance-dodge-dev. Prioritize manual dodge from stance.
+-- 0.2.34-blue-route-dev
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -8,6 +8,7 @@ local validation=dofile(dir..'pursuit_validation.lua').new(Native,Core,Bridge,cf
 local protection=dofile(dir..'pursuit_protection.lua').new(Native,dofile(dir..'spec_bridge.lua'))
 local red=dofile(dir..'red.lua').new(Native,protection)
 local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg,protection,core,red)
+local blue=dofile(dir..'blue.lua').new(Native,window)
 local momentum=dofile(dir..'momentum.lua').new(Native,core)
 local counter=dofile(dir..'counter_native.lua').new(Native,window,function(ability,result)
     momentum:guard(ability,result)
@@ -51,7 +52,7 @@ RegisterKeyBind(Key.F10,{ModifierKey.SHIFT},function()armCounterTest(true)end)
 local idleFrames=0
 local scope,signature,attempts,counterSignature,stanceError,counterReady=nil,nil,0,nil,nil,false
 LoopInGameThreadWithDelay(50,function()
-    if not window.armed and not validation.active and not stance.rawGuard and not core.locked then
+    if not window.armed and not blue.binding and not validation.active and not stance.rawGuard and not core.locked then
         idleFrames=idleFrames+1;if idleFrames<4 then return end;idleFrames=0
     end
     local c
@@ -63,6 +64,11 @@ LoopInGameThreadWithDelay(50,function()
         Native.update(c)
     end)
     if not ok then Native.log('WINDOW update failed: '..tostring(err));window:clear('update failed',c)end
+    local blueOK,blueWhy=pcall(function()blue:update(c)end)
+    if not blueOK and tostring(blueWhy)~=blue.updateError then
+        blue.updateError=tostring(blueWhy)
+        Native.log('BLUE update failed: '..blue.updateError)
+    end
     local stanceOK,stanceWhy=pcall(function()
         stance:update(c,not c and not ok and err or nil,red.dance~=nil)
     end)
@@ -97,7 +103,7 @@ LoopInGameThreadWithDelay(50,function()
     end
     if not hud.failed then
         local drawn,why=pcall(function()
-            local state=window.testTier and window.core or validation.active and validation.last
+            local state=blue:activeState() or window.testTier and window.core or validation.active and validation.last
                 and c and validation.last.scope==c.scope and validation.last.core or core
             state.testMeter=state~=core
             hud:update(c,state)
@@ -142,6 +148,13 @@ LoopInGameThreadWithDelay(1000,function()
                 Native.log('RED install failed: '..tostring(redWhy))
             end
         end
+        if not blue.ready then
+            local blueOK,blueWhy=pcall(function()blue:install()end)
+            if not blueOK and tostring(blueWhy)~=blue.installError then
+                blue.installError=tostring(blueWhy)
+                Native.log('BLUE install failed: '..blue.installError)
+            end
+        end
         if not momentumOK and momentumWhy~=momentum.syncError then
             momentum.syncError=momentumWhy
             Native.log('MOMENTUM passive or hook setup failed: '..tostring(momentumWhy))
@@ -170,4 +183,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.32-stance-dodge-dev loaded; manual dodge takes priority over stance')
+Native.log('0.2.34-blue-route-dev loaded')

@@ -49,6 +49,43 @@ return function(W,C,B,cfg)
         eq(s:choose(c),false);eq(s.core.energy,100)
         n.done('started',true);eq(s.core.energy,100);n.done(true,true);eq(s.core.energy,100);eq(s.core.window,nil)
     end)
+    test('已确认的完美三段可在原生切刀取消反击时移交转蓝',function()
+        local s,n,c,a,t,b=setup()
+        s.blueReady=true
+        s:arm(c);s:arm(c);s:begin(c,a,1);s:perfect(c,a,1,t,b)
+        local state=s.core
+        local offer=s:offerBlueSwitch(c)
+        eq(offer~=nil,true)
+        s.switchOffer=offer
+        n.softSword=function()return false end
+        c.now=1.25
+        eq(s:ended(c,a,1,true),true)
+        eq(state.window.pursuitUnavailable,true)
+        eq(s:commitBlueSwitch(c,state,{},'Other'),false)
+        eq(s:commitBlueSwitch(c,state,offer,'Other'),true)
+        eq(s.armed,false);eq(state.mode,'blue_pending');eq(state.energy,300)
+        eq(state.boundWeapon,'Other');eq(n.protected,nil)
+    end)
+    test('已接受的剑花或追击及过期窗口不能转蓝',function()
+        local red={ready=true,clear=function()end}
+        for _,case in ipairs({'red','pursuit','expired','no_edge'}) do
+            local s,n,c,a,t,b=setup(nil,red)
+            s.blueReady=true
+            if case=='no_edge' then n.profile=function()return nil,true end end
+            s:arm(c);s:arm(c);s:begin(c,a,1);s:perfect(c,a,1,t,b)
+            if case=='red' then
+                eq(s:chooseRed(c,s.core:redOffer(c.now),'press'),true)
+            elseif case=='pursuit' then
+                c.now=s.cast.offer.showAt
+                eq(s:choose(c,s.cast.offer),true)
+                eq(s.core.energy,200)
+            else
+                c.now=c.now+.1;s:ended(c,a,1,false)
+                c.now=c.now+cfg.choiceSeconds
+            end
+            eq(s:offerBlueSwitch(c),nil)
+        end
+    end)
     test('普通失败、取消、错误实例和旧施放不能开启窗口',function()
         local s,n,c,a,t,b=setup();s:arm(c);s:begin(c,a,1)
         eq(s:perfect(c,{},1,t,b),false);eq(s:perfect(c,a,2,t,b),false);s:ended(c,a,1,false);eq(s.core.window,nil);eq(s.core.energy,200)

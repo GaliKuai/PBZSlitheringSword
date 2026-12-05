@@ -1,0 +1,144 @@
+return function(Blue,Core,cfg)
+    local rows,count={},0
+    local function eq(a,b)
+        count=count+1
+        assert(a==b,tostring(a)..' ~= '..tostring(b))
+    end
+    local function test(name,fn)
+        local ok,err=pcall(fn)
+        rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err) or nil}
+    end
+    local function setup()
+        FName=function(name)return name end
+        local WEAPONS='/Script/SGameCombatSystem.CharacterWeaponsComponent:'
+        local PHASE='/MagCombatAbilities/Actions/GAAction_ActionPhase.GAAction_ActionPhase_C:Received_ActionBegin'
+        local DAMAGE='/Script/SGameCombatSystem.BulletAttackModule:GetModifiedAttackData'
+        local MAIN={TagName='Weapon.Slot.Main'}
+        local sword={path='/PBZCombatAsset/ActorData/Players/Hun/Weapon/SlitheringSword/Weapon_Hun_SlitheringSword.Weapon_Hun_SlitheringSword'}
+        local other={path='Other'}
+        local h={slots={[0]=sword,[1]=other},index=0,hooks={},logs={}}
+        RegisterHook=function(path,pre,post)h.hooks[path]={pre=pre,post=post}end
+        local c={scope='local',alive=true,now=1,pawn={},asc={LocalAnimMontageInfo={}}}
+        local component={
+            GetOwner=function()return c.pawn end,
+            GetCurrentWeaponIndex=function()return h.index end,
+            GetSlotWeapon=function(_,_,index,out)out.WeaponConfig=h.slots[index];return out.WeaponConfig~=nil end,
+            GetChangeWeaponAbilityWeapon=function(_,_,tag,config,index)
+                tag.OutSlotTag=MAIN;config.WeaponConfig=other;index.Index=1
+            end,
+        }
+        local state=Core.new(cfg)
+        state:reset('fixture',c.scope)
+        state.energy=300;state.goldRuntimeReady=false
+        state:advance(1)
+        state:beginCounter('cast')
+        state:counterSuccess('cast',{},true)
+        state.counter.blueChoice={}
+        state:finishCounter('cast',false)
+        local w={armed=true,core=state}
+        function w:offerBlueSwitch()return state:blueOffer()end
+        function w:commitBlueSwitch(_,candidate,offer,weapon)
+            eq(candidate,state);return state:confirmBlueSwitch(offer,weapon)
+        end
+        local n={
+            unwrap=function(v)return v end,object=function(v)return v end,
+            valid=function(v)return v~=nil end,path=function(obj)return obj and obj.path end,
+            ref=function(obj)return obj and {object=obj,path=obj.path} end,
+            resolve=function(r)return r and r.object end,
+            sameRef=function(r,o)return r~=nil and r.object==o end,
+            text=function(x)return x end,context=function()return c end,
+            log=function(line)h.logs[#h.logs+1]=line end,
+            find=function(path)return{GetFunctionFlags=function()return path==PHASE and 0 or 0x400 end}end,
+        }
+        local blue=Blue.new(n,w);blue:install()
+        eq(blue.ready,true)
+        function h:change(request,index,returned,tag)
+            local hook=self.hooks[WEAPONS..'SetCurrentWeapon']
+            hook.pre(component,tag or MAIN,request)
+            self.index=index
+            hook.post(component,returned,tag or MAIN,request)
+        end
+        function h:replace(index,config)
+            self.slots[index]=config
+            self.hooks[WEAPONS..'SetSlotWeapon'].post(component,MAIN,index,config)
+        end
+        local function ability(name,source)
+            local timeline={GetFName=function()return h.failed and 'Failed' or 'Main' end}
+            local a={bIsActive=true,ActivationCount=5,avatar=c.pawn,timeline=timeline,config=source or other}
+            function a:GetAvatarActorFromActorInfo()return self.avatar end
+            function a:GetClass()
+                return {path='/PBZCombatAsset/ActorData/Players/Hun/Abilities/Other/Attack/GA_Hun_Other_'..name..
+                    '.GA_Hun_Other_'..name..'_C'}
+            end
+            function a:GetCurrentSourceObject()return self.config end
+            function a:IsA()return false end
+            function a:GetPlayTimelineTask()return {Timeline=timeline} end
+            return a
+        end
+        function h:phase(a,timeline)
+            self.hooks[PHASE].pre({GetAbility=function()return a end,GetTimeline=function()return timeline or a.timeline end})
+        end
+        function h:damage(a,owner)
+            local values={PhysicalDamage=10,ElementDamage=6,AngerDamage=3,Other=8}
+            local function key(tag)return tag.TagName:match('([^.]+)$')end
+            local map={
+                Contains=function(_,tag)return values[key(tag)]~=nil end,
+                Find=function(_,tag)return {
+                    get=function()return values[key(tag)]end,
+                    set=function(_,v)values[key(tag)]=v end,
+                }end,
+            }
+            self.hooks[DAMAGE].post({Bullet={BulletSourceAbility=a,BulletOwnerAvatar=owner or c.pawn}},map)
+            return values
+        end
+        h.c=c;h.blue=blue;h.state=state;h.other=other;h.sword=sword
+        h.attack=ability('A1');h.switch=ability('SWT');h.wrong=ability('A1',sword)
+        return h
+    end
+    test('真实主槽切换才确认转蓝，再切刀立刻取消',function()
+        local h=setup()
+        h:change(0,0,true)
+        h:change(1,0,true)
+        h:change(1,0,false)
+        h:change(1,0,true,{TagName='Weapon.Slot.Shachi'})
+        eq(h.blue:activeState(),nil);eq(h.state.mode,'purple');eq(h.state.energy,300)
+        h:change(1,1,true)
+        eq(h.blue:activeState(),h.state);eq(h.state.mode,'blue_pending');eq(h.state.energy,300)
+        h:change(1,1,false)
+        eq(h.state.mode,'blue_pending')
+        h:change(0,0,true)
+        eq(h.blue:activeState(),nil);eq(h.state.mode,'purple');eq(h.state.energy,0)
+    end)
+    test('切手技吃倍率但不启动，首招同帧三个伤害通道倍率生效',function()
+        local h=setup();h:change(1,1,true)
+        h.switch.config=nil
+        h:phase(h.switch)
+        eq(h:damage(h.switch).AngerDamage,6);eq(h.state.mode,'blue_pending')
+        eq(h:damage(h.attack,{}).PhysicalDamage,10)
+        eq(h:damage(h.wrong).PhysicalDamage,10);eq(h.state.mode,'blue_pending')
+        h.failed=true;eq(h:damage(h.attack).PhysicalDamage,10)
+        h.failed=false
+        local first=h:damage(h.attack)
+        eq(h.state.mode,'blue_active')
+        eq(first.PhysicalDamage,20);eq(first.ElementDamage,12);eq(first.AngerDamage,6);eq(first.Other,8)
+        eq(h:damage(h.attack).PhysicalDamage,20)
+        h.c.now=h.c.now+cfg.blueDrainSeconds/2;h.blue:update(h.c)
+        eq(h.state.energy,150)
+        h.c.now=h.c.now+cfg.blueDrainSeconds;h.blue:update(h.c)
+        eq(h.state.mode,'purple');eq(h.state.energy,0);eq(h:damage(h.attack).PhysicalDamage,10)
+    end)
+    test('正常起手、蒙太奇备用、待启动超时与换装清理',function()
+        local h=setup();h:change(1,1,true)
+        h:phase(h.attack,{})
+        eq(h.state.mode,'blue_pending')
+        h.c.asc.LocalAnimMontageInfo.AnimatingAbility=h.attack
+        h.blue:update(h.c);eq(h.state.mode,'blue_active')
+        h:replace(1,h.other);eq(h.state.mode,'blue_active')
+        h:replace(0,{});eq(h.state.mode,'purple')
+        local a=setup();a:change(1,1,true);a.c.now=a.c.now+cfg.pendingSeconds;a.blue:update(a.c)
+        eq(a.state.mode,'purple');eq(a.state.energy,300);eq(a.blue:activeState(),nil)
+        local b=setup();b:change(1,1,true);b:phase(b.attack)
+        eq(b.state.mode,'blue_active');b.c.alive=false;b.blue:update(b.c);eq(b.state.energy,0)
+    end)
+    return rows,count
+end
