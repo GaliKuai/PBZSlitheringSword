@@ -1,4 +1,4 @@
--- 0.2.15-counter-dev. Opt-in borrowed-force validation.
+-- 0.2.16-stance-dev. Slithering Sword stance lock and borrowed-force validation.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -8,6 +8,7 @@ local validation=dofile(dir..'pursuit_validation.lua').new(Native,Core,Bridge,cf
 local protection=dofile(dir..'pursuit_protection.lua').new(Native,dofile(dir..'spec_bridge.lua'))
 local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg,protection)
 local counter=dofile(dir..'counter_native.lua').new(Native,window)
+local stance=dofile(dir..'stance_lock.lua').new(Native,core)
 local prompt=dofile(dir..'counter_prompt.lua').new(Native)
 local qteUI=dofile(dir..'pursuit_qte_ui.lua').new(Native)
 local qte=dofile(dir..'pursuit_qte.lua').new(Native,window,qteUI)
@@ -39,8 +40,9 @@ end
 RegisterKeyBind(Key.F10,function()armCounterTest(false)end)
 RegisterKeyBind(Key.F10,{ModifierKey.SHIFT},function()armCounterTest(true)end)
 local idleFrames=0
+local scope,signature,attempts,counterSignature,stanceError=nil,nil,0,nil,nil
 LoopInGameThreadWithDelay(50,function()
-    if not window.armed and not validation.active then
+    if not window.armed and not validation.active and not stance.rawGuard and not core.locked then
         idleFrames=idleFrames+1;if idleFrames<4 then return end;idleFrames=0
     end
     local c
@@ -51,6 +53,12 @@ LoopInGameThreadWithDelay(50,function()
         Native.update(c)
     end)
     if not ok then Native.log('WINDOW update failed: '..tostring(err));window:clear('update failed',c)end
+    local stanceOK,stanceWhy=pcall(function()stance:update(c)end)
+    if not stanceOK and tostring(stanceWhy)~=stanceError then
+        stanceError=tostring(stanceWhy)
+        Native.log('STANCE update failed: '..stanceError)
+        pcall(function()stance:unlock('update failed',true,true)end)
+    end
     local qteOK,qteWhy=pcall(function()qte:update(c)end)
     if not qteOK then pcall(function()qte:fail(c,qteWhy)end)end
     if not prompt.failed then
@@ -66,17 +74,30 @@ LoopInGameThreadWithDelay(50,function()
         if not drawn then hud.failed=true;Native.log('HUD failed; event logic retained: '..tostring(why));pcall(function()hud:remove()end)end
     end
 end)
-local scope,signature,attempts,counterSignature=nil,nil,0,nil
-Native.install() -- bind native equipment writes before the first player loads
+local startupOK,startupWhy=pcall(Native.install) -- bind equipment before the first player loads
+if not startupOK then Native.log('Startup hooks deferred: '..tostring(startupWhy))end
 LoopInGameThreadWithDelay(1000,function()
     local ok,err=pcall(function()
         local c=Native.context()
         if not c then Native.update(nil);return end
         if scope~=c.scope then
-            Native.restore(c);core:reset('scope changed',c.scope);core.now=c.now
+            Native.restore(c)
+            stance:trackScope(c)
+            if core.scope~=c.scope then
+                core:reset('scope changed',c.scope)
+                core.now=c.now
+                core:setLB(stance.rawGuard)
+            end
             scope=c.scope;signature=nil;attempts=0
         end
         Native.update(c)
+        if not stance.ready then
+            local installed,why=pcall(function()stance:install()end)
+            if not installed and stanceError~=tostring(why) then
+                stanceError=tostring(why)
+                Native.log('STANCE hook retry: '..stanceError)
+            end
+        end
         if attempts>=30 then return end
         attempts=attempts+1
         local hooks=Native.install()
@@ -100,4 +121,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.15-counter-dev loaded; F10 two/three segments; Shift+F10 one segment; native PerfectCounter on the energized melee deflect frame')
+Native.log('0.2.16-stance-dev loaded; guard plus crouch toggles stance lock; native PerfectCounter and F10 test modes')

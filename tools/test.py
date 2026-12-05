@@ -32,6 +32,8 @@ qte_ui,qte_ui_count=module('tests/pursuit_qte_ui_spec.lua')(module('Scripts/purs
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in qte_ui.values());count+=qte_ui_count
 protection,protection_count=module('tests/pursuit_protection_spec.lua')(module('Scripts/pursuit_protection.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in protection.values());count+=protection_count
+stance,stance_count=module('tests/stance_lock_spec.lua')(module('Scripts/stance_lock.lua'),module('Scripts/core.lua'),values)
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in stance.values());count+=stance_count
 syntax=[]
 for p in (ROOT/'Scripts').glob('*.lua'):
     lua.execute('assert(load(...))',p.read_text('utf-8'));syntax.append(p.name)

@@ -1,0 +1,98 @@
+return function(Stance,Core,cfg)
+    local rows,count={},0
+    local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
+    local function test(name,fn)
+        local ok,err=pcall(fn);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err)or nil}
+    end
+    local function setup()
+        local path='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/GA_Hun_SlitheringSword_Stance.GA_Hun_SlitheringSword_Stance_C'
+        local crouchPath='/SGameLocomotionDriver/Input/IA_Crouch.IA_Crouch'
+        local hooks,objects,tags={},{},{['CharacterState.Space.Ground']=1}
+        local function object(name,fields)
+            local o=fields or {};o.name=name;o.GetAddress=function()return o end;return o
+        end
+        local crouch=object(crouchPath)
+        objects[crouchPath]=crouch
+        objects[path]=object(path)
+        local instance={LastTriggeredWorldTime=0,TriggerEvent=0,ElapsedTriggeredTime=0}
+        local pawn=object('pawn',{CharacterMovement=object('movement',{bWantsToCrouch=false})})
+        function pawn:UnCrouch(client)eq(client,false);self.CharacterMovement.bWantsToCrouch=false end
+        local input=object('Input',{ActionInstanceData={
+            Contains=function(_,key)eq(key,crouch);return true end,
+            Find=function(_,key)eq(key,crouch);return instance end}})
+        local c={scope='world',alive=true,now=1,pawn=pawn,pc={PlayerInput=input},asc={}}
+        local ability=object('stance',{bIsActive=true,['Stance Key Down']=true,
+            GetClass=function()return objects[path]end,GetAvatarActorFromActorInfo=function()return pawn end})
+        local passive=object('passive',{GetAvatarActorFromActorInfo=function()return pawn end})
+        ability['Go To Stance Or End']=function(self,enter,exit)
+            eq(enter,false);self.usedExit=exit
+        end
+        function c.asc:GetGameplayTagCount(tag)return tags[tag.TagName]or 0 end
+        function c.asc:TryActivateAbilityByClass(class,remote)
+            eq(class,objects[path]);eq(remote,false)
+            self.resumes=(self.resumes or 0)+1
+            ability.bIsActive=true
+            hooks.K2_ActivateAbility(ability)
+            return true
+        end
+        local n={context=function()return c end,valid=function(o)return type(o)=='table' and o.name~=nil end,
+            path=function(o)return o.name end,object=function(o)return o end,unwrap=function(o)return o end,
+            ref=function(o)return o end,resolve=function(o)return o end,sameRef=function(a,b)return a==b end,
+            log=function()end,softSword=function()return true end}
+        local game={IsGamePaused=function()return false end}
+        n.find=function(name)
+            if name=='/Script/Engine.Default__GameplayStatics' then return game end
+            return objects[name] or {GetFunctionFlags=function()return 0 end}
+        end
+        FName=function(x)return x end
+        RegisterHook=function(name,fn)hooks[name:match(':([^:]+)$')]=fn end
+        local core=Core.new(cfg);local s=Stance.new(n,core)
+        eq(s:install(),true)
+        hooks['K2_ActivateAbility'](ability)
+        local function press(time)
+            c.now=time;instance.LastTriggeredWorldTime=time
+            instance.TriggerEvent=1;instance.ElapsedTriggeredTime=.016
+            s:update(c)
+        end
+        return s,core,c,hooks,passive,ability,press,tags,instance
+    end
+    test('真实防御加蹲锁定，松开防御维持架势，再按蹲伏退出',function()
+        local s,core,c,h,passive,a,press=setup()
+        press(1.1);eq(core.locked,false)
+        h['On Stance Key Down'](passive);s:update(c)
+        c.pawn.CharacterMovement.bWantsToCrouch=true
+        press(1.2);eq(core.locked,true);eq(c.pawn.CharacterMovement.bWantsToCrouch,false)
+        h['On Stance Key Release'](passive);eq(core.rawLB,false)
+        a['Stance Key Down']=false;h['On Stance Key Up'](a)
+        eq(a['Stance Key Down'],true);eq(a.usedExit,false)
+        press(1.4);eq(core.locked,false);eq(a['Stance Key Down'],false);eq(a.usedExit,true)
+    end)
+    test('仍按防御时解锁保持原生防御，按住蹲伏不会反复切换',function()
+        local s,core,c,h,passive,a,press,tags,input=setup()
+        h['On Stance Key Down'](passive);s:update(c);press(1.2);eq(core.locked,true)
+        c.now=1.28;input.LastTriggeredWorldTime=1.28;input.ElapsedTriggeredTime=.096
+        s:update(c);eq(core.locked,true)
+        press(1.4);eq(core.locked,false);eq(core.rawLB,true);eq(a['Stance Key Down'],true);eq(a.usedExit,nil)
+    end)
+    test('锁定在正常架势结束后维持，破防或处决退出后不自动恢复',function()
+        for _,block in ipairs({'CharacterState.Stand.Break','CharacterState.AbilityState.InSpecialPerform'})do
+            local s,core,c,h,passive,a,press,tags=setup()
+            h['On Stance Key Down'](passive);s:update(c);press(1.2)
+            a.bIsActive=false;h['K2_OnEndAbility'](a);s:update(c);eq(c.asc.resumes,1)
+            tags[block]=1;s:update(c);eq(core.locked,false)
+            a.bIsActive=false;h['K2_OnEndAbility'](a);tags[block]=0;s:update(c);eq(c.asc.resumes,1)
+        end
+    end)
+    test('死亡、同角色读档、计时重置和换图清除锁定及输入状态',function()
+        for _,change in ipairs({'death','world','clock','reload'})do
+            local s,core,c,h,passive,a,press=setup()
+            h['On Stance Key Down'](passive);s:update(c);press(1.2)
+            if change=='death' then c.alive=false
+            elseif change=='world' then c.scope='other'
+            elseif change=='clock' then c.now=.01
+            else h.EndPBZLoadingScreen() end
+            s:update(c);eq(core.locked,false);eq(core.rawLB,false)
+        end
+    end)
+    return rows,count
+end
