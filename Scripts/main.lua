@@ -1,16 +1,44 @@
--- 0.1.3-weakref. Single-key native pursuit validation; auto counter gated.
+-- 0.2.0-window-dev. Opt-in real-counter window with a synthetic test meter.
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
 local Core=dofile(dir..'core.lua');local core=Core.new(cfg)
-local validation=dofile(dir..'pursuit_validation.lua').new(Native,Core,dofile(dir..'bridge.lua'),cfg)
+local Bridge=dofile(dir..'bridge.lua')
+local validation=dofile(dir..'pursuit_validation.lua').new(Native,Core,Bridge,cfg)
+local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg)
+local counter=dofile(dir..'counter_native.lua').new(Native,window)
+local prompt=dofile(dir..'counter_prompt.lua').new(Native)
 RegisterKeyBind(Key.F9,function()
     ExecuteInGameThread(function()
-        local ok,err=pcall(function()validation:request(Native.context())end)
+        local ok,err=pcall(function()
+            local c=Native.context()
+            if window.armed then window:choose(c)else validation:request(c)end
+        end)
         if not ok then Native.log('VALIDATION failed: '..tostring(err))end
     end)
 end)
-local scope,signature,attempts=nil,nil,0
+RegisterKeyBind(Key.F10,function()
+    ExecuteInGameThread(function()
+        local ok,err=pcall(function()
+            assert(counter:install(),'borrowed-force hooks unavailable; equip soft sword and retry')
+            window:arm(Native.context())
+        end)
+        if not ok then Native.log('WINDOW arm failed: '..tostring(err))end
+    end)
+end)
+LoopInGameThreadWithDelay(50,function()
+    if not window.armed then pcall(function()prompt:remove()end);return end
+    local c
+    local ok,err=pcall(function()
+        c=Native.context();window:update(c);Native.update(c)
+    end)
+    if not ok then Native.log('WINDOW update failed: '..tostring(err));window:clear('update failed',c)end
+    if not prompt.failed then
+        local shown,why=pcall(function()prompt:update(c,window:prompt(c),window.core and window.core.window~=nil)end)
+        if not shown then prompt.failed=true;Native.log('WINDOW prompt failed; event logic retained: '..tostring(why));pcall(function()prompt:remove()end)end
+    end
+end)
+local scope,signature,attempts,counterSignature=nil,nil,0,nil
 Native.install() -- bind native equipment writes before the first player loads
 LoopInGameThreadWithDelay(1000,function()
     local ok,err=pcall(function()
@@ -24,6 +52,12 @@ LoopInGameThreadWithDelay(1000,function()
         if attempts>=30 then return end
         attempts=attempts+1
         local hooks=Native.install()
+        local counterOK,counterReady=pcall(function()return counter:install()end)
+        local counterStatus=tostring(counterOK)..'/'..tostring(counterReady)
+        if counterStatus~=counterSignature then
+            counterSignature=counterStatus
+            Native.log('COUNTER hook preflight ok='..tostring(counterOK)..' registered='..tostring(counterReady)..'; triggering still unverified')
+        end
         local edge,known,why=Native.profile(c)
         local status=tostring(hooks)..'/'..tostring(known)..'/'..tostring(edge and edge.id)..'/'..tostring(why)
         if signature~=status then
@@ -38,4 +72,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.1.3-weakref loaded; F9 validates one locked-target pursuit with synthetic energy; execution actors resolve FWeakObjectPtr; automatic counter gameplay disabled')
+Native.log('0.2.0-window-dev loaded; F10 cycles counter-window test 2 segments / 3 segments / off; F9 chooses pursuit when armed, direct validation otherwise; native protection/damage and full gameplay gated')

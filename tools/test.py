@@ -18,6 +18,10 @@ native,native_count=module('tests/pursuit_native_spec.lua')(module('Scripts/purs
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in native.values());count+=native_count
 validation,validation_count=module('tests/pursuit_validation_spec.lua')(module('Scripts/pursuit_validation.lua'),module('Scripts/core.lua'),module('Scripts/bridge.lua'),values)
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in validation.values());count+=validation_count
+window,window_count=module('tests/counter_window_spec.lua')(module('Scripts/counter_window.lua'),module('Scripts/core.lua'),module('Scripts/bridge.lua'),values)
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in window.values());count+=window_count
+counter,counter_count=module('tests/counter_native_spec.lua')(module('Scripts/counter_native.lua'))
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in counter.values());count+=counter_count
 syntax=[]
 for p in (ROOT/'Scripts').glob('*.lua'):
     lua.execute('assert(load(...))',p.read_text('utf-8'));syntax.append(p.name)

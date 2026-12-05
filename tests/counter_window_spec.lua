@@ -1,0 +1,55 @@
+return function(W,C,B,cfg)
+    local rows,count={},0
+    local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
+    local function test(name,fn)local ok,err=pcall(fn);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err)or nil}end
+    local function setup()
+        local c={scope='world',now=1,alive=true};local a={path='Counter',address=1};local target={path='Enemy',address=2};local bullet={path='Bullet',address=3}
+        local n={pursuit={},log=function()end,softSword=function()return true end,
+            ref=function(o)return o and{object=o,path=o.path,address=o.address}end,sameRef=function(r,o)return r and r.object==o end,
+            profile=function()return {id='Martial'},true end,validTarget=function()return true end,restore=function()end}
+        n.activate=function(_,t,e,done)n.done=done;n.token=t;return 'pending'end
+        return W.new(n,C,B,cfg),n,c,a,target,bullet
+    end
+    local function success(s,c,a,t,b)
+        s:begin(c,a,1);s:perfect(c,a,1,t,b);c.now=c.now+.2;s:ended(c,a,1,false)
+    end
+    test('真实完美反击结束前无窗口，结束后同目标且正常追击扣一格',function()
+        local s,n,c,a,t,b=setup();s:arm(c);eq(s.core.energy,200)
+        s:begin(c,a,1);s:perfect(c,a,1,t,b);eq(s.core.window,nil);eq(s:choose(c),false)
+        c.now=2;s:ended(c,a,1,false);eq(s.core.window.target.object,t);eq(s.core.window.tier,2);eq(s.core.window.untilTime,2+cfg.pursuitSeconds)
+        eq(s:choose(c),true);eq(n.token.target.object,t);eq(s.core.energy,200)
+        n.done('started',true);n.done(true,true);eq(s.core.energy,100);eq(s.core.window,nil)
+    end)
+    test('普通失败、取消、错误实例和旧施放不能开启窗口',function()
+        local s,n,c,a,t,b=setup();s:arm(c);s:begin(c,a,1)
+        eq(s:perfect(c,{},1,t,b),false);eq(s:perfect(c,a,2,t,b),false);s:ended(c,a,1,false);eq(s.core.window,nil);eq(s.core.energy,200)
+        s:begin(c,a,2);s:perfect(c,a,2,t,b);s:ended(c,a,2,true);eq(s.core.window,nil);eq(s.core.energy,200)
+    end)
+    test('三段窗口按配置超时，不消费势能；F10循环关闭',function()
+        local s,n,c,a,t,b=setup();s:arm(c);s:arm(c);success(s,c,a,t,b)
+        eq(s.core.window.tier,3);eq(s.core.window.untilTime,c.now+cfg.choiceSeconds)
+        c.now=c.now+cfg.choiceSeconds;s:update(c);eq(s.core.window,nil);eq(s.core.energy,300)
+        eq(s:choose(c),false);s:arm(c);eq(s.armed,false)
+    end)
+    test('未知或无武学武装不冒充具备补偿/追击能力',function()
+        for _,known in ipairs({false,true})do
+            local s,n,c,a,t,b=setup();n.profile=function()return nil,known end;s:arm(c);success(s,c,a,t,b)
+            eq(s.core.window,nil);eq(s.core.energy,200)
+        end
+    end)
+    test('窗口内目标无效、死亡换图换刀均取消且不扣费',function()
+        local s,n,c,a,t,b=setup();s:arm(c);success(s,c,a,t,b);n.validTarget=function()return false end;s:update(c)
+        eq(s.core.window,nil);eq(s.core.energy,200)
+        for _,kind in ipairs({'death','world','weapon'})do
+            s,n,c,a,t,b=setup();s:arm(c);success(s,c,a,t,b)
+            if kind=='death'then c.alive=false elseif kind=='world'then c.scope='other'else n.softSword=function()return false end end
+            s:update(c);eq(s.armed,false);eq(s.core,nil)
+        end
+    end)
+    test('施放开始冻结段位，重复完美和结束不增加收益',function()
+        local s,n,c,a,t,b=setup();s:arm(c);s:begin(c,a,1);s.core.energy=300
+        eq(s:perfect(c,a,1,t,b),true);eq(s:perfect(c,a,1,t,b),false);s:ended(c,a,1,false)
+        eq(s.core.window.tier,2);eq(s:ended(c,a,1,false),false)
+    end)
+    return rows,count
+end

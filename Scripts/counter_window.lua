@@ -1,0 +1,91 @@
+-- Counter-linked window validation. Only its meter is synthetic; begin,
+-- perfect result, target, end and pursuit completion must come from native events.
+-- Native counter protection/damage and automatic energy collection stay gated.
+local M={}
+function M.new(N,C,B,cfg)
+    local s={armed=false,note=''}
+    function s:clear(reason,c)
+        if self.armed then N.restore(c)end
+        self.armed=false;self.cast=nil;self.core=nil;self.bridge=nil;self.note=reason
+        N.log('WINDOW cleared: '..tostring(reason))
+    end
+    function s:arm(c)
+        if not c or not c.alive or not N.softSword(c)then N.log('WINDOW arm rejected: equip SlitheringSword first');return false end
+        if self.cast or N.pursuit.pending then N.log('WINDOW arm rejected: native cast in progress');return false end
+        local tier=self.armed and self.testTier==2 and 3 or not self.armed and 2 or nil
+        if not tier then self:clear('manual off',c);return true end
+        self.armed=true;self.testTier=tier;self.scope=c.scope
+        self.core=C.new(cfg);self.core.scope=c.scope;self.core.now=c.now;self.core.energy=tier*100
+        self.bridge=B.new(self.core,{validTarget=N.validTarget,activate=function(cc,t,edge,done)
+            return N.activate(cc,t,edge,function(completed,valid,reason)
+                done(completed,valid)
+                self.note=completed=='started'and'追击中'or completed==true and'追击完成'or'追击取消'
+                N.log('WINDOW pursuit event='..tostring(completed)..' reason='..tostring(reason)..' synthetic_energy='..self.core.energy)
+            end)
+        end})
+        self.bridge.scope=c.scope;self.note='等待完美借力打力'
+        N.log('WINDOW armed tier='..tier..' synthetic_energy='..self.core.energy..'; native counter protection/damage unchanged')
+        return true
+    end
+    function s:touch(c)
+        if not self.armed then return false end
+        if not c or not c.alive or c.scope~=self.scope or not N.softSword(c)then self:clear('death/world/weapon changed',c);return false end
+        self.core:advance(c.now);return true
+    end
+    function s:begin(c,ability,count)
+        if not self:touch(c)or self.cast or type(count)~='number'then return false end
+        local ref=N.ref(ability);if not ref then return false end
+        local id=ref.path..'@'..ref.address..'/'..count
+        if not self.core:beginCounter(id)then return false end
+        self.cast={ref=ref,count=count,id=id};self.note='借力打力中'
+        N.log('WINDOW counter begin activation='..count..' frozen_tier='..self.core.counter.tier)
+        return true
+    end
+    function s:perfect(c,ability,count,target,bullet)
+        if not self:touch(c)then return false end
+        local cast=self.cast
+        if not cast or cast.count~=count or not N.sameRef(cast.ref,ability)or cast.success then return false end
+        local targetRef,bulletRef=N.ref(target),N.ref(bullet)
+        if not targetRef or not bulletRef then return false end
+        local edge,known,why=N.profile(c)
+        if known~=true or not edge then
+            self.note='武学武装不可用，窗口未开启'
+            N.log('WINDOW perfect rejected: '..tostring(why or'no compatible weapon'));return false
+        end
+        if not self.core:counterSuccess(cast.id,targetRef,true)then return false end
+        cast.success=true;cast.edge=edge;cast.bullet=bulletRef;self.note='完美反击中'
+        N.log('WINDOW counter perfect target='..targetRef.path..' activation='..count..' weapon='..edge.id)
+        return true
+    end
+    function s:ended(c,ability,count,cancelled)
+        if not self:touch(c)then return false end
+        local cast=self.cast
+        if not cast or cast.count~=count or not N.sameRef(cast.ref,ability)then return false end
+        self.cast=nil;self.bridge.edge=cast.edge
+        local result=self.core:finishCounter(cast.id,cancelled)
+        if self.core.window then self.note='追击窗口';N.log('WINDOW opened tier='..self.core.window.tier..' target='..self.core.window.target.path..' seconds='..(self.core.window.untilTime-c.now))
+        else self.note=cancelled and'反击取消'or cast.success and'反击完成（本段位无追击窗口）'or'未触发完美借力打力'end
+        return result
+    end
+    function s:choose(c)
+        if not self:touch(c)then return false end
+        local accepted=self.bridge:choice(c,'pursuit')
+        if not accepted then N.log('WINDOW pursuit rejected: no valid unexpired choice')end
+        return accepted
+    end
+    function s:update(c)
+        if not self:touch(c)then return end
+        local w=self.core.window
+        if w and not self.core.selection and not N.validTarget(c,w.target)then
+            self.core.window=nil;self.note='目标失效，追击取消';N.log('WINDOW target invalid; no fee')
+        elseif not w and not self.cast and self.note=='追击窗口'then self.note='窗口已结束，势能保留'end
+    end
+    function s:prompt(c)
+        if not self.armed then return ''end
+        local core=self.core;local w=core.window
+        local message=w and not core.selection and string.format('追击 [F9]  %.1fs',math.max(0,w.untilTime-c.now))or self.note
+        return string.format('追击窗口测试 · 势能 %.0f/300\n%s',core.energy,message)
+    end
+    return s
+end
+return M
