@@ -1,0 +1,182 @@
+-- Pure event reducer. Native object access belongs to the adapter, never here.
+local M={CAPACITY=300,SEGMENT=100}
+local gains={guard='gainPerfectGuard',dodge='gainPerfectDodge',blue='gainPerfectBlue',red='gainPerfectRed'}
+local function clamp(v,a,b)return math.max(a,math.min(b,v))end
+function M.new(config)
+    local s={cfg=config,generation=0,sequence=0}
+    function s:reset(reason,scope)
+        self.generation=self.generation+1;self.scope=scope;self.reason=reason
+        self.mode='purple';self.energy=0;self.locked=false;self.rawLB=false
+        self.counter=nil;self.window=nil;self.selection=nil;self.protected=false
+        self.charge=0;self.pending=0;self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil
+        self.awards={};self.awardQueue={};self.groups={};self.groupCount=0;self.reserved=0
+        self.executions={};self.now=0
+    end
+    function s:stanceToggle(crouchPressed,eligible)
+        if not eligible or not crouchPressed then return false end
+        if self.locked then self.locked=false;return true end
+        if self.rawLB then self.locked=true;return true end
+        return false
+    end
+    function s:interruptStance()self.locked=false end
+    function s:wantsStance()return self.locked or self.rawLB end
+    function s:tier()return math.floor((self.energy+1e-8)/100)end
+    function s:award(kind,eventId,borrowedForce)
+        local key=gains[kind]
+        if not key or not eventId or borrowedForce or self.mode~='purple' or self.awards[eventId]then return false end
+        self.awards[eventId]=true;self.awardQueue[#self.awardQueue+1]=eventId
+        if #self.awardQueue>256 then self.awards[table.remove(self.awardQueue,1)]=nil end
+        self.energy=clamp(self.energy+self.cfg[key],0,300);return true
+    end
+    function s:beginCounter(castId)
+        if not castId or self.mode~='purple' or self.counter or self.window or self.selection then return false end
+        self.counter={id=castId,tier=self:tier(),success=false};return true
+    end
+    function s:counterSuccess(castId,target,hasEdge)
+        local c=self.counter
+        if not c or c.id~=castId or c.success or c.tier<1 then return false end
+        c.success=true;c.target=target;c.hasEdge=hasEdge==true;self.protected=true;return true
+    end
+    function s:counterDamageMultiplier(castId)
+        local c=self.counter
+        return c and c.id==castId and c.success and c.tier>=2 and not c.hasEdge and self.cfg.noEdgeCounterMultiplier or 1
+    end
+    function s:finishCounter(castId,cancelled)
+        local c=self.counter;if not c or c.id~=castId then return false end
+        self.protected=false;self.counter=nil
+        if cancelled or not c.success then return false end
+        if c.tier==1 or not c.hasEdge then self.energy=math.max(0,self.energy-100);return true end
+        local duration=c.tier==3 and self.cfg.choiceSeconds or self.cfg.pursuitSeconds
+        self.window={tier=c.tier,target=c.target,untilTime=self.now+duration};return true
+    end
+    -- Two-phase route transaction: request reserves choice; only accepted native
+    -- activation commits it. Failure preserves the original, unextended deadline.
+    function s:requestChoice(kind,targetValid,weapon)
+        local w=self.window
+        if not w or self.selection or self.now>=w.untilTime then return end
+        if kind~='pursuit'and kind~='red'and kind~='blue'then return end
+        if kind~='pursuit'and(w.tier~=3 or self.energy<300)then return end
+        if kind=='pursuit'and not targetValid then self.window=nil;return end
+        if kind=='blue'and(not weapon or weapon=='SlitheringSword')then return end
+        self.sequence=self.sequence+1
+        local t={id=self.sequence,kind=kind,target=w.target,weapon=weapon,generation=self.generation,window=w}
+        self.selection=t;return t
+    end
+    function s:confirmChoice(token,accepted)
+        if not token or self.selection~=token or token.generation~=self.generation then return false end
+        if not accepted then self.selection=nil;return false end
+        self.window=nil
+        if token.kind=='pursuit'then self.mode='pursuit';return true end
+        self.selection=nil;self.charge=0;self.boundWeapon=token.weapon
+        if token.kind=='red'then self.mode='red_dance';self.pending=0
+        else self.mode='blue_pending';self.pending=self.cfg.pendingSeconds end
+        return true
+    end
+    function s:finishPursuit(token,completed,targetValid)
+        if self.mode~='pursuit'or self.selection~=token or token.generation~=self.generation then return false end
+        if completed and targetValid then self.energy=math.max(0,self.energy-100)end
+        self.selection=nil;self.mode='purple';return true
+    end
+    function s:finishDance(completed)
+        if self.mode~='red_dance'then return false end
+        self.mode=completed and'red_pending'or'purple';self.pending=completed and self.cfg.pendingSeconds or 0;return true
+    end
+    local function pending(s)return s.mode=='red_pending'or s.mode=='blue_pending'end
+    function s:setLB(down)
+        down=down==true;if down==self.rawLB then return end
+        self.rawLB=down
+        if not down and pending(self)and self.energy>=300 and self.charge>=1 then
+            self.mode='gold';self.goldLeft=3;self.goldUntil=self.now+self.cfg.goldActiveSeconds
+            self.energy=300;self.charge=0;self.pending=0;self.boundWeapon=nil
+        end
+    end
+    function s:attack(weapon,isSwitch,eligible)
+        if not eligible then return false end
+        if pending(self)then
+            if self.rawLB and self.energy>=300 then return false end
+            if isSwitch then return false end
+            if self.mode=='red_pending'and weapon=='SlitheringSword'then self.mode='red_active'
+            elseif self.mode=='blue_pending'and weapon==self.boundWeapon then self.mode='blue_active'
+            else return false end
+            self.charge=0;self.pending=0;return true
+        end
+        return false
+    end
+    function s:switchWeapon(weapon)
+        if self.mode=='gold'then return end
+        if self.mode=='blue_pending'or self.mode=='blue_active'or self.mode=='red_active'or self.mode=='red_pending'or self.mode=='red_dance'then
+            self:clearColor('weapon changed');return
+        end
+    end
+    function s:clearColor(reason)
+        self.mode='purple';self.energy=0;self.charge=0;self.pending=0
+        self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.reason=reason
+    end
+    function s:execution(id)
+        self:interruptStance()
+        if self.mode~='red_active'or not id or self.executions[id]then return false end
+        self.executions[id]=true;self.energy=math.min(300,self.energy+3*self.cfg.executionRestorePercent);return true
+    end
+    -- Exact hit-group ID must be supplied by native execution/segment lifetime.
+    -- Never infer grouping from time, damage channel, or the enemy identity.
+    function s:planHit(groupId,weapon,eligible,isCounter,castId)
+        if not groupId then return end
+        local old=self.groups[groupId];if old then return old end
+        if self.groupCount>=128 then return end -- bounded, fail closed
+        local g={id=groupId,generation=self.generation,hp=1,shachi=1,committed=false,eligible=eligible==true}
+        if g.eligible then
+            if self.mode=='gold'and self.now<self.goldUntil and self.goldLeft-self.reserved>0 then
+                g.gold=true;g.hp=self.cfg.goldMultiplier;g.shachi=self.cfg.goldMultiplier
+                self.reserved=self.reserved+1
+            elseif(self.mode=='blue_active'or self.mode=='blue_pending')and weapon==self.boundWeapon
+                and not(self.mode=='blue_pending'and self.rawLB and self.energy>=300)then
+                g.hp=self.cfg.blueHealthMultiplier;g.shachi=self.cfg.blueShachiMultiplier
+            end
+            if isCounter then g.hp=g.hp*self:counterDamageMultiplier(castId)end
+        end
+        self.groups[groupId]=g;self.groupCount=self.groupCount+1;return g
+    end
+    function s:confirmHit(groupId,effective)
+        local g=self.groups[groupId]
+        if not g or g.generation~=self.generation or g.committed or not effective then return false end
+        g.committed=true
+        if g.gold then
+            self.reserved=self.reserved-1;self.goldLeft=math.max(0,self.goldLeft-1)
+            if self.mode=='gold'then
+                self.energy=self.goldLeft*100
+                if self.goldLeft==0 then self:clearColor('gold spent')end
+            end
+        end
+        return true
+    end
+    function s:closeHit(groupId)
+        local g=self.groups[groupId];if not g then return end
+        if g.gold and not g.committed then self.reserved=self.reserved-1 end
+        self.groups[groupId]=nil;self.groupCount=self.groupCount-1
+    end
+    function s:advance(now)
+        assert(type(now)=='number'and now==now and now<math.huge,'finite game time required')
+        if now<self.now then self:reset('time discontinuity',self.scope);self.now=now;return end
+        local dt=now-self.now;self.now=now
+        if self.window and now>=self.window.untilTime and not self.selection then self.window=nil end
+        if pending(self)then
+            if self.rawLB and self.energy>=300 then self.charge=math.min(1,self.charge+dt/self.cfg.goldChargeSeconds)
+            else
+                self.charge=math.max(0,self.charge-dt/self.cfg.goldRecedeSeconds)
+                self.pending=math.max(0,self.pending-dt)
+                if self.pending==0 then self.mode='purple';self.charge=0;self.boundWeapon=nil end
+            end
+        elseif self.mode=='red_active'or self.mode=='blue_active'then
+            local seconds=self.mode=='red_active'and self.cfg.redDrainSeconds or self.cfg.blueDrainSeconds
+            self.energy=math.max(0,self.energy-300*dt/seconds)
+            if self.energy==0 then self:clearColor('drained')end
+        elseif self.mode=='gold'and now>=self.goldUntil then self:clearColor('gold timeout')end
+    end
+    function s:buffs(weapon)
+        local red=self.mode=='red_active'and weapon=='SlitheringSword'
+        return {speed=red and self.cfg.redSpeedMultiplier or 1,cost=red and self.cfg.redShachiCostMultiplier or 1,
+            armor=self.protected,taken=self.protected and self.cfg.counterTakenMultiplier or 1}
+    end
+    s:reset('startup');return s
+end
+return M

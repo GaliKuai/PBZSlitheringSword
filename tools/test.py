@@ -1,0 +1,26 @@
+from pathlib import Path
+import sys,json,datetime
+ROOT=Path(__file__).resolve().parents[1]
+# Standalone users may install lupa; this workstation already has an isolated copy.
+runtime=ROOT.parents[1]/'tools/llm-p0-test-runtime'
+if runtime.exists():sys.path.insert(0,str(runtime))
+from lupa.lua54 import LuaRuntime
+lua=LuaRuntime(unpack_returned_tuples=True)
+def module(p):return lua.execute((ROOT/p).read_text('utf-8'))
+cfg=module('Scripts/config.lua');values=cfg.load('missing',lua.eval('function()return nil end'),lua.eval('function()end'))
+results,count=module('tests/core_spec.lua')(module('Scripts/core.lua'),values)
+rows=[dict(name=r['name'],passed=r['passed'],error=r['error']) for r in results.values()]
+boundary,boundary_count=module('tests/bridge_spec.lua')(module('Scripts/core.lua'),module('Scripts/bridge.lua'),values)
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in boundary.values());count+=boundary_count
+syntax=[]
+for p in (ROOT/'Scripts').glob('*.lua'):
+    lua.execute('assert(load(...))',p.read_text('utf-8'));syntax.append(p.name)
+for text in ['[]','null','{"x":1,"x":2}','{"gainPerfectGuard":1,}','{"gainPerfectGuard":true}','{"gainPerfectGuard":1e999}']:
+    got=cfg.load('fixture',lua.eval('function(x)return function()return x end end')(text),lua.eval('function()end'))
+    assert got['gainPerfectGuard']==25
+out=dict(passed=all(r['passed'] for r in rows),scenarios=len(rows),assertions=count,config_checks=6,syntax=syntax,results=rows)
+(ROOT/'artifacts').mkdir(exist_ok=True);(ROOT/'artifacts/core-test.json').write_text(json.dumps(out,ensure_ascii=False,indent=2)+'\n','utf-8')
+print(json.dumps({k:v for k,v in out.items() if k!='results'},ensure_ascii=True))
+for r in rows:
+    if not r['passed']:print(json.dumps(r,ensure_ascii=True))
+sys.exit(0 if out['passed'] else 1)

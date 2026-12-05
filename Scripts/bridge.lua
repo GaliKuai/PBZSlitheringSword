@@ -1,0 +1,87 @@
+-- The native boundary is deliberately capability based: a registered callback
+-- is not evidence that a native operation has been implemented or validated.
+local M={}
+function M.new(core,native)
+    local b={core=core,native=native,scope=nil,casts={},pending={},stopped=false}
+    local function need(name)assert(type(native[name])=='function','missing native contract: '..name);return native[name]end
+    function b:clear(reason,scope)
+        need('restore')()
+        self.casts={};self.pending={};self.scope=scope;core:reset(reason,scope)
+    end
+    function b:tick(c)
+        if self.stopped then return end
+        if not c or not c.alive then
+            if self.scope then self:clear('death or world unavailable')end;return
+        end
+        if self.scope~=c.scope then self:clear('world or player changed',c.scope);core.now=c.now end
+        core:advance(c.now)
+        if c.breaking or c.executing then core:interruptStance()end
+        core:setLB(c.rawLB)
+        core:stanceToggle(c.crouchPressed,c.softSword and not c.breaking and not c.executing)
+        need('stance')(c,core.locked,core.rawLB)
+        need('effects')(c,core:buffs(c.weapon))
+        need('hud')(c,core)
+    end
+    function b:counterBegin(c,ability,id)
+        if self.stopped or not c.softSword or c.scope~=self.scope then return false end
+        if not need('counterReady')(c)then return false end
+        if not core:beginCounter(id)then return false end
+        self.casts[id]={ability=ability,scope=c.scope};return true
+    end
+    function b:perfectCounter(c,id,target)
+        local cast=self.casts[id];if not cast or cast.scope~=c.scope then return false end
+        -- Entry readiness must include guaranteed interruption and protection,
+        -- rather than declaring a successful enhanced counter with no effects.
+        local edge,resolved=need('usableEdge')(c,target)
+        if resolved~=true then return false end -- unknown is not "no edge"
+        if not core:counterSuccess(id,target,edge~=nil)then return false end
+        cast.edge=edge;cast.target=target
+        local ok,err=pcall(function()need('interrupt')(c,id,target);need('effects')(c,core:buffs(c.weapon))end)
+        if not ok then self.stopped=true;self:clear('native counter failure');error(err)end
+        return true
+    end
+    function b:counterEnd(c,id,cancelled)
+        local cast=self.casts[id];if not cast or cast.scope~=c.scope then return false end
+        self.edge=cast.edge;self.casts[id]=nil
+        local result=core:finishCounter(id,cancelled);need('effects')(c,core:buffs(c.weapon));return result
+    end
+    function b:choice(c,kind,weapon)
+        if c.scope~=self.scope then return false end
+        local w=core.window;local target=w and w.target
+        local valid=target and need('validTarget')(c,target,core.cfg.pursuitRange)
+        local t=core:requestChoice(kind,valid,weapon);if not t then return false end
+        -- The native activation may call back synchronously. Queue completion
+        -- until confirmChoice has committed the corresponding state transition.
+        self.pending[t.id]={token=t,scope=c.scope,arming=true}
+        local ok,accepted=pcall(need('activate'),c,t,self.edge,function(completed,targetValid)
+            local p=self.pending[t.id];if not p or p.scope~=self.scope then return end
+            if p.arming then p.result={completed,targetValid};return end
+            self:choiceEnd(t,completed,targetValid)
+        end)
+        core:confirmChoice(t,ok and accepted==true)
+        local p=self.pending[t.id]
+        if not ok or accepted~=true then self.pending[t.id]=nil;return false end
+        p.arming=false
+        if p.result then self:choiceEnd(t,p.result[1],p.result[2])end
+        return true
+    end
+    function b:choiceEnd(t,completed,targetValid)
+        if not self.pending[t.id]then return end
+        self.pending[t.id]=nil
+        if t.kind=='pursuit'then core:finishPursuit(t,completed,targetValid)
+        elseif t.kind=='red'then core:finishDance(completed)end
+    end
+    function b:damageBegin(c,segment,weapon,eligible,isCounter,castId)
+        if self.stopped or c.scope~=self.scope or not need('damageReady')(c)then return end
+        local plan=core:planHit(segment,weapon,eligible,isCounter,castId)
+        if plan then need('damage')(c,segment,plan.hp,plan.shachi)end
+        return plan
+    end
+    function b:damageEnd(c,segment,actualDamage)
+        if c.scope~=self.scope then return false end
+        return core:confirmHit(segment,type(actualDamage)=='number'and actualDamage>0)
+    end
+    function b:segmentEnd(c,segment)if c.scope==self.scope then core:closeHit(segment)end end
+    return b
+end
+return M
