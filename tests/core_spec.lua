@@ -7,9 +7,10 @@ return function(C,config)
     local function window(s,tier,edge)
         s.energy=tier*100;eq(s:beginCounter('c'),true);eq(s:counterSuccess('c','enemy',edge),true);s:finishCounter('c',false)
     end
-    local function red(s)window(s,3,true);local t=s:requestChoice('red',true);s:confirmChoice(t,true);s:finishDance(true)end
+    local function dance(s)window(s,3,true);local t=s:requestChoice('red',true);s:confirmChoice(t,true)end
+    local function red(s)dance(s);s:finishDance(true)end
     local function blue(s)window(s,3,true);local t=s:requestChoice('blue',true,'Tang');s:confirmChoice(t,true)end
-    local function gold(s)red(s);s:setGoldInput(true);s:advance(config.goldChargeSeconds);s:setGoldInput(false)end
+    local function gold(s)dance(s);s:setGoldInput(true);s:advance(config.goldChargeSeconds);s:setGoldInput(false)end
     test('锁定不伪造LB，解锁保留实际防御',function()
         local s=fresh();eq(s:updateStanceLock(0,true),false);s:setLB(true)
         eq(s:updateStanceLock(0,true),false);eq(s:updateStanceLock(.499,true),false);eq(s:updateStanceLock(.5,true),true)
@@ -78,13 +79,20 @@ return function(C,config)
     test('红蓝待启动均在两秒到期回紫，保留原有势能',function()
         for _,route in ipairs({{red,'red_pending'},{blue,'blue_pending'}}) do
             local s=fresh();route[1](s);near(s.pending,2)
-            s:advance(1.99);eq(s.mode,route[2]);eq(s:canChargeGold(),true)
+            s:advance(1.99);eq(s.mode,route[2]);eq(s:canChargeGold(),route[1]==blue)
             s:advance(2);eq(s.mode,'purple');eq(s.energy,300);eq(s:canChargeGold(),false)
         end
     end)
-    test('充金暂停剩余倒计时，提前松开恢复剩余时间',function()
-        local s=fresh();red(s);s:advance(1.7);near(s.pending,.3);s:setGoldInput(true);s:advance(1.8)
+    test('蓝色充金暂停剩余倒计时，提前松开恢复剩余时间',function()
+        local s=fresh();blue(s);s:advance(1.7);near(s.pending,.3);s:setGoldInput(true);s:advance(1.8)
         near(s.pending,.3);s:setGoldInput(false);s:advance(1.9);near(s.pending,.2);s:advance(2.11);eq(s.mode,'purple')
+    end)
+    test('剑舞收招半秒后清空满蓄，继续按住也可接红色攻击',function()
+        local s=fresh();dance(s);s:setGoldInput(true);s:advance(3);s:finishDance(true)
+        s:advance(3.499);eq(s:canChargeGold(),true);eq(s.charge,1)
+        s:advance(3.51);eq(s:canChargeGold(),false);eq(s.charge,0);near(s.pending,1.99)
+        eq(s:attack('SlitheringSword',false,true),true);eq(s.mode,'red_active')
+        eq(s:setGoldInput(false),false)
     end)
     test('原生防御输入在连招中充金，充满可无限保持并暂缓红蓝增益',function()
         local s=fresh();blue(s);s:setGoldInput(true);s:advance(50);eq(s.charge,1);eq(s.mode,'blue_pending')

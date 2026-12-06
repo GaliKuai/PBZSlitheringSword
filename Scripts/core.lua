@@ -1,6 +1,7 @@
 -- Pure event reducer. Native object access belongs to the adapter, never here.
 local M={CAPACITY=300,SEGMENT=100}
 local STANCE_LOCK_SECONDS=.5
+local RED_GOLD_WINDOW_SECONDS=.5
 local GOLD_HIT_COOLDOWN=.3
 local gains={guard='gainPerfectGuard',dodge='gainPerfectDodge',blue='gainPerfectBlue',red='gainPerfectRed'}
 local function clamp(v,a,b)return math.max(a,math.min(b,v))end
@@ -17,6 +18,7 @@ function M.new(config)
         self.mode='purple';self.energy=0;self:resetStanceInput()
         self.counter=nil;self.window=nil;self.selection=nil;self.pursuitPayment=nil;self.protected=false
         self.charge=0;self.pending=0;self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.blueSwitchCasting=nil
+        self.redGoldUntil=nil
         self.goldNextSpendAt=0
         self.goldInputHeld=false
         self.awards={};self.awardQueue={};self.groups={};self.groupCount=0
@@ -167,12 +169,16 @@ function M.new(config)
     function s:finishDance(completed)
         if self.mode~='red_dance'then return false end
         if not completed then self.charge=0;self.goldInputHeld=false end
-        self.mode=completed and'red_pending'or'purple';self.pending=completed and self.cfg.pendingSeconds or 0;return true
+        self.mode=completed and 'red_pending' or 'purple'
+        self.pending=completed and self.cfg.pendingSeconds or 0
+        self.redGoldUntil=completed and self.now+RED_GOLD_WINDOW_SECONDS or nil
+        return true
     end
     local function pending(s)return s.mode=='red_pending'or s.mode=='blue_pending'end
     function s:canChargeGold()
         return self.goldRuntimeReady~=false and self.energy>=M.CAPACITY
-            and (pending(self) or self.mode=='red_dance')
+            and (self.mode=='red_dance' or self.mode=='blue_pending'
+                or self.mode=='red_pending' and self.now<self.redGoldUntil)
     end
     function s:goldHeld()
         return self.goldInputHeld
@@ -214,6 +220,7 @@ function M.new(config)
     function s:clearColor(reason)
         self.mode='purple';self.energy=0;self.charge=0;self.pending=0
         self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.reason=reason;self.blueSwitchCasting=nil
+        self.redGoldUntil=nil
         self.goldNextSpendAt=0
         self.goldInputHeld=false
     end
@@ -275,16 +282,25 @@ function M.new(config)
     function s:advance(now)
         assert(type(now)=='number'and now==now and now<math.huge,'finite game time required')
         if now<self.now then self:reset('time discontinuity',self.scope);self.now=now;return end
-        local dt=now-self.now;self.now=now
+        local dt=now-self.now
+        local charging=self:canChargeGold() and self:goldHeld()
+        self.now=now
         if self.window and now>=self.window.untilTime and not self.selection then
             self:settlePursuitPayment(self.window,false)
             self.window=nil
         end
         if pending(self) or self.mode=='red_dance' then
-            if self:canChargeGold() and self:goldHeld() then self.charge=math.min(1,self.charge+dt/self.cfg.goldChargeSeconds)
+            local idleTime=charging and 0 or dt
+            if self.mode=='red_pending' and now>=self.redGoldUntil then
+                self.charge=0
+                if charging then idleTime=now-self.redGoldUntil end
+            elseif charging then
+                self.charge=math.min(1,self.charge+dt/self.cfg.goldChargeSeconds)
             else
                 self.charge=math.max(0,self.charge-dt/self.cfg.goldRecedeSeconds)
-                if pending(self) and not self.blueSwitchCasting then self.pending=math.max(0,self.pending-dt) end
+            end
+            if pending(self) and not self.blueSwitchCasting then
+                self.pending=math.max(0,self.pending-idleTime)
                 if pending(self) and self.pending==0 then
                     self.reason=self.mode=='red_pending' and 'red pending timeout' or 'blue pending timeout'
                     self.mode='purple';self.charge=0;self.boundWeapon=nil
