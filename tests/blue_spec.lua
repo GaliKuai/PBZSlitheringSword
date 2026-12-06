@@ -27,6 +27,9 @@ return function(Blue,Core,cfg)
             GetChangeWeaponAbilityWeapon=function(_,_,tag,config,index)
                 tag.OutSlotTag=MAIN;config.WeaponConfig=other;index.Index=1
             end,
+            GetAbilityWeapon=function(_,ability,tag,_,config,index)
+                tag.OutSlotTag=ability.mappedSlot;config.WeaponConfig=ability.mappedWeapon;index.Index=ability.mappedIndex
+            end,
         }
         local state=Core.new(cfg)
         state:reset('fixture',c.scope)
@@ -49,7 +52,7 @@ return function(Blue,Core,cfg)
             sameRef=function(r,o)return r~=nil and r.object==o end,
             text=function(x)return x end,context=function()return c end,
             log=function(line)h.logs[#h.logs+1]=line end,
-            find=function(path)return{GetFunctionFlags=function()
+            find=function(path)return{path=path,GetFunctionFlags=function()
                 return (path==PHASE or path:find(':K2_',1,true)) and 0 or 0x400
             end}end,
         }
@@ -65,16 +68,17 @@ return function(Blue,Core,cfg)
             self.slots[index]=config
             self.hooks[WEAPONS..'SetSlotWeapon'].post(component,MAIN,index,config)
         end
-        local function ability(name,source)
+        local function ability(name,source,root,base)
             local timeline={GetFName=function()return h.failed and 'Failed' or 'Main' end}
             local a={bIsActive=true,ActivationCount=5,avatar=c.pawn,timeline=timeline,config=source or other}
             function a:GetAvatarActorFromActorInfo()return self.avatar end
             function a:GetClass()
-                return {path='/PBZCombatAsset/ActorData/Players/Hun/Abilities/Other/Attack/GA_Hun_Other_'..name..
-                    '.GA_Hun_Other_'..name..'_C'}
+                local weapon=root or 'Other/Attack'
+                local asset='GA_Hun_'..weapon:match('^[^/]+')..'_'..name
+                return {path='/PBZCombatAsset/ActorData/Players/Hun/Abilities/'..weapon..'/'..asset..'.'..asset..'_C'}
             end
             function a:GetCurrentSourceObject()return self.config end
-            function a:IsA()return false end
+            function a:IsA(class)return base and class.path:match('%.([^%.]+)_C$')==base end
             function a:GetPlayTimelineTask()return {Timeline=timeline} end
             return a
         end
@@ -99,6 +103,9 @@ return function(Blue,Core,cfg)
         end
         h.c=c;h.blue=blue;h.state=state;h.other=other;h.sword=sword
         h.attack=ability('A1');h.switch=ability('SWT');h.wrong=ability('A1',sword)
+        h.blackAttack=ability('A',other,'HeiMoShang','BP_LightAttack_Base')
+        h.blackDash=ability('Dash',other,'HeiMoShang')
+        h.mainSlot=MAIN
         return h
     end
     test('真实主槽切换才确认转蓝，再切刀立刻取消',function()
@@ -138,16 +145,41 @@ return function(Blue,Core,cfg)
         h.c.now=1.4
         h:nativeSwitchEvent('K2_ActivateAbility',h.switch)
         h.c.now=3;h.blue:update(h.c)
-        eq(h.state.mode,'blue_pending');eq(h.state.energy,300);eq(h.state.pending,cfg.pendingSeconds)
+        eq(h.state.mode,'blue_pending');eq(h.state.energy,300);eq(h.state.pending,cfg.bluePendingSeconds)
         eq(h:damage(h.switch).PhysicalDamage,20)
         h:nativeSwitchEvent('K2_OnEndAbility',h.wrong)
         h.c.now=4;h.blue:update(h.c)
-        eq(h.state.pending,cfg.pendingSeconds)
+        eq(h.state.pending,cfg.bluePendingSeconds)
         h:nativeSwitchEvent('K2_OnEndAbility',h.switch)
         h.c.now=4.9;h.blue:update(h.c)
         eq(h.state.mode,'blue_pending')
-        h.c.now=5.01;h.blue:update(h.c)
+        h.c.now=4+cfg.bluePendingSeconds+.01;h.blue:update(h.c)
         eq(h.state.mode,'purple');eq(h.state.energy,300)
+    end)
+    test('黑魔伤根目录轻击按继承识别并吃同招倍率，排除非攻击',function()
+        local h=setup();h:change(1,1,true)
+        h:nativeSwitchEvent('K2_ActivateAbility',h.switch)
+        h.c.now=3
+        h:nativeSwitchEvent('K2_OnEndAbility',h.switch)
+        h.c.now=4.1
+        h:phase(h.blackDash)
+        eq(h.state.mode,'blue_pending')
+        h:phase(h.blackAttack)
+        eq(h.state.mode,'blue_active');eq(h.state.energy,300)
+        eq(h:damage(h.blackAttack).PhysicalDamage,20)
+        eq(h:damage(h.blackDash).PhysicalDamage,10)
+    end)
+    test('缺少武器来源时按原生主槽归属核对攻击',function()
+        local h=setup();h:change(1,1,true)
+        local a=h.blackAttack
+        a.config=nil;a.mappedWeapon=h.other;a.mappedIndex=1
+        a.mappedSlot={TagName='Weapon.Slot.Shachi'};h:phase(a)
+        eq(h.state.mode,'blue_pending')
+        a.mappedSlot=h.mainSlot;a.mappedWeapon=h.sword;h:phase(a)
+        eq(h.state.mode,'blue_pending')
+        a.mappedWeapon=h.other;h:phase(a)
+        eq(h.state.mode,'blue_active')
+        eq(h:damage(a).AngerDamage,6)
     end)
     test('蒙太奇交接兼容取消，预输入普通攻击直接进入蓝色衰减',function()
         local h=setup();h:change(1,1,true)
@@ -169,7 +201,7 @@ return function(Blue,Core,cfg)
         h.blue:update(h.c);eq(h.state.mode,'blue_active')
         h:replace(1,h.other);eq(h.state.mode,'blue_active')
         h:replace(0,{});eq(h.state.mode,'purple')
-        local a=setup();a:change(1,1,true);a.c.now=a.c.now+cfg.pendingSeconds;a.blue:update(a.c)
+        local a=setup();a:change(1,1,true);a.c.now=a.c.now+cfg.bluePendingSeconds;a.blue:update(a.c)
         eq(a.state.mode,'purple');eq(a.state.energy,300);eq(a.blue:activeState(),nil)
         local b=setup();b:change(1,1,true);b:phase(b.attack)
         eq(b.state.mode,'blue_active');b.c.alive=false;b.blue:update(b.c);eq(b.state.energy,0)

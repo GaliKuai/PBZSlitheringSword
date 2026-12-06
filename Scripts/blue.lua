@@ -4,6 +4,10 @@ local MAIN='Weapon.Slot.Main'
 local PHASE='/MagCombatAbilities/Actions/GAAction_ActionPhase.GAAction_ActionPhase_C:Received_ActionBegin'
 local ATTACK_DATA='/Script/SGameCombatSystem.BulletAttackModule:GetModifiedAttackData'
 local BASE='/PBZCombatAsset/Prototypes/Abilities/Base/'
+local ATTACK_BASES={
+    'BP_LightAttack_Base','BP_HeavyAttack_Base','BP_LightAttack_Air_Base',
+    'BP_HeavyAttack_Air_Base','BP_LightAttack_AirLand_Base','BP_CombatArt_Base',
+}
 local SWITCH_CLASSES={
     BASE..'BP_SwitchAttack_Base.BP_SwitchAttack_Base_C',
     BASE..'BP_SwitchAttack_SimpleAir_Base.BP_SwitchAttack_SimpleAir_Base_C',
@@ -14,7 +18,7 @@ local SWORD='/PBZCombatAsset/ActorData/Players/Hun/Weapon/SlitheringSword/Weapon
 local DAMAGE_TAGS={'Damage.Attack.Target.PhysicalDamage','Damage.Attack.Target.ElementDamage','Damage.Attack.Target.AngerDamage'}
 
 function M.new(N,window)
-    local s={hooks={},callbacks={}}
+    local s={hooks={},callbacks={},attackBases={}}
     local mainTag
     local function configAt(component,index)
         if index~=0 and index~=1 then return end
@@ -133,16 +137,26 @@ function M.new(N,window)
         if not path or not path:match('^/PBZCombatAsset/ActorData/Players/Hun/Abilities/') then return end
         local switch=(s.groundSwitch and ability:IsA(s.groundSwitch))
             or (s.airSwitch and ability:IsA(s.airSwitch))
+            or (s.defaultSwitch and ability:IsA(s.defaultSwitch))
             or path:match('%.GA_Hun_[^%.]+_SWT[%w_]*_C$')~=nil
-        if not switch and not path:match('/Abilities/[^/]+/Attack/') then return end
+        if not switch and not path:match('/Abilities/[^/]+/Attack/') then
+            local attack=false
+            for _,base in ipairs(s.attackBases) do
+                if ability:IsA(base) then attack=true;break end
+            end
+            if not attack then return end
+        end
         local config=N.object(ability:GetCurrentSourceObject())
         if not N.sameRef(binding.config,config) then
-            if not switch then return end
-            -- Switch abilities can have no source object until the switch commits.
+            if not switch and N.valid(config) then return end
             local component=N.resolve(binding.component)
             if not component then return end
             local outTag,outConfig,outIndex={},{},{}
-            component:GetChangeWeaponAbilityWeapon(ability,outTag,outConfig,outIndex)
+            if switch then
+                component:GetChangeWeaponAbilityWeapon(ability,outTag,outConfig,outIndex)
+            else
+                component:GetAbilityWeapon(ability,outTag,{},outConfig,outIndex)
+            end
             local slot=outTag.OutSlotTag
             if not slot or N.text(slot.TagName)~=MAIN or outIndex.Index~=binding.index
                 or not N.sameRef(binding.config,N.object(outConfig.WeaponConfig)) then return end
@@ -156,7 +170,7 @@ function M.new(N,window)
         binding.switchObserved=true
         binding.switchCast={ability=ref,activation=ability.ActivationCount}
         binding.state.blueSwitchCasting=true
-        binding.state.pending=binding.state.cfg.pendingSeconds
+        binding.state.pending=binding.state.cfg.bluePendingSeconds
         N.log('BLUE switch attack started activation='..ability.ActivationCount..' move='..N.path(ability:GetClass()))
     end
     local function switchAttackStarted(context)
@@ -227,8 +241,9 @@ function M.new(N,window)
             end
         end
         for _,change in ipairs(changes) do change.value:set(change.amount) end
-        if #changes>0 and not binding.loggedDamage then
-            binding.loggedDamage=true
+        binding.loggedDamage=binding.loggedDamage or {}
+        if #changes>0 and not binding.loggedDamage[kind] then
+            binding.loggedDamage[kind]=true
             N.log(('BLUE attack data scaled channels=%d hp=x%g shachi=x%g move=%s'):format(
                 #changes,hp,shachi,N.path(ability:GetClass())))
         end
@@ -270,6 +285,12 @@ function M.new(N,window)
         mainTag=mainTag or {TagName=FName(MAIN)}
         self.groundSwitch=self.groundSwitch or N.find(SWITCH_CLASSES[1])
         self.airSwitch=self.airSwitch or N.find(SWITCH_CLASSES[2])
+        self.defaultSwitch=self.defaultSwitch or N.find(SWITCH_CLASSES[3])
+        self.attackBases={}
+        for _,name in ipairs(ATTACK_BASES) do
+            local class=N.find(BASE..name..'.'..name..'_C')
+            if class then self.attackBases[#self.attackBases+1]=class end
+        end
         local switching=hook(WEAPONS..'SetCurrentWeapon',true,switchBefore,switchAfter)
         local replacement=hook(WEAPONS..'SetSlotWeapon',true,nil,replaced)
         hook(WEAPONS..'OnRestarted',true,nil,function(context)

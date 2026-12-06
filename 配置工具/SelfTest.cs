@@ -8,7 +8,7 @@ internal static class SelfTest {
         Directory.CreateDirectory(directory);var checks=new List<string>();
         Action<bool,string> check=(ok,name)=>{if(!ok)throw new Exception(name);checks.Add(name);};
         Action<Action,string> rejects=(fn,name)=>{bool failed=false;try{fn();}catch{failed=true;}check(failed,name);};
-        var schema=ConfigData.Schema();check(schema.Length==25,"GUI覆盖全部25项数值");
+        var schema=ConfigData.Schema();check(schema.Length==26,"GUI覆盖全部26项数值");
         foreach(var text in new[]{"[]","null","1","{\"a\":1,\"a\":2}","{\"a\":{\"x\":1,\"x\":2}}","{\"a\":1,}","{a:1}","{\"a\":NaN}","{\"a\":1e999}","{\"a\":01}","{\"a\":1} true","{\"a\":\"\\uD800\"}"})
             rejects(()=>ConfigData.Object(text),"拒绝非法JSON "+text);
         foreach(var f in schema){

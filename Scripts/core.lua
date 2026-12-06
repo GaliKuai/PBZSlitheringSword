@@ -116,7 +116,7 @@ function M.new(config)
         if not offer or offer~=self:blueOffer() or not weapon or weapon=='SlitheringSword' then return false end
         self.window=nil
         self.mode='blue_pending'
-        self.pending=self.cfg.pendingSeconds
+        self.pending=self.cfg.bluePendingSeconds
         self.blueSwitchCasting=nil
         self.charge=0
         self.boundWeapon=weapon
@@ -151,7 +151,7 @@ function M.new(config)
         if token.kind=='pursuit'then self.mode='pursuit';return true end
         self.selection=nil;self.charge=0;self.boundWeapon=token.weapon
         if token.kind=='red'then self.mode='red_dance';self.pending=0
-        else self.mode='blue_pending';self.pending=self.cfg.pendingSeconds end
+        else self.mode='blue_pending';self.pending=self.cfg.bluePendingSeconds end
         return true
     end
     function s:finishPursuit(token,completed,targetValid,keepPayment)
