@@ -11,7 +11,10 @@ function M.read(N,c,state)
     local slot={TagName=FName('Weapon.Slot.Main')}
     local count=weapons:GetSlotWeapons(slot)
     if count==0 then return false,'no main weapon'end
-    if count~=1 and count~=2 then return false,'main slots unresolved'end
+    if count~=1 and count~=2 then
+        if N.softSword(c) then return true,'soft sword current' end
+        return false,'main slots unresolved ('..tostring(count)..')'
+    end
     local function swordAt(index)
         local data={}
         if not weapons:GetSlotWeapon(slot,index,data)then return false end
