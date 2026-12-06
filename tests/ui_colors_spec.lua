@@ -1,29 +1,48 @@
 return function(Colors,Hud,cfg)
     local results,count={},0
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
+    local function near(a,b)count=count+1;assert(math.abs(a-b)<.000000001,tostring(a)..' ~= '..tostring(b))end
     local function test(name,fn)local ok,why=pcall(fn);results[#results+1]={name=name,passed=ok,error=not ok and tostring(why)or nil}end
     test('颜色热读校验通道且拒绝损坏文件并保留上次有效颜色',function()
-        local text,reads,errors='purpleR=70\nlabelA=80\nOffsetX=999\n',0,0
+        local text,reads,errors='ColorFormat=1\npurpleR=70\nlabelA=80\nOffsetX=999\n',0,0
         local palette=Colors.new('fixture',function()errors=errors+1 end,function()reads=reads+1;return text end)
         palette:update(100);eq(palette.values.purple.R,.7);eq(palette.values.label.A,.8);eq(palette.values.OffsetX,nil)
         local previous=palette.values
-        text='purpleR=71';palette:update(100.5);eq(reads,1);eq(palette.values,previous)
+        text='ColorFormat=1\npurpleR=71';palette:update(100.5);eq(reads,1);eq(palette.values,previous)
         palette:update(101);eq(palette.values.purple.R,.71);eq(palette.values.label.A,1)
-        for i,bad in ipairs({'purpleR=NaN','purpleR=101','purpleR=-1','purpleR=1\npurpleR=2','labelA=','broken',string.rep('x',8193)})do
+        for i,bad in ipairs({'purpleR=NaN','ColorFormat=1\npurpleR=101','purpleR=-1','purpleR=1\npurpleR=2','labelA=','broken',string.rep('x',8193)})do
             text=bad;palette:update(102+i);eq(palette.values.purple.R,.71)
         end
         eq(errors>0,true)
-        text=nil;palette:update(120);eq(palette.values.purple.R,.66)
+        text=nil;palette:update(120);near(palette.values.purple.R,((212/255+.055)/1.055)^2.4)
         text='\239\187\191; defaults\r\nqteGlyphA=0\r\nGlowOpacity=50\r\n';palette:update(121)
         eq(palette.values.qteGlyph.A,0);eq(palette.values.GlowOpacity,50)
     end)
     test('颜色读取错误恢复并且缺省颜色保持原有外观',function()
         local fail=false
-        local palette=Colors.new('fixture',function()end,function()if fail then error('locked')end;return 'goldR=90' end)
-        eq(palette.values.gold.R,1);eq(palette.values.outline.A,.95);eq(palette.values.base.G,.04)
+        local palette=Colors.new('fixture',function()end,function()if fail then error('locked')end;return 'ColorFormat=1\ngoldR=90' end)
+        eq(palette.values.gold.R,1);eq(palette.values.outline.A,.95);near(palette.values.base.G,((56/255+.055)/1.055)^2.4)
         palette:update(1);eq(palette.values.gold.R,.9)
         fail=true;palette:update(2);eq(palette.values.gold.R,.9)
         fail=false;palette:update(0);eq(palette.values.gold.R,.9)
+    end)
+    test('标准RGB支持画图255通道并转换sRGB，透明度继续按百分比',function()
+        local text='ColorFormat=2\npurpleR=91\npurpleG=57\npurpleB=145\npurpleA=50\nqteGlyphR=255\nqteGlyphG=0\nqteGlyphB=10\n'
+        local palette=Colors.new('fixture',function()end,function()return text end)
+        palette:update(1)
+        near(palette.values.purple.R,((91/255+.055)/1.055)^2.4)
+        near(palette.values.purple.G,((57/255+.055)/1.055)^2.4)
+        near(palette.values.purple.B,((145/255+.055)/1.055)^2.4)
+        eq(palette.values.purple.A,.5);eq(palette.values.qteGlyph.R,1);eq(palette.values.qteGlyph.G,0)
+        near(palette.values.qteGlyph.B,10/255/12.92)
+        for i,bad in ipairs({'ColorFormat=2\npurpleR=256','ColorFormat=2\npurpleA=101','ColorFormat=3','ColorFormat=2\nColorFormat=2'})do
+            text=bad;palette:update(i+1);eq(palette.values.purple.A,.5);eq(palette.values.qteGlyph.R,1)
+        end
+        text='ColorFormat=2\npurpleR=0\npurpleA=0';palette:update(10)
+        eq(palette.values.purple.R,0);eq(palette.values.purple.A,0)
+        text='purpleR=91\npurpleG=57\npurpleB=145';palette:update(11)
+        near(palette.values.purple.R,((91/255+.055)/1.055)^2.4)
+        near(palette.values.purple.B,((145/255+.055)/1.055)^2.4)
     end)
     test('固定位置不接受旧动态键且颜色热更保持控件填充与显隐',function()
         local oldConstruct,oldFName,oldFlags,oldText=StaticConstructObject,FName,EObjectFlags,FText
