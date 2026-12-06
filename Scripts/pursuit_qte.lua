@@ -6,6 +6,7 @@ local HOLD='/PBZInput/InputActions/IA_ShachiAbility_Hold.IA_ShachiAbility_Hold'
 local CAN='/PBZCombatAsset/Prototypes/Abilities/Base/BP_ShachiAbility_Base.BP_ShachiAbility_Base_C:K2_CanActivateAbility'
 local EXECUTION_CAN='/SGameExecution/GA/GA_PerformExecutionBase.GA_PerformExecutionBase_C:K2_CanActivateAbility'
 local SHACHI_SELECTOR='/PBZCombatAsset/Prototypes/Abilities/GA_PerformShachiWeaponExecution.GA_PerformShachiWeaponExecution_C'
+local EXECUTION_CHANNEL='/Script/SGameExecution.ExecutionComponent:CanPerformExecution'
 local INPUT_UTILS='/Script/SGameInputSystem.AbilityInputUtils:'
 local INPUT_EVENTS={'TryActivateAbilitiesByTagAndInput','TryActivateAbilityByTagAndInput',
     'TryActivateAbilityByClassAndInput','TryActivateAbilityByClassAndInputWithEvent'}
@@ -92,6 +93,21 @@ function M.new(N,window,UI)
         end
         local gate=hook(CAN,gateInput,nil,false)
         hook(EXECUTION_CAN,function(context,actorInfo) return gateInput(context,actorInfo,true) end,nil,false)
+        hook(EXECUTION_CHANNEL,function()end,function(context,_,rawChannel)
+            if not (s.window and s.window.buffered) then return end
+            local c=N.context()
+            local component=N.object(context)
+            if not c or s.paused or c.scope~=s.claimScope or not N.valid(component)
+                or not same(component:GetOwner(),c.pawn) then return end
+            local ok,channel=pcall(function()return N.text(N.unwrap(rawChannel))end)
+            if ok and channel=='ShachiWeapon' then
+                if s.gatedChannel~=s.window then
+                    s.gatedChannel=s.window
+                    N.log('QTE claimed native ShachiWeapon execution channel')
+                end
+                return false
+            end
+        end,true)
         for _,name in ipairs(INPUT_EVENTS) do
             hook(INPUT_UTILS..name,function(_,asc,input)
                 if not s.visible or s.down or N.path(N.object(input))~=INPUT then return end
@@ -127,7 +143,16 @@ function M.new(N,window,UI)
                 c=N.context()
             end
             -- Recheck the same window after the native cancel call returns.
-            if w.untilTime and self:active(c)==w then self:choose(c,'counter handoff',true)end
+            if w.untilTime and self:active(c)==w then
+                if N.executionBusy(c) then
+                    if not w.reportedBusy then
+                        w.reportedBusy=true
+                        N.log('QTE holding accepted input until the native execution slot clears')
+                    end
+                    return
+                end
+                self:choose(c,'game-thread pursuit handoff',true)
+            end
             return
         end
         assert(self:install(),'normal Shadow Arm activation gate unavailable')

@@ -9,6 +9,7 @@ return function(Q)
     local CLASS_EVENT='/Script/SGameInputSystem.AbilityInputUtils:TryActivateAbilityByClassAndInput'
     local EXEC_CAN='/SGameExecution/GA/GA_PerformExecutionBase.GA_PerformExecutionBase_C:K2_CanActivateAbility'
     local SHACHI_SELECTOR='/PBZCombatAsset/Prototypes/Abilities/GA_PerformShachiWeaponExecution.GA_PerformShachiWeaponExecution_C'
+    local EXEC_CHANNEL='/Script/SGameExecution.ExecutionComponent:CanPerformExecution'
     local function setup()
         local serial=0
         local function object(path,fields)
@@ -25,7 +26,7 @@ return function(Q)
             path=function(o)return o and o.path end,object=function(o)return o end,unwrap=function(o)return o end,
             text=function(value)return value end,
             ref=function(o)return {object=o}end,resolve=function(r)return r and(r.object or r)end,
-            validTarget=function()return flags.target end}
+            validTarget=function()return flags.target end,executionBusy=function()return flags.busy==true end}
         local component=object('Input',{IsHolding=function(_,action)
             if action==input then return flags.press==true end
             eq(action,held);return flags.down
@@ -37,7 +38,9 @@ return function(Q)
             if path==HOLD then return held end
             if path=='/Script/SGameInputSystem.Default__SGameInputUtils'then return lib end
             if path=='/Script/Engine.Default__GameplayStatics'then return game end
-            return object(path,{GetFunctionFlags=function()return path:find('AbilityInputUtils:',1,true) and 0x400 or 0 end})
+            return object(path,{GetFunctionFlags=function()
+                return (path==EXEC_CHANNEL or path:find('AbilityInputUtils:',1,true)) and 0x400 or 0
+            end})
         end
         local ui={removals=0,updates=0,remove=function(self)self.removals=self.removals+1 end,
             update=function(self,_,_,action)eq(action,input);self.updates=self.updates+1;return flags.shown end}
@@ -80,6 +83,27 @@ return function(Q)
         local q,n,w,ui,c,f,h,input=setup();q:update(c)
         h[CLASS_EVENT].pre({},c.asc,input);eq(w.choices,1)
         h[EVENT].pre({},c.asc,input);eq(w.choices,1)
+    end)
+    test('资格回调只保留按键，更新等待执行位空闲并接出一次',function()
+        local q,n,w,ui,c,f,h,_,a,obj=setup();q:update(c)
+        local component=obj('ExecutionComponent',{GetOwner=function()return c.pawn end})
+        local offer=w.core.window
+        local dispatch=w.choose
+        function w:choose(context,chosen,receivedInput)
+            eq(chosen,offer)
+            if receivedInput then chosen.buffered=true;return true end
+            chosen.buffered=nil
+            return dispatch(self,context)
+        end
+        f.press=true
+        eq(h[CAN].pre(a,{AvatarActor=c.pawn}),false)
+        eq(w.choices,0);eq(offer.buffered,true)
+        eq(h[EXEC_CHANNEL].post(component,true,'ShachiWeapon'),false)
+        eq(h[EXEC_CHANNEL].post(component,true,'Execution'),nil)
+        f.press=false;f.busy=true;q:update(c);eq(w.choices,0)
+        f.busy=false;q:update(c);eq(w.choices,1)
+        eq(h[EXEC_CHANNEL].post(component,true,'ShachiWeapon'),nil)
+        q:update(c);eq(w.choices,1)
     end)
     test('已按住追击键不自动选，必须松开后重新点按',function()
         local q,n,w,ui,c,f,h,input=setup();f.down=true;q:update(c);q:update(c)

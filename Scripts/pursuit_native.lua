@@ -162,11 +162,14 @@ function M.new(cfg,PursuitModule)
         if eligible then return actor end
         N.log('LOCK rejected: '..tostring(why)..' target='..tostring(N.path(actor)))
     end
+    function N.executionBusy(c)
+        return c.asc:GetGameplayTagCount(tag('CharacterState.AbilityState.InSpecialPerform'))~=0
+    end
     local function dispatchInputs(c,target,edge)
         assert(not lib('Engine.Default__GameplayStatics'):IsGamePaused(c.pawn),'game paused')
         local ec=assert(component(c),'execution component unavailable')
         assert(N.equipped(c,edge)and N.validTarget(c,target),'pursuit target/equipment changed')
-        assert(c.asc:GetGameplayTagCount(tag('CharacterState.AbilityState.InSpecialPerform'))==0,'another execution is active')
+        assert(not N.executionBusy(c),'another execution is active')
         local execution=assert(N.resolve(edge.execution),'execution class expired')
         local source=assert(N.resolve(edge.source),'weapon source expired')
         return ec,{ExecutionAbility=execution,ExecutedAbility=N.resolve(edge.executed),SourceObject=source}

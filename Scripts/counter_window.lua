@@ -240,6 +240,10 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         end
         if not self.core:payPursuit(w) then return false end
         if not w.buffered then N.log('WINDOW paid on pursuit input energy='..self.core.energy) end
+        if receivedInput then
+            w.buffered=true
+            return true
+        end
         w.buffered=nil
         self.note='追击窗口'
         local accepted=self.bridge:choice(c,'pursuit')

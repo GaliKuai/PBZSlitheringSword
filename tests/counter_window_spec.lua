@@ -49,6 +49,13 @@ return function(W,C,B,cfg)
         eq(s:choose(c),false);eq(s.core.energy,100)
         n.done('started',true);eq(s.core.energy,100);n.done(true,true);eq(s.core.energy,100);eq(s.core.window,nil)
     end)
+    test('收招后资格回调接收的追击输入立即扣费，执行位忙到超时可退款',function()
+        local s,n,c,a,t,b=setup();s:arm(c);success(s,c,a,t,b)
+        local offer=s.core.window;c.now=offer.showAt
+        eq(s:choose(c,offer,true),true);eq(offer.buffered,true);eq(n.token,nil);eq(s.core.energy,100)
+        c.now=offer.untilTime;s:update(c)
+        eq(s.core.window,nil);eq(s.core.pursuitPayment,nil);eq(s.core.energy,200)
+    end)
     test('已确认的完美三段可在原生切刀取消反击时移交转蓝',function()
         local s,n,c,a,t,b=setup()
         s.blueReady=true
