@@ -226,8 +226,10 @@ function M.new(config)
     end
     function s:execution(id,keepStance)
         if not keepStance then self:interruptStance('core_execution',id) end
-        if self.mode~='red_active'or not id or self.executions[id]then return false end
-        self.executions[id]=true;self.energy=math.min(300,self.energy+3*self.cfg.executionRestorePercent);return true
+        if (self.mode~='purple' and self.mode~='red_active') or not id or self.executions[id] then return false end
+        self.executions[id]=true
+        self.energy=math.min(M.CAPACITY,self.energy+3*self.cfg.executionRestorePercent)
+        return true
     end
     function s:blueMultipliers(weapon,isSwitch)
         if weapon==self.boundWeapon and

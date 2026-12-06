@@ -1,4 +1,4 @@
--- 0.2.51-hud-main-slots-dev
+-- 0.2.52-execution-reward-dev
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -158,8 +158,8 @@ LoopInGameThreadWithDelay(1000,function()
             if not momentum.ready then momentum:install() end
             momentum:syncPassive(c)
         end)
-        if not red.ready then
-            local redOK,redWhy=pcall(function()red:install(window)end)
+        if not red.ready or not red.executionReady then
+            local redOK,redWhy=pcall(function()red:install(window,core)end)
             if not redOK and redWhy~=red.installError then
                 red.installError=redWhy
                 Native.log('RED install failed: '..tostring(redWhy))
@@ -213,4 +213,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.51-hud-main-slots-dev loaded')
+Native.log('0.2.52-execution-reward-dev loaded')

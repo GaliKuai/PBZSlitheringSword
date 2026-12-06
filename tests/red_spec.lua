@@ -8,17 +8,23 @@ return function(Core,Red,Bridge,cfg)
     local INPUT_EVENT='/Script/SGameInputSystem.AbilityInputUtils:TryActivateAbilitiesByTagAndInput'
     local INPUT='/PBZInput/InputActions/IA_Execution.IA_Execution'
     local EXEC='/SGameExecution/GA/GA_ExecutionAbilityBase.GA_ExecutionAbilityBase_C:K2_OnEndAbility'
+    local COMBAT_EXEC='/SGameCombatSystem/Weapon/Abilities/BP_CombatExecutionAbilityBase.BP_CombatExecutionAbilityBase_C:K2_OnEndAbility'
+    local SHACHI_EXEC='/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C'
     local function path(move)
         local name='GA_Hun_SlitheringSword_'..move
         return ROOT..name..'.'..name..'_C'
     end
     local function setup()
-        local c={scope='player',alive=true,now=1,pawn={},asc={}}
+        local c={scope='player',alive=true,now=1,pawn={},asc={},world={}}
         local function ability(name,id)
             return {GetClass=function()return path(name)end,GetAddress=function()return id end,
                 GetAvatarActorFromActorInfo=function()return c.pawn end,ActivationCount=1,bIsActive=true}
         end
         local dance,attack=ability('Potential',1),ability('B',2)
+        local execution=ability('Execution',3)
+        function execution:GetClass() return 'GA_Hun_BEx_SlitheringSword_M_01' end
+        function execution:IsA(cls) return self.shadow==true and cls==SHACHI_EXEC end
+        execution['Execution Info']={Executor=c.pawn,Target={GetWorld=function()return c.world end},IsTarget=false}
         local timeline={GetFName=function()return {ToString=function()return 'Main'end}end}
         function dance:GetTimelineByName(name) eq(name,'Main');return timeline end
         local task={Timeline=timeline,SwapTimelinePlayRate=1.1,writes=0}
@@ -33,6 +39,7 @@ return function(Core,Red,Bridge,cfg)
             sameRef=function(a,b)return a~=nil and a==b end,context=function()return c end,softSword=function()return true end,
             log=function()end,find=function(name)
                 if name==path('Potential') then return name end
+                if name==SHACHI_EXEC then return name end
                 if name=='/Script/SGameUtils.Default__AbilityUtils' then
                     return {FindAbilityByClass=function()return {Handle=1}end}
                 end
@@ -68,14 +75,14 @@ return function(Core,Red,Bridge,cfg)
             eq(source=='IA_Execution press' or source=='IA_Execution event',true)
             return bridge:choice(c,'red')
         end
-        red:install(window);eq(red.ready,true)
-        return c,state,bridge,hooks,dance,attack,phase,task,red,window,held,armor
+        red:install(window,state);eq(red.ready,true)
+        return c,state,bridge,hooks,dance,attack,phase,task,red,window,held,armor,execution
     end
     local function test(name,f)
         local ok,err=pcall(f);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err) or nil}
     end
     test('原生五连确认后保留三格，收招后开启待启动，首招加速且处决补充一次',function()
-        local c,state,bridge,hooks,dance,attack,phase,task,red,window,_,armor=setup()
+        local c,state,bridge,hooks,dance,attack,phase,task,red,window,_,armor,execution=setup()
         eq(bridge:choice(c,'red'),true);eq(state.mode,'red_dance');eq(state.energy,300)
         eq(armor.entry~=nil,true)
         hooks[ATTACK_PHASE](phase);eq(task.writes,0);eq(hooks[HEAVY..':Get Shachi Cost'](dance),nil)
@@ -89,11 +96,25 @@ return function(Core,Red,Bridge,cfg)
         c.now=11;state:advance(c.now)
         eq(state.energy,300-300*(11-5.25)/cfg.redDrainSeconds)
         local before=state.energy
-        hooks[EXEC](attack,true);eq(state.energy,before)
-        hooks[EXEC](attack,false);eq(state.energy,before+50)
-        hooks[EXEC](attack,false);eq(state.energy,before+50)
+        hooks[EXEC](execution,true);eq(state.energy,before)
+        hooks[COMBAT_EXEC](execution,false);eq(state.energy,before+50)
+        hooks[EXEC](execution,false);eq(state.energy,before+50)
         c.now=20;state:advance(c.now);red:update(c,window)
         eq(state.mode,'purple');eq(state.energy,0);eq(task.rate,1.1);eq(task.writes,2)
+    end)
+    test('普通处决在紫色且防反窗口未绑定时发放势能，排除取消、受方和武装追击',function()
+        local _,state,_,hooks,_,_,_,_,red,window,_,_,execution=setup()
+        eq(red.executionReady,true);window.core=nil;state.energy=50
+        hooks[COMBAT_EXEC](execution,true);eq(state.energy,50)
+        execution['Execution Info'].IsTarget=true
+        hooks[COMBAT_EXEC](execution,false);eq(state.energy,50)
+        execution['Execution Info'].IsTarget=false;execution.shadow=true
+        hooks[COMBAT_EXEC](execution,false);eq(state.energy,50)
+        execution.shadow=false
+        hooks[COMBAT_EXEC](execution,false);eq(state.energy,100)
+        hooks[EXEC](execution,false);eq(state.energy,100)
+        execution.ActivationCount=2
+        hooks[EXEC](execution,false);eq(state.energy,150)
     end)
     test('五连已起手但无第五斩记录，取消后保留红色和充能进度',function()
         local c,state,bridge,hooks,dance,attack,phase,task,red,window=setup()
