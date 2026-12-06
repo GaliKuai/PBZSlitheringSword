@@ -212,5 +212,22 @@ return function(Core,Red,Bridge,cfg)
             eq(state.energy,300)
         end
     end)
+
+    test('审核回归：红色费用倍率0.5应将100费用改为50',function()
+        local c,state,bridge,hooks,dance,attack=setup()
+        local copy={};for k,v in pairs(cfg) do copy[k]=v end
+        copy.redShachiCostMultiplier=.5;state.cfg=copy;state.mode='red_active'
+        local nested=0
+        attack['Get Shachi Cost']=function()
+            nested=nested+1
+            eq(hooks[HEAVY..':Get Shachi Cost'](attack),nil)
+            return 100
+        end
+        eq(hooks[HEAVY..':Get Shachi Cost'](attack),50);eq(nested,1)
+        attack['Get Shachi Cost']=function()error('native unavailable')end
+        eq(hooks[HEAVY..':Get Shachi Cost'](attack),nil)
+        attack['Get Shachi Cost']=function()return 80 end
+        eq(hooks[HEAVY..':Get Shachi Cost'](attack),40)
+    end)
     return rows,count
 end

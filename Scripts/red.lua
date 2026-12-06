@@ -353,6 +353,7 @@ function M.new(N,protection)
         local endHeavy=hook(HEAVY..':K2_OnEndAbility',false,ended)
         local endAction=hook(ACTION..':K2_OnEndAbility',false,ended)
         local function cost(context)
+            if s.readingCost then return end
             local state=window.core
             if not state or (state.mode~='red_active' and state.mode~='red_pending') then return end
             local ability=N.object(context)
@@ -362,6 +363,15 @@ function M.new(N,protection)
             state:advance(c.now)
             if state.mode~='red_active' and state.mode~='red_pending' then return end
             if state.cfg.redShachiCostMultiplier==0 then return 0 end
+            if state.cfg.redShachiCostMultiplier==1 then return end
+            -- Re-enter the exact getter with our override disabled, preserving
+            -- native accessories and subclass calculations instead of copying them.
+            s.readingCost=true
+            local ok,base=pcall(function()return ability['Get Shachi Cost'](ability)end)
+            s.readingCost=false
+            assert(ok,base)
+            assert(type(base)=='number' and base==base and math.abs(base)<math.huge,'invalid native Shachi cost')
+            return base*state.cfg.redShachiCostMultiplier
         end
         local groundCost=hook(HEAVY..':Get Shachi Cost',false,cost)
         hook(AIR..':Get Shachi Cost',false,cost)
