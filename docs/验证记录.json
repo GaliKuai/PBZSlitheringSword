@@ -1,20 +1,28 @@
 {
   "date": "2026-12-06",
-  "version": "0.2.71-hud-position-fixed",
+  "version": "0.2.72-ui-colors",
   "core": {
     "passed": true,
-    "scenarios": 187,
-    "assertions": 2656,
+    "scenarios": 191,
+    "assertions": 2717,
     "config_checks": 6,
-    "syntax_count": 23
+    "syntax_count": 24
   },
   "gui": {
     "passed": true,
     "fields": 24,
     "checks": 146,
     "live_window_review": false,
-    "note": "沿用0.2.61构建及验证，本轮未修改配置工具"
+    "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "用户确认位置锁定152/970/-45，固定布局待本次安装；颜色微调另行接入",
-  "installation": "见本轮交付回执"
+  "native_new_boundaries": "用户确认位置152/970/-45，已硬编码；13组UI颜色实时微调待用户实测，特别是原生追击按键图标染色",
+  "installation": "见本轮交付回执",
+  "menu": {
+    "passed": true,
+    "groups": 13,
+    "values": 53,
+    "runtime": "Mods Menu 1.3.0",
+    "storage": "ProjectPBZ/Content/Paks/~mods/PBZSlitheringColors.txt",
+    "native_verified": false
+  }
 }

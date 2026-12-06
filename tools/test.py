@@ -36,7 +36,7 @@ equipment,equipment_count=module('tests/hud_equipment_spec.lua')(module('Scripts
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in equipment.values());count+=equipment_count
 qte,qte_count=module('tests/pursuit_qte_spec.lua')(module('Scripts/pursuit_qte.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in qte.values());count+=qte_count
-qte_ui,qte_ui_count=module('tests/pursuit_qte_ui_spec.lua')(module('Scripts/pursuit_qte_ui.lua'))
+qte_ui,qte_ui_count=module('tests/pursuit_qte_ui_spec.lua')(module('Scripts/pursuit_qte_ui.lua'),module('Scripts/ui_colors.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in qte_ui.values());count+=qte_ui_count
 protection,protection_count=module('tests/pursuit_protection_spec.lua')(module('Scripts/pursuit_protection.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in protection.values());count+=protection_count
@@ -51,6 +51,8 @@ logging,logging_count=module('tests/logging_spec.lua')(module('Scripts/logging.l
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in logging.values());count+=logging_count
 recovery,recovery_count=module('tests/ui_recovery_spec.lua')(module('Scripts/ui_recovery.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in recovery.values());count+=recovery_count
+ui_colors,ui_colors_count=module('tests/ui_colors_spec.lua')(module('Scripts/ui_colors.lua'),lua.execute('return assert(load(...))()', (ROOT/'Scripts/hud.lua').read_text('utf-8'),'@fixture/Scripts/hud.lua'),values)
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in ui_colors.values());count+=ui_colors_count
 for p in (ROOT/'Scripts').glob('*.lua'):
     lua.execute('assert(load(...))',p.read_text('utf-8'));syntax.append(p.name)
 for text in ['[]','null','{"x":1,"x":2}','{"gainPerfectGuard":1,}','{"gainPerfectGuard":true}','{"gainPerfectGuard":1e999}']:

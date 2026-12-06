@@ -1,8 +1,9 @@
--- 0.2.71-hud-position-fixed
+-- 0.2.72-ui-colors
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
 Native.log=dofile(dir..'logging.lua').new(print)
+local palette=dofile(dir..'ui_colors.lua').new(dir..'../../../../../../ProjectPBZ/Content/Paks/~mods/PBZSlitheringColors.txt',Native.log)
 local Core=dofile(dir..'core.lua');local core=Core.new(cfg)
 local Bridge=dofile(dir..'bridge.lua')
 local protection=dofile(dir..'pursuit_protection.lua').new(Native,dofile(dir..'spec_bridge.lua'))
@@ -19,12 +20,12 @@ end,function(context)
 end)
 local stance=dofile(dir..'stance_lock.lua').new(Native,core,function(c,held) gold:guard(c,held) end)
 local dodge=dofile(dir..'elegant_dodge.lua').new(Native,function(ability)stance:dodgeStarted(ability)end)
-local qteUI=dofile(dir..'pursuit_qte_ui.lua').new(Native)
+local qteUI=dofile(dir..'pursuit_qte_ui.lua').new(Native,palette)
 local qte=dofile(dir..'pursuit_qte.lua').new(Native,window,qteUI,function(callback)
     if EngineTickAvailable then ExecuteInGameThread(callback,EGameThreadMethod.EngineTick)
     else ExecuteInGameThread(callback) end
 end)
-local hud=dofile(dir..'hud.lua').new(Native,cfg)
+local hud=dofile(dir..'hud.lua').new(Native,cfg,nil,nil,palette)
 local Recovery=dofile(dir..'ui_recovery.lua')
 local hudRecovery=Recovery.new(Native.log)
 local idleFrames=0
@@ -172,4 +173,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.71-hud-position-fixed loaded')
+Native.log('0.2.72-ui-colors loaded')

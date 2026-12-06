@@ -1,0 +1,81 @@
+return function(Colors,Hud,cfg)
+    local results,count={},0
+    local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
+    local function test(name,fn)local ok,why=pcall(fn);results[#results+1]={name=name,passed=ok,error=not ok and tostring(why)or nil}end
+    test('颜色热读校验通道且拒绝损坏文件并保留上次有效颜色',function()
+        local text,reads,errors='purpleR=70\nlabelA=80\nOffsetX=999\n',0,0
+        local palette=Colors.new('fixture',function()errors=errors+1 end,function()reads=reads+1;return text end)
+        palette:update(100);eq(palette.values.purple.R,.7);eq(palette.values.label.A,.8);eq(palette.values.OffsetX,nil)
+        local previous=palette.values
+        text='purpleR=71';palette:update(100.5);eq(reads,1);eq(palette.values,previous)
+        palette:update(101);eq(palette.values.purple.R,.71);eq(palette.values.label.A,1)
+        for i,bad in ipairs({'purpleR=NaN','purpleR=101','purpleR=-1','purpleR=1\npurpleR=2','labelA=','broken',string.rep('x',8193)})do
+            text=bad;palette:update(102+i);eq(palette.values.purple.R,.71)
+        end
+        eq(errors>0,true)
+        text=nil;palette:update(120);eq(palette.values.purple.R,.66)
+        text='\239\187\191; defaults\r\nqteGlyphA=0\r\nGlowOpacity=50\r\n';palette:update(121)
+        eq(palette.values.qteGlyph.A,0);eq(palette.values.GlowOpacity,50)
+    end)
+    test('颜色读取错误恢复并且缺省颜色保持原有外观',function()
+        local fail=false
+        local palette=Colors.new('fixture',function()end,function()if fail then error('locked')end;return 'goldR=90' end)
+        eq(palette.values.gold.R,1);eq(palette.values.outline.A,.95);eq(palette.values.base.G,.04)
+        palette:update(1);eq(palette.values.gold.R,.9)
+        fail=true;palette:update(2);eq(palette.values.gold.R,.9)
+        fail=false;palette:update(0);eq(palette.values.gold.R,.9)
+    end)
+    test('固定位置不接受旧动态键且颜色热更保持控件填充与显隐',function()
+        local oldConstruct,oldFName,oldFlags,oldText=StaticConstructObject,FName,EObjectFlags,FText
+        local ok,why=pcall(function()
+            local objects={}
+            local function widget(kind)
+                local o={Font={},valid=true};objects[#objects+1]=o
+                function o:RemoveFromParent()self.valid=false end
+                function o:SetAnchors(v)self.anchors=v end
+                function o:SetPosition(v)self.position=v end
+                function o:SetSize(v)self.size=v end
+                function o:SetRenderShear(v)self.shear=v end
+                function o:SetColorAndOpacity(v)self.color=v end
+                function o:SetShadowColorAndOpacity()end
+                function o:SetShadowOffset()end
+                function o:SetVisibility(v)self.visibility=v end
+                function o:SetRenderOpacity(v)self.opacity=v end
+                function o:SetText(v)self.text=v end
+                function o:AddToPlayerScreen()return true end
+                function o:AddChildToCanvas(child)local slot=widget('slot');child.slot=slot;return slot end
+                return o
+            end
+            StaticConstructObject=function(class)return widget(class)end
+            FName=function(s)return s end;FText=function(s)return s end;EObjectFlags={RF_Transient=1}
+            local lib={Create=function()return widget('user')end}
+            local N={find=function(path)return path:find('Default__',1,true)and lib or path end,
+                valid=function(o)return type(o)=='table'and o.valid==true end,log=function()end}
+            local live=Colors.new('fixture',function()end,function()return 'OffsetX=999\nOffsetY=1\nSlant=0' end)
+            local visible=1
+            local h=Hud.new(N,cfg,{read=function()return visible,'fixture'end},{},live)
+            local c={alive=true,scope='world',pc={},now=1}
+            local s={mode='purple',energy=150,charge=0,redOffer=function()end,blueOffer=function()end,goldHeld=function()return false end}
+            h:update(c,s)
+            local root=h.widget;local total=#objects;local size=h.segments[2].fill.slot.size.X
+            local x=h.segments[1].base.slot.position.X
+            local labelX=h.labelSlot.position.X
+            eq(h.segments[1].base.widget.shear.X,-45);eq(x,152)
+            live.update=function()end
+            live.values=Colors.new('fixture',function()end).values
+            live.values.purple={R=.1,G=.2,B=.3,A=.4}
+            live.values.outline={R=.2,G=.3,B=.4,A=.5}
+            h:update(c,s)
+            eq(h.widget,root);eq(#objects,total);eq(h.segments[1].base.slot.position.X,x)
+            eq(h.labelSlot.position.X,labelX);eq(h.segments[2].fill.slot.size.X,size)
+            eq(h.segments[1].fill.widget.color,live.values.purple);eq(h.segments[1].outline.widget.color,live.values.outline);eq(h.segments[3].gold.widget.shear.X,-45);eq(h.segments[1].base.slot.position.Y,970-1080)
+            visible=0;h:update(c,s);eq(h.widget.opacity,0);eq(h.widget.visibility,2)
+            c.scope='other';visible=1;h:update(c,s)
+            eq(h.widget~=root,true);eq(h.segments[1].base.slot.position.X,152)
+            c.alive=false;h:update(c,s);eq(h.widget,nil)
+        end)
+        StaticConstructObject,FName,EObjectFlags,FText=oldConstruct,oldFName,oldFlags,oldText
+        assert(ok,why)
+    end)
+    return results,count
+end

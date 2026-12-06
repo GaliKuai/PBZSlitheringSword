@@ -1,7 +1,7 @@
 -- Owned viewport widget. No global widget/object enumeration.
 local M={}
 local OFFSET_X,OFFSET_Y,SLANT=152,970,-45
-function M.new(N,cfg,Visibility,Equipment)
+function M.new(N,cfg,Visibility,Equipment,palette)
     local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
     if not Visibility then
         Visibility=dofile(dir..'hud_visibility.lua')
@@ -10,16 +10,13 @@ function M.new(N,cfg,Visibility,Equipment)
         Equipment=dofile(dir..'hud_equipment.lua')
     end
     local h={serial=0,segments={}}
-    local colors={purple={R=.66,G=.18,B=1,A=1},red={R=1,G=.13,B=.22,A=1},blue={R=.12,G=.5,B=1,A=1},gold={R=1,G=.72,B=.12,A=1}}
-    local choiceFill={R=.92,G=.62,B=1,A=1}
-    local choiceGlow={R=1,G=.86,B=1,A=.95}
     local function make(kind,outer,name)
         local o=StaticConstructObject(assert(N.find('/Script/UMG.'..kind)),outer,FName(name),EObjectFlags.RF_Transient)
         assert(N.valid(o),'widget construction failed '..kind);return o
     end
     function h:remove()
         if N.valid(self.widget)then self.widget:RemoveFromParent()end
-        self.widget=nil;self.scope=nil;self.segments={};self.label=nil;self.labelSlot=nil;self.lastLayout=nil;self.lastLabel=nil;self.lastRedOffer=nil
+        self.widget=nil;self.scope=nil;self.segments={};self.label=nil;self.labelSlot=nil;self.lastColors=nil;self.lastLabel=nil;self.lastRedOffer=nil
     end
     function h:applyLayout()
         local width=(cfg.hudWidth-12)/3
@@ -50,13 +47,10 @@ function M.new(N,cfg,Visibility,Equipment)
                 slot:SetSize({X=width+2*border,Y=cfg.hudHeight+2*border})
                 layers[name]={widget=image,slot=slot}
             end
-            layers.outline.widget:SetColorAndOpacity({R=.45,G=.2,B=.63,A=.95})
-            layers.base.widget:SetColorAndOpacity({R=.07,G=.04,B=.12,A=.95})
             self.segments[i]=layers
         end
         local label=make('TextBlock',tree,'EnergyLabel'..self.serial);self.label=label
-        label.Font.Size=12;label:SetColorAndOpacity({SpecifiedColor={R=.78,G=.62,B=.92,A=1},ColorUseRule=0})
-        label:SetShadowColorAndOpacity({R=0,G=0,B=0,A=1});label:SetShadowOffset({X=1,Y=1})
+        label.Font.Size=12;label:SetShadowOffset({X=1,Y=1})
         local labelSlot=canvas:AddChildToCanvas(label);self.labelSlot=labelSlot
         labelSlot:SetAnchors({Minimum={X=0,Y=1},Maximum={X=0,Y=1}})
         labelSlot:SetSize({X=100,Y=32})
@@ -65,11 +59,24 @@ function M.new(N,cfg,Visibility,Equipment)
         assert(w:AddToPlayerScreen(5),'viewport attach failed')
         N.log('HUD created: three bottom-anchored segments x='..OFFSET_X..' reference_y='..OFFSET_Y..' width='..cfg.hudWidth)
     end
+    function h:applyColors()
+        local colors=palette.values
+        if self.lastColors==colors then return end
+        self.label:SetColorAndOpacity({SpecifiedColor=colors.label,ColorUseRule=0})
+        self.label:SetShadowColorAndOpacity(colors.shadow)
+        for _,layers in ipairs(self.segments)do
+            layers.outline.widget:SetColorAndOpacity(colors.outline)
+            layers.base.widget:SetColorAndOpacity(colors.base)
+        end
+        self.lastColors=colors
+    end
     function h:update(c,s,blueBinding)
         if not c or not c.alive then
             self:remove();return
         end
+        palette:update(os.time())
         if self.scope~=c.scope or not N.valid(self.widget)then self:create(c)end
+        self:applyColors()
         local ok,alpha,reason=pcall(Visibility.read,N,c,Equipment,s,blueBinding)
         if not ok then reason='native visibility read failed: '..tostring(alpha);alpha=0 end
         local status=alpha>0 and'visible'or'hidden: '..tostring(reason)
@@ -90,15 +97,16 @@ function M.new(N,cfg,Visibility,Equipment)
             text='松开防御 · 转金'
         end
         if self.lastLabel~=text then self.label:SetText(FText(text));self.lastLabel=text end
+        local colors=palette.values
         local mode=s.mode:match('^(%a+)')
         local color=colors[mode]or colors.purple
         local goldGlow=s.mode=='gold' or s.charge>=1
-        local glowColor=choice and choiceGlow or {R=color.R,G=color.G,B=color.B,A=goldGlow and .35 or 0}
+        local glowColor=choice and colors.choiceGlow or {R=color.R,G=color.G,B=color.B,A=goldGlow and colors.GlowOpacity/100 or 0}
         local width=(cfg.hudWidth-12)/3
         for i,layers in ipairs(self.segments)do
             local fill=math.max(0,math.min(1,s.energy/100-i+1))
             local gold=math.max(0,math.min(1,s.charge*3-i+1))
-            layers.fill.slot:SetSize({X=width*fill,Y=cfg.hudHeight});layers.fill.widget:SetColorAndOpacity(choice and choiceFill or color)
+            layers.fill.slot:SetSize({X=width*fill,Y=cfg.hudHeight});layers.fill.widget:SetColorAndOpacity(choice and colors.choiceFill or color)
             layers.gold.slot:SetSize({X=width*gold,Y=cfg.hudHeight});layers.gold.widget:SetColorAndOpacity(colors.gold)
             layers.glow.slot:SetSize({X=width*fill,Y=cfg.hudHeight+4})
             layers.glow.widget:SetColorAndOpacity(glowColor)
