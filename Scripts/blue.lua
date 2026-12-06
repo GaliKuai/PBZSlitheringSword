@@ -28,11 +28,16 @@ function M.new(N,window)
     local function own(c,binding)
         return c and c.alive and c.scope==binding.scope and binding.state.generation==binding.generation
     end
+    local function ownsColor(binding)
+        return binding.state.generation==binding.generation
+            and (binding.state.mode=='blue_pending' or binding.state.mode=='blue_active')
+    end
     local rememberSwitch
     local function finishSwitch(binding,now)
         local cast=binding.switchCast
         binding.switchCast=nil
         local state=binding.state
+        if not ownsColor(binding) then s.binding=nil;return end
         state:advance(now)
         state.blueSwitchCasting=nil
         if state.mode=='blue_pending' then
@@ -70,7 +75,7 @@ function M.new(N,window)
     end
     local function cancel(reason)
         if not s.binding then return end
-        s.binding.state:clearColor(reason)
+        if ownsColor(s.binding) then s.binding.state:clearColor(reason) end
         s.binding=nil
         N.log('BLUE ended reason='..reason)
     end
@@ -115,6 +120,8 @@ function M.new(N,window)
         if not window:commitBlueSwitch(c,frame.state,frame.offer,config.path) then return end
         s.binding={state=frame.state,generation=frame.generation,scope=c.scope,component=frame.component,
             index=current,config=config,originIndex=frame.old,originConfig=frame.oldConfig}
+        frame.state.swordEquipment={scope=c.scope,generation=frame.generation,component=frame.component,
+            index=frame.old,config=frame.oldConfig}
         N.log('BLUE switch confirmed weapon='..config.path..' energy='..frame.state.energy)
     end
     local function replaced(context,slot,index)

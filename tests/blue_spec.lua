@@ -218,5 +218,16 @@ return function(Blue,Core,cfg)
         local b=setup();b:change(1,1,true);b:phase(b.attack)
         eq(b.state.mode,'blue_active');b.c.alive=false;b.blue:update(b.c);eq(b.state.energy,0)
     end)
+
+    test('审核回归：蓝转金后同帧切刀应保留金色',function()
+        local h=setup();h:change(1,1,true)
+        h.state.goldRuntimeReady=true
+        h.state:setGoldInput(true)
+        h.c.now=h.c.now+cfg.goldChargeSeconds+.001
+        h.state:advance(h.c.now)
+        eq(h.state:setGoldInput(false),true);eq(h.state.mode,'gold')
+        h:change(0,0,true)
+        eq(h.state.mode,'gold');eq(h.state.energy,300)
+    end)
     return rows,count
 end

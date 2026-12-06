@@ -17,7 +17,7 @@ local damageTags={'Damage.Attack.Target.PhysicalDamage','Damage.Attack.Target.El
 local excludedTags={'Damage.Feature.ElementalConvert.FogTick','Damage.Feature.ElementalConvert.GroundTick'}
 local generalDamage='Damage.Damage.Target.GeneralDamage'
 
-function M.new(N,live,window,blue)
+function M.new(N,live,window,blue,Equipment)
     local s={hooks={},rows={},pending={},blueRows={},serial=0}
     local function report(key,message,blueBinding)
         local counts=s.diagnostics
@@ -102,6 +102,10 @@ function M.new(N,live,window,blue)
         self.guardScope=c.scope
         self.guardHeld=held
         if state:setGoldInput(held) then
+            if Equipment then
+                local ok,why=pcall(Equipment.capture,N,c,state)
+                if not ok then N.log('GOLD equipment capture failed: '..tostring(why)) end
+            end
             clearLedger()
             self.state=state
             self.generation=state.generation

@@ -6,6 +6,7 @@ return function(E,V)
         local sword={path='/PBZCombatAsset/ActorData/Players/Hun/Weapon/SlitheringSword/Weapon_Hun_SlitheringSword.Weapon_Hun_SlitheringSword'}
         local other={path='OtherWeapon'};local slots={[0]=sword,[1]=other,count=2,reads=0}
         local weapons={IsValid=function()return true end,
+            GetCurrentWeaponIndex=function()return slots.currentIndex or 0 end,
             GetSlotWeapons=function(_,tag)eq(tag.TagName,'Weapon.Slot.Main');return slots.count end,
             GetSlotWeapon=function(_,tag,index,data)
                 eq(tag.TagName,'Weapon.Slot.Main');eq(index==0 or index==1 or index==2,true);slots.reads=slots.reads+1
@@ -15,7 +16,7 @@ return function(E,V)
         local n={valid=function(o)return type(o)=='table'and type(o.IsValid)=='function'and o:IsValid()end,
             find=function(path)eq(path,'/Script/SGameCombatSystem.CharacterWeaponsComponent');return cls end,
             object=function(o)return o.wrapped end,path=function(o)return o and o.path end,
-            sameRef=function(ref,obj)return ref~=nil and ref==obj end}
+            sameRef=function(ref,obj)return ref~=nil and ref==obj end,ref=function(o)return o end}
         local c={alive=true,current=true,scope='world',pawn={GetComponentByClass=function(_,cl)eq(cl,cls);return weapons end}}
         n.softSword=function()return c.current end
         FName=function(x)return x end
@@ -62,6 +63,25 @@ return function(E,V)
         state.mode='red_active';eq(E.read(n,c,state),false)
         state.mode='blue_active';state.energy=0;eq(E.read(n,c,state),false)
         c.current=true;state.mode='purple';eq(E.read(n,c,state),true)
+    end)
+
+    test('审核回归：三主槽下离手灵蛇的金色应显示HUD',function()
+        local n,c,s,sword,other,weapons=setup()
+        c.current=false;s.count=3;s[0]=other;s[2]=sword
+        local state={mode='gold',energy=300,generation=4}
+        local binding={scope=c.scope,state=state,generation=4,component=weapons,originIndex=2,originConfig=sword}
+        state.swordEquipment={scope=c.scope,generation=4,component=weapons,index=2,config=sword}
+        eq(E.read(n,c,state,binding),true)
+        s[2]=other;eq(E.read(n,c,state),false)
+        s[2]=sword;state.generation=5;eq(E.read(n,c,state),false)
+    end)
+    test('红色转金直接记录当前第三槽，离手后仍可显示并检测卸下',function()
+        local n,c,s,sword,other=setup()
+        s.count=3;s.currentIndex=2;s[0]=other;s[2]=sword
+        local state={mode='gold',energy=300,generation=1}
+        E.capture(n,c,state);eq(state.swordEquipment.index,2)
+        c.current=false;eq(E.read(n,c,state),true)
+        s[2]=other;eq(E.read(n,c,state),false)
     end)
     return rows,count
 end

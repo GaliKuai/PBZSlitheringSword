@@ -21,6 +21,7 @@ function M.new(config)
         self.redGoldUntil=nil
         self.goldNextSpendAt=0
         self.goldInputHeld=false
+        self.swordEquipment=nil
         self.awards={};self.awardQueue={};self.groups={};self.groupCount=0
         self.executions={};self.now=0
     end
@@ -218,6 +219,7 @@ function M.new(config)
         end
     end
     function s:clearColor(reason)
+        self.swordEquipment=nil
         self.mode='purple';self.energy=0;self.charge=0;self.pending=0
         self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.reason=reason;self.blueSwitchCasting=nil
         self.redGoldUntil=nil
