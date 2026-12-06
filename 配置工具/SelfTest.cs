@@ -31,6 +31,36 @@ internal static class SelfTest {
         File.WriteAllText(store.PathName,"{\"goldMultiplier\":true}");rejects(()=>store.Load(schema),"错误类型配置不可保存");
         var presets=new PresetStore(Path.Combine(directory,"presets"));presets.Save(0,"测试方案",data1,schema);
         check(presets.Load(0,schema).Name=="测试方案","预设真实保存重读");
+        string managedRoot=Path.Combine(directory,"managed");Directory.CreateDirectory(Path.Combine(managedRoot,"配置工具"));
+        string catalogPath=Path.Combine(directory,"mods.json"),id="abcdef123456";
+        string deployed=Path.Combine(directory,"game","PBZSlitheringSword","config.json");
+        string library=Path.Combine(directory,"library",id,"Ue4ssMods","PBZSlitheringSword","config.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(deployed));Directory.CreateDirectory(Path.GetDirectoryName(library));
+        byte[] initial=ConfigData.Encode(data1);File.WriteAllBytes(deployed,initial);File.WriteAllBytes(library,initial);
+        var file=new Dictionary<string,object>{{"fileName","PBZSlitheringSword/config.json"},{"target","Ue4ssMods"},
+            {"deployedPath",deployed},{"size",initial.Length},{"sha256",ConfigData.Hash(initial)}};
+        var item=new Dictionary<string,object>{{"id",id},{"enabled",true},{"files",new object[]{file}}};
+        var catalog=new Dictionary<string,object>{{"mods",new object[]{item}},{"unrelated","保留"}};
+        File.WriteAllBytes(catalogPath,ConfigData.Encode(catalog));
+        File.WriteAllBytes(Path.Combine(managedRoot,"配置工具","manager.local.json"),ConfigData.Encode(
+            new Dictionary<string,object>{{"catalog",catalogPath},{"modId",id}}));
+        var managed=new ConfigStore(managedRoot);managed.Load(schema);managed.Save(data1,schema,false);
+        check(File.ReadAllBytes(deployed).SequenceEqual(File.ReadAllBytes(library)),"启用状态同步游戏与管理器配置");
+        check(ConfigData.Read(catalogPath)["unrelated"].Equals("保留"),"保留管理器无关字段");
+        byte[] beforeGame=File.ReadAllBytes(deployed),beforeLibrary=File.ReadAllBytes(library),beforeCatalog=File.ReadAllBytes(catalogPath);
+        managed.Load(schema);var changed=new Dictionary<string,object>(data1);changed["goldMultiplier"]=6m;
+        using(var locked=new FileStream(library,FileMode.Open,FileAccess.Read,FileShare.Read))
+            rejects(()=>managed.Save(changed,schema,false),"第二目标替换失败触发回滚");
+        check(beforeGame.SequenceEqual(File.ReadAllBytes(deployed)) && beforeLibrary.SequenceEqual(File.ReadAllBytes(library))
+            && beforeCatalog.SequenceEqual(File.ReadAllBytes(catalogPath)),"多目标失败后恢复配置及清单原字节");
+        item["enabled"]=false;File.WriteAllBytes(catalogPath,ConfigData.Encode(catalog));
+        managed.Load(schema);managed.Save(changed,schema,false);
+        check(beforeGame.SequenceEqual(File.ReadAllBytes(deployed)) && ConfigData.Number(ConfigData.Read(library)["goldMultiplier"])==6m,
+            "禁用状态只更新管理器库不复装游戏");
+        var savedCatalog=ConfigData.Read(catalogPath);
+        var savedItem=(Dictionary<string,object>)((object[])savedCatalog["mods"])[0];
+        var savedFile=(Dictionary<string,object>)((object[])savedItem["files"])[0];
+        check(!(bool)savedItem["enabled"] && (string)savedFile["sha256"]==ConfigData.Hash(File.ReadAllBytes(library)),"禁用状态及清单哈希一致");
         File.WriteAllText(Path.Combine(directory,"self-test.json"),ConfigData.Json.Serialize(new{passed=true,count=checks.Count,checks=checks}),new UTF8Encoding(false));return 0;
     }
 }
