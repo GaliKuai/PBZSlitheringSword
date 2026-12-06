@@ -247,18 +247,20 @@ function M.new(cfg,PursuitModule)
             return N.valid(ability) and 'returned_object' or 'no_local_ability_resolved'
         end)
         object('resolved_ability',function()return ability end)
-        object('resolved_class',function()return ability:GetClass()end)
-        field('resolved_active',function()return ability.bIsActive end)
-        field('resolved_activation',function()return ability.ActivationCount end)
-        object('resolved_avatar',function()return ability:GetAvatarActorFromActorInfo()end)
+        -- An invalid UObject wrapper can enter native code and crash before
+        -- pcall can catch an error. Validate before every derived member read.
+        object('resolved_class',function()if N.valid(ability)then return ability:GetClass()end end)
+        field('resolved_active',function()if N.valid(ability)then return ability.bIsActive end end)
+        field('resolved_activation',function()if N.valid(ability)then return ability.ActivationCount end end)
+        object('resolved_avatar',function()if N.valid(ability)then return ability:GetAvatarActorFromActorInfo()end end)
         local montage=c.asc.LocalAnimMontageInfo
         local current=montage and N.object(montage.AnimatingAbility)
         object('montage_ability',function()return current end)
-        object('montage_class',function()return current:GetClass()end)
+        object('montage_class',function()if N.valid(current)then return current:GetClass()end end)
         object('montage_asset',function()return montage and montage.AnimMontage end)
-        field('montage_active',function()return current.bIsActive end)
-        field('montage_activation',function()return current.ActivationCount end)
-        object('montage_avatar',function()return current:GetAvatarActorFromActorInfo()end)
+        field('montage_active',function()if N.valid(current)then return current.bIsActive end end)
+        field('montage_activation',function()if N.valid(current)then return current.ActivationCount end end)
+        object('montage_avatar',function()if N.valid(current)then return current:GetAvatarActorFromActorInfo()end end)
         N.log('PURSUIT pair failure '..table.concat(fields,' | '))
     end
     local function interruptCurrent(c,ec,r,target,edge)

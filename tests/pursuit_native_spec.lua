@@ -247,6 +247,29 @@ return function(Native,P,cfg)
             eq(output[1]:find('montage_ability=',1,true)~=nil,true)
         end
     end)
+    test('配对诊断不读取失效能力或蒙太奇对象的成员',function()
+        local n,c,t,w,d,calls,ec=setup();local edge=n.profile(c)
+        local unsafeReads=0
+        local invalid=setmetatable({
+            IsValid=function()return false end,
+            type=function()return 'UObject'end,
+        },{__index=function(_,key)
+            unsafeReads=unsafeReads+1
+            error('invalid native member access: '..key)
+        end})
+        local output={};n.log=function(s)output[#output+1]=s end
+        c.asc.GetGameplayTagCount=function(_,tag)return tag.TagName:ToString()=='CharacterState.AbilityState.InSpecialPerform' and 1 or 0 end
+        local gas=n.find('/Script/GameplayAbilities.Default__AbilitySystemBlueprintLibrary')
+        gas.GetGameplayAbilityFromSpecHandle=function()return invalid end
+        ec.CurrentExecutionInfo={Executor=c.pawn,Target=t,IsTarget=false,StartTime=-1,ExecutionHandle={Handle=7}}
+        c.asc.LocalAnimMontageInfo={AnimatingAbility=invalid,AnimMontage=invalid}
+        local ok,why=pcall(n.dispatch,c,t,edge,{serial=45,token={interruptCurrent=true}})
+        eq(ok,false);eq(why,'active execution pair has no local executor ability')
+        eq(unsafeReads,0);eq(#calls,0);eq(#output,1)
+        eq(output[1]:find('reason=execution_ability_unresolved',1,true)~=nil,true)
+        eq(output[1]:find('resolved_class=<invalid>',1,true)~=nil,true)
+        eq(output[1]:find('montage_class=<invalid>',1,true)~=nil,true)
+    end)
     test('诊断字段读取异常不能改变原拒绝或中断其他动作',function()
         local n,c,t,w,d,calls,ec,h,make=setup();local edge=n.profile(c)
         local output={};n.log=function(s)output[#output+1]=s end
