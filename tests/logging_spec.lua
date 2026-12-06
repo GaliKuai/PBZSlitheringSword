@@ -9,6 +9,8 @@ return function(M)
         'GOLD native attack calculation readback differs','PROTECTION cleanup failed',
         'BLUE hook failed native exception','Startup hooks deferred: not ready',
         'PURSUIT pair failure serial=42 reason=invalid_execution_handle',
+        'PURSUIT completed pair recorded serial=1 handle=206',
+        'PURSUIT stale pair matched confirmed completion handle=206',
         'QTE closed without fee: native input component unavailable'})do
         local before=#output;log(s);eq(#output,before+1)
     end

@@ -194,6 +194,15 @@ function M.new(cfg,PursuitModule)
         assert(ok,reason)
         return true
     end
+    local function completedPair(c,ec,info,executor,target,handle)
+        local previous=N.completedPair
+        if not previous or previous.scope~=c.scope or c.now<previous.endedAt
+            or not N.sameRef(previous.component,ec) or not N.sameRef(previous.executor,executor)
+            or not N.sameRef(previous.target,target) or previous.handle~=handle
+            or previous.startTime~=info.StartTime then return false end
+        local ability=N.resolve(previous.ability)
+        return not ability or ability.bIsActive==false
+    end
     local function executionPair(c,ec)
         local info=N.unwrap(ec.CurrentExecutionInfo)
         if not info then return end
@@ -207,6 +216,10 @@ function M.new(cfg,PursuitModule)
             :GetGameplayAbilityFromSpecHandle(c.asc,{Handle=handle.Handle},{}))
         if N.valid(ability) and same(ability:GetAvatarActorFromActorInfo(),c.pawn) then
             return ability.bIsActive~=false,ability
+        end
+        if not N.valid(ability) and completedPair(c,ec,info,executor,target,handle.Handle) then
+            N.log('PURSUIT stale pair matched confirmed completion handle='..handle.Handle)
+            return false
         end
         return true,nil,N.valid(ability) and 'execution_ability_avatar_mismatch' or 'execution_ability_unresolved',ability
     end
@@ -292,6 +305,7 @@ function M.new(cfg,PursuitModule)
         r.component=N.ref(ec);r.spiritBefore=c.pawn.AttributeSetBase.SpiritShadow.CurrentValue
         -- This primitive takes a concrete target; it does not consult the old
         -- health/red-light window or the player's currently selected enemy.
+        N.completedPair=nil -- A new native request supersedes the previous completion.
         ec:PlayExactExecution(data,target,0)
         local after=c.pawn.AttributeSetBase.SpiritShadow.CurrentValue
         local observed=ec.CurrentExecutionInfo
@@ -318,6 +332,12 @@ function M.new(cfg,PursuitModule)
         if type(r.spiritBefore)~='number'or after<r.spiritBefore then
             N.log('completion audit failed: native SpiritShadow decreased; no energy fee settled')
             return false
+        end
+        local record=r.executionRecord
+        if record then
+            record.endedAt=c.now
+            N.completedPair=record
+            N.log('PURSUIT completed pair recorded serial='..r.serial..' handle='..record.handle)
         end
         return true
     end
@@ -353,6 +373,17 @@ function M.new(cfg,PursuitModule)
                 local accepted,why=N.matches(c,a,value,r)
                 if r.callbackCount<=8 then N.log('EVENT '..event..' activation='..tostring(value.activation)..' accepted='..tostring(accepted)..' reason='..tostring(why)..' source='..tostring(N.path(a['Weapon Config']))..' target='..tostring(N.path(value.target))..' executor='..tostring(N.path(value.executor))..' target_side='..tostring(value.isTarget))end
                 pursuit:activated(c,a,value)
+                if accepted and pursuit.pending==r and r.started and N.sameRef(r.ability,a) and r.activation==value.activation then
+                    local read,handle,startTime=pcall(function()
+                        local native=a['Execution Info']
+                        local handle=N.unwrap(native.ExecutionHandle)
+                        return handle and handle.Handle,native.StartTime
+                    end)
+                    if read and type(handle)=='number' and handle>=0 and type(startTime)=='number' then
+                        r.executionRecord={scope=c.scope,component=r.component,executor=N.ref(value.executor),target=N.ref(value.target),
+                            handle=handle,startTime=startTime,ability=N.ref(a)}
+                    elseif not read then N.log('PURSUIT completed pair tracking unavailable: '..tostring(handle))end
+                end
             end
         end)
         if not ok then N.log('callback failure: '..tostring(err));pursuit:cancel(nil,'native read failure')end
@@ -416,8 +447,11 @@ function M.new(cfg,PursuitModule)
         assert(N.install(),'pursuit activation/end hooks unavailable')
         return pursuit:request(c,token,edge,done)
     end
-    function N.update(c)pursuit:update(c)end
-    function N.restore(c)pursuit:cancel(c,'restore');N.profiles={}end
+    function N.update(c)
+        if N.completedPair and (not c or not c.alive or c.scope~=N.completedPair.scope or c.now<N.completedPair.endedAt)then N.completedPair=nil end
+        pursuit:update(c)
+    end
+    function N.restore(c)pursuit:cancel(c,'restore');N.profiles={};N.completedPair=nil end
     N.pursuit=pursuit;return N
 end
 return M
