@@ -3,7 +3,6 @@
 local M={}
 local EXECUTION_CLASS='/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C'
 local ROOT=EXECUTION_CLASS..':'
-local ORDINARY_SHACHI='/PBZCombatAsset/Prototypes/Abilities/Base/BP_ShachiAbility_Base.BP_ShachiAbility_Base_C'
 function M.new(cfg,PursuitModule)
     local dir=debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])')
     local N={callbacks={},hooks={},profiles={},diagnostics={},equipmentEvents={}}
@@ -171,7 +170,6 @@ function M.new(cfg,PursuitModule)
         assert(not lib('Engine.Default__GameplayStatics'):IsGamePaused(c.pawn),'game paused')
         local ec=assert(component(c),'execution component unavailable')
         assert(N.equipped(c,edge)and N.validTarget(c,target),'pursuit target/equipment changed')
-        assert(not N.executionBusy(c),'another execution is active')
         local execution=assert(N.resolve(edge.execution),'execution class expired')
         local source=assert(N.resolve(edge.source),'weapon source expired')
         return ec,{ExecutionAbility=execution,ExecutedAbility=N.resolve(edge.executed),SourceObject=source}
@@ -196,43 +194,46 @@ function M.new(cfg,PursuitModule)
         assert(ok,reason)
         return true
     end
-    function N.yieldShadowArm(c)
-        if not N.executionBusy(c) then return true end
-        if N.pursuit.pending then return false end
-        local ec=component(c)
-        local info=ec and ec.CurrentExecutionInfo
-        local ability
-        if info and info.IsTarget==true then return false end
-        local handle=info and N.unwrap(info.ExecutionHandle)
-        if info and info.IsTarget==false and same(N.object(info.Executor),c.pawn)
-            and handle and type(handle.Handle)=='number' and handle.Handle>=0 then
-            ability=N.object(lib('GameplayAbilities.Default__AbilitySystemBlueprintLibrary')
-                :GetGameplayAbilityFromSpecHandle(c.asc,{Handle=handle.Handle},{}))
-            local class=N.find(EXECUTION_CLASS)
-            if not (N.valid(ability) and class and ability:IsA(class)) then ability=nil end
+    local function executionPair(c,ec)
+        local info=N.unwrap(ec.CurrentExecutionInfo)
+        if not info then return end
+        local executor,target=N.object(info.Executor),N.object(info.Target)
+        if not N.valid(executor) or not N.valid(target) then return end
+        if info.IsTarget==true and same(target,c.pawn) then return true end
+        if info.IsTarget~=false or not same(executor,c.pawn) then return end
+        local handle=N.unwrap(info.ExecutionHandle)
+        if not handle or type(handle.Handle)~='number' or handle.Handle<0 then return true end
+        local ability=N.object(lib('GameplayAbilities.Default__AbilitySystemBlueprintLibrary')
+            :GetGameplayAbilityFromSpecHandle(c.asc,{Handle=handle.Handle},{}))
+        if N.valid(ability) and same(ability:GetAvatarActorFromActorInfo(),c.pawn) then
+            return ability.bIsActive~=false,ability
         end
-        if not ability then
-            local montage=c.asc.LocalAnimMontageInfo
-            local current=montage and N.object(montage.AnimatingAbility)
-            local class=N.find(ORDINARY_SHACHI)
-            if N.valid(current) and class and current:IsA(class) then ability=current end
-        end
-        if not ability or not N.forceCancelAction(c,ability) or N.executionBusy(c) then return false end
-        N.log('DISPATCH native Shadow Arm yielded: '..tostring(N.path(ability)))
         return true
+    end
+    local function interruptCurrent(c,ec)
+        local paired,owner
+        if N.executionBusy(c) then paired,owner=executionPair(c,ec) end
+        if paired and not owner then
+            -- A montage owner is not enough to identify who owns a paired execution.
+            error('active execution pair has no local executor ability',0)
+        end
+        local montage=c.asc.LocalAnimMontageInfo
+        local current=owner and owner.bIsActive and owner or montage and N.object(montage.AnimatingAbility)
+        if N.valid(current) and current.bIsActive and same(current:GetAvatarActorFromActorInfo(),c.pawn) then
+            assert(N.forceCancelAction(c,current),'current local action did not cancel: '..tostring(N.path(current)))
+            N.log('DISPATCH interrupted local action: '..tostring(N.path(current)))
+        end
+        if N.executionBusy(c) then
+            assert(not executionPair(c,ec),'paired execution is still active after interruption')
+            N.log('DISPATCH special-perform tag remains without an active execution pair')
+        end
     end
     function N.dispatch(c,target,edge,r)
         local ec,data=dispatchInputs(c,target,edge)
         if r.token and r.token.interruptCurrent then
-            -- One native montage-owner lookup. It resolves only the action
-            -- currently playing for this ASC, not the active ability list.
-            local montage=c.asc.LocalAnimMontageInfo
-            local current=montage and N.object(montage.AnimatingAbility)
-            if N.forceCancelAction(c,current) then
-                N.log('DISPATCH interrupted local montage ability: '..tostring(N.path(current)))
-                ec,data=dispatchInputs(c,target,edge)
-            end
-        end
+            interruptCurrent(c,ec)
+            ec,data=dispatchInputs(c,target,edge)
+        else assert(not N.executionBusy(c),'another execution is active') end
         r.component=N.ref(ec);r.spiritBefore=c.pawn.AttributeSetBase.SpiritShadow.CurrentValue
         -- This primitive takes a concrete target; it does not consult the old
         -- health/red-light window or the player's currently selected enemy.

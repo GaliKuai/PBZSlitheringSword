@@ -26,12 +26,7 @@ return function(Q)
             path=function(o)return o and o.path end,object=function(o)return o end,unwrap=function(o)return o end,
             text=function(value)return value end,
             ref=function(o)return {object=o}end,resolve=function(r)return r and(r.object or r)end,
-            validTarget=function()return flags.target end,
-            yieldShadowArm=function()
-                if flags.foreignExecution then return false end
-                if flags.busy then flags.busy=false;flags.yielded=true end
-                return true
-            end}
+            validTarget=function()return flags.target end}
         local component=object('Input',{IsHolding=function(_,action)
             if action==input then return flags.press==true end
             eq(action,held);return flags.down
@@ -90,7 +85,7 @@ return function(Q)
         h[CLASS_EVENT].pre({},c.asc,input);eq(w.choices,1)
         h[EVENT].pre({},c.asc,input);eq(w.choices,1)
     end)
-    test('资格回调收下按键，同一游戏线程回调让普通武装让步并派发',function()
+    test('资格回调收下按键，单次游戏线程回调派发',function()
         local q,n,w,ui,c,f,h,_,a,obj=setup();q:update(c)
         local component=obj('ExecutionComponent',{GetOwner=function()return c.pawn end})
         local offer=w.core.window
@@ -106,8 +101,8 @@ return function(Q)
         eq(w.choices,0);eq(offer.buffered,true)
         eq(h[EXEC_CHANNEL].post(component,true,'ShachiWeapon'),false)
         eq(h[EXEC_CHANNEL].post(component,true,'Execution'),nil)
-        f.press=false;f.busy=true;q:update(c);eq(w.choices,0)
-        f.scheduled();eq(f.yielded,true);eq(w.choices,1)
+        f.press=false;q:update(c);eq(w.choices,0)
+        f.scheduled();eq(w.choices,1)
         eq(h[EXEC_CHANNEL].post(component,true,'ShachiWeapon'),nil)
         q:update(c);eq(w.choices,1)
     end)
@@ -185,12 +180,15 @@ return function(Q)
         q:update(c);h[EVENT].pre({},c.asc,input);eq(w.choices,0)
         f.scheduled();eq(w.choices,1);eq(w.core.energy,200)
     end)
-    test('其他原生演出拒绝交接时立刻撤销，原请求不进入轮询等待',function()
+    test('本次反击没有移交到追击窗口时立刻撤销',function()
         local q,n,w,ui,c,f,h,input=setup();q:update(c)
-        function w:choose(_,offer)offer.buffered=true;return true end
-        h[EVENT].pre({},c.asc,input);eq(w.core.window.buffered,true)
-        f.foreignExecution=true;f.scheduled();eq(w.core.window.buffered,nil)
-        eq(w.rejected,'native execution did not yield');eq(w.choices,0)
+        local offer=w.core.window
+        w.cast={offer=offer};w.core.window=nil;offer.untilTime=nil
+        function w:choose(_,chosen)chosen.buffered=true;return true end
+        function w:interrupt()end
+        h[EVENT].pre({},c.asc,input);eq(offer.buffered,true)
+        f.scheduled();eq(offer.buffered,nil)
+        eq(w.rejected,'counter did not hand off the pursuit');eq(w.choices,0)
     end)
     return rows,count
 end

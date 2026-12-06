@@ -49,10 +49,6 @@ function M.new(N,window,UI,schedule)
             window:rejectPursuit(w,'game paused')
             return
         end
-        if not N.yieldShadowArm(c) then
-            window:rejectPursuit(w,'native execution did not yield')
-            return
-        end
         if not w.untilTime then
             window:interrupt(c,w)
             c=N.context()

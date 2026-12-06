@@ -120,27 +120,42 @@ return function(Native,P,cfg)
         action.K2_CancelAbility=function()error('foreign ability')end
         eq(n.forceCancelAction(c,action),false);eq(action.bIsCancelable,false)
     end)
-    test('武装演出仅允许取消本地施放方的准确执行实例',function()
+    test('强制追击可取消已绑定的本地施放方，拒绝玩家作为受方的演出',function()
         local n,c,t,w,d,calls,ec,h,make=setup()
         local action=make()
+        local edge=n.profile(c)
         local busy,cancellations=true,0
-        c.asc.GetGameplayTagCount=function()return busy and 1 or 0 end
+        c.asc.GetGameplayTagCount=function(_,tag)
+            return busy and tag.TagName:ToString()=='CharacterState.AbilityState.InSpecialPerform' and 1 or 0
+        end
         local gas=n.find('/Script/GameplayAbilities.Default__AbilitySystemBlueprintLibrary')
         function gas:GetGameplayAbilityFromSpecHandle(asc,handle)
             eq(asc,c.asc);eq(handle.Handle,7)
             return action
         end
-        function action:IsA(class)
-            return n.path(class)=='/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C'
-        end
         action.bIsActive=true
         function action:K2_CancelAbility()
             cancellations=cancellations+1;self.bIsActive=false;busy=false
         end
+        local request={serial=1,token={interruptCurrent=true}}
         ec.CurrentExecutionInfo={Executor=t,Target=c.pawn,IsTarget=true,ExecutionHandle={Handle=7}}
-        eq(n.yieldShadowArm(c),false);eq(cancellations,0)
+        eq(pcall(n.dispatch,c,t,edge,request),false);eq(cancellations,0);eq(#calls,0)
         ec.CurrentExecutionInfo={Executor=c.pawn,Target=t,IsTarget=false,ExecutionHandle={Handle=7}}
-        eq(n.yieldShadowArm(c),true);eq(cancellations,1);eq(n.executionBusy(c),false)
+        n.dispatch(c,t,edge,request);eq(cancellations,1);eq(#calls,1);eq(n.executionBusy(c),false)
+    end)
+    test('单独的演出标签不拦截当前本地动作的打断和实战追击',function()
+        local n,c,t,w,d,calls,ec,h,make=setup()
+        local edge=n.profile(c)
+        c.asc.GetGameplayTagCount=function(_,tag)
+            return tag.TagName:ToString()=='CharacterState.AbilityState.InSpecialPerform' and 1 or 0
+        end
+        local action=make()
+        action.bIsActive=true
+        function action:K2_CancelAbility()self.bIsActive=false end
+        c.asc.LocalAnimMontageInfo={AnimatingAbility=action}
+        eq(pcall(n.dispatch,c,t,edge,{}),false);eq(action.bIsActive,true);eq(#calls,0)
+        n.dispatch(c,t,edge,{serial=1,token={interruptCurrent=true}})
+        eq(action.bIsActive,false);eq(#calls,1);eq(calls[1].target,t)
     end)
     test('读档装备事件可在直接输出 getter 不可用时提供已确认配置',function()
         local n,c,t,w,d,calls,ec,h,make,param,asc,world,weapons,back=setup()
