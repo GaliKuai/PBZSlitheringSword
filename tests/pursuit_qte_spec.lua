@@ -26,7 +26,12 @@ return function(Q)
             path=function(o)return o and o.path end,object=function(o)return o end,unwrap=function(o)return o end,
             text=function(value)return value end,
             ref=function(o)return {object=o}end,resolve=function(r)return r and(r.object or r)end,
-            validTarget=function()return flags.target end,executionBusy=function()return flags.busy==true end}
+            validTarget=function()return flags.target end,
+            yieldShadowArm=function()
+                if flags.foreignExecution then return false end
+                if flags.busy then flags.busy=false;flags.yielded=true end
+                return true
+            end}
         local component=object('Input',{IsHolding=function(_,action)
             if action==input then return flags.press==true end
             eq(action,held);return flags.down
@@ -48,9 +53,10 @@ return function(Q)
             eq(context,c);self.choices=self.choices+1;self.core.selection={};n.pursuit.pending={};return true
         end
         function window:closePrompt() self.core.window=nil end
+        function window:rejectPursuit(offer,reason) self.rejected=reason;offer.buffered=nil end
         local hooks={}
         RegisterHook=function(path,pre,post)hooks[path]={pre=pre,post=post};return 1,2 end
-        local q=Q.new(n,window,ui)
+        local q=Q.new(n,window,ui,function(callback)flags.scheduled=callback end)
         local ability=object('OrdinaryShadowArm',{GetAvatarActorFromActorInfo=function()return pawn end})
         return q,n,window,ui,c,flags,hooks,input,ability,object
     end
@@ -84,7 +90,7 @@ return function(Q)
         h[CLASS_EVENT].pre({},c.asc,input);eq(w.choices,1)
         h[EVENT].pre({},c.asc,input);eq(w.choices,1)
     end)
-    test('资格回调只保留按键，更新等待执行位空闲并接出一次',function()
+    test('资格回调收下按键，同一游戏线程回调让普通武装让步并派发',function()
         local q,n,w,ui,c,f,h,_,a,obj=setup();q:update(c)
         local component=obj('ExecutionComponent',{GetOwner=function()return c.pawn end})
         local offer=w.core.window
@@ -101,7 +107,7 @@ return function(Q)
         eq(h[EXEC_CHANNEL].post(component,true,'ShachiWeapon'),false)
         eq(h[EXEC_CHANNEL].post(component,true,'Execution'),nil)
         f.press=false;f.busy=true;q:update(c);eq(w.choices,0)
-        f.busy=false;q:update(c);eq(w.choices,1)
+        f.scheduled();eq(f.yielded,true);eq(w.choices,1)
         eq(h[EXEC_CHANNEL].post(component,true,'ShachiWeapon'),nil)
         q:update(c);eq(w.choices,1)
     end)
@@ -141,7 +147,7 @@ return function(Q)
         local q,n,w,ui,c=setup();q:update(c);local active=w.core.window
         q:preview(c);eq(q.previewWindow,nil);eq(q.visible,true);eq(w.core.window,active)
     end)
-    test('早亮提示接收一次武装输入，收招后的第一轮更新交给追击',function()
+    test('早亮提示接收一次武装输入，原生同帧收招后交给追击',function()
         local q,n,w,ui,c,f,h,input,a=setup()
         local offer=w.core.window;w.core.window=nil;offer.untilTime=nil;offer.showAt=1.5
         w.cast={offer=offer}
@@ -153,17 +159,14 @@ return function(Q)
             eq(chosen.buffered,true);chosen.buffered=nil
             return dispatch(self,context)
         end
-        function w:interrupt(context,chosen)
-            eq(context,c);eq(chosen,offer);self.interruptRequested=true
-        end
         q:update(c);eq(q.visible,false);eq(ui.updates,0)
         c.now=1.5;q:update(c);eq(q.visible,true)
         h[CLASS_EVENT].pre({},c.asc,input);eq(offer.buffered,true);eq(q.visible,false)
         eq(h[CAN].pre(a),false)
-        q:update(c);eq(w.interruptRequested,true);eq(w.choices,0)
+        q:update(c);eq(w.choices,0)
         h[EVENT].pre({},c.asc,input);eq(w.choices,0)
         w.cast=nil;w.core.window=offer;offer.untilTime=2
-        q:update(c);eq(w.choices,1);eq(w.core.energy,200)
+        f.scheduled();eq(w.choices,1);eq(w.core.energy,200)
         q:update(c);eq(w.choices,1)
     end)
     test('原生中止确认后同一轮接追击，并重新读取本地角色时间',function()
@@ -180,7 +183,14 @@ return function(Q)
             chosen.untilTime=2;c.now=1.1
         end
         q:update(c);h[EVENT].pre({},c.asc,input);eq(w.choices,0)
-        q:update(c);eq(w.choices,1);eq(w.core.energy,200)
+        f.scheduled();eq(w.choices,1);eq(w.core.energy,200)
+    end)
+    test('其他原生演出拒绝交接时立刻撤销，原请求不进入轮询等待',function()
+        local q,n,w,ui,c,f,h,input=setup();q:update(c)
+        function w:choose(_,offer)offer.buffered=true;return true end
+        h[EVENT].pre({},c.asc,input);eq(w.core.window.buffered,true)
+        f.foreignExecution=true;f.scheduled();eq(w.core.window.buffered,nil)
+        eq(w.rejected,'native execution did not yield');eq(w.choices,0)
     end)
     return rows,count
 end

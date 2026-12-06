@@ -1,7 +1,9 @@
 -- Native executor for an explicitly supplied target. No asset edits, array
 -- traversal, target reselection, input injection, or resource refunds.
 local M={}
-local ROOT='/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C:'
+local EXECUTION_CLASS='/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C'
+local ROOT=EXECUTION_CLASS..':'
+local ORDINARY_SHACHI='/PBZCombatAsset/Prototypes/Abilities/Base/BP_ShachiAbility_Base.BP_ShachiAbility_Base_C'
 function M.new(cfg,PursuitModule)
     local dir=debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])')
     local N={callbacks={},hooks={},profiles={},diagnostics={},equipmentEvents={}}
@@ -192,6 +194,31 @@ function M.new(cfg,PursuitModule)
             return false,reason
         end
         assert(ok,reason)
+        return true
+    end
+    function N.yieldShadowArm(c)
+        if not N.executionBusy(c) then return true end
+        if N.pursuit.pending then return false end
+        local ec=component(c)
+        local info=ec and ec.CurrentExecutionInfo
+        local ability
+        if info and info.IsTarget==true then return false end
+        local handle=info and N.unwrap(info.ExecutionHandle)
+        if info and info.IsTarget==false and same(N.object(info.Executor),c.pawn)
+            and handle and type(handle.Handle)=='number' and handle.Handle>=0 then
+            ability=N.object(lib('GameplayAbilities.Default__AbilitySystemBlueprintLibrary')
+                :GetGameplayAbilityFromSpecHandle(c.asc,{Handle=handle.Handle},{}))
+            local class=N.find(EXECUTION_CLASS)
+            if not (N.valid(ability) and class and ability:IsA(class)) then ability=nil end
+        end
+        if not ability then
+            local montage=c.asc.LocalAnimMontageInfo
+            local current=montage and N.object(montage.AnimatingAbility)
+            local class=N.find(ORDINARY_SHACHI)
+            if N.valid(current) and class and current:IsA(class) then ability=current end
+        end
+        if not ability or not N.forceCancelAction(c,ability) or N.executionBusy(c) then return false end
+        N.log('DISPATCH native Shadow Arm yielded: '..tostring(N.path(ability)))
         return true
     end
     function N.dispatch(c,target,edge,r)

@@ -10,7 +10,7 @@ local EXECUTION_CHANNEL='/Script/SGameExecution.ExecutionComponent:CanPerformExe
 local INPUT_UTILS='/Script/SGameInputSystem.AbilityInputUtils:'
 local INPUT_EVENTS={'TryActivateAbilitiesByTagAndInput','TryActivateAbilityByTagAndInput',
     'TryActivateAbilityByClassAndInput','TryActivateAbilityByClassAndInputWithEvent'}
-function M.new(N,window,UI)
+function M.new(N,window,UI,schedule)
     local s={hooks={},callbacks={},down=false}
     local function same(a,b)return N.valid(a)and N.valid(b)and a:GetAddress()==b:GetAddress()and N.path(a)==N.path(b)end
     local function resolveAction(path)
@@ -38,6 +38,33 @@ function M.new(N,window,UI)
         if accepted then UI:remove();self.visible=false;N.log('QTE original input accepted source='..source)end
         return accepted==true
     end
+    function s:handoff(w)
+        local c=N.context()
+        if not w.buffered then return end
+        if self:active(c)~=w then
+            window:rejectPursuit(w,'pursuit conditions changed before handoff')
+            return
+        end
+        if assert(N.find('/Script/Engine.Default__GameplayStatics')):IsGamePaused(c.pawn) then
+            window:rejectPursuit(w,'game paused')
+            return
+        end
+        if not N.yieldShadowArm(c) then
+            window:rejectPursuit(w,'native execution did not yield')
+            return
+        end
+        if not w.untilTime then
+            window:interrupt(c,w)
+            c=N.context()
+        end
+        if w.untilTime and self:active(c)==w then
+            if not self:choose(c,'synchronized counter handoff',true) then
+                window:rejectPursuit(w,'pursuit dispatch rejected')
+            end
+        else
+            window:rejectPursuit(w,'counter did not hand off the pursuit')
+        end
+    end
     local function readPress(component)
         local press=N.resolve(s.input)
         local hold=N.resolve(s.heldInput)
@@ -47,7 +74,13 @@ function M.new(N,window,UI)
         if s.down or not s.visible or not s.window or s:active(c)~=s.window then return false end
         s.down=true
         s.claimScope=c.scope
-        return s:choose(c,source)
+        local w=s.window
+        if not s:choose(c,source) then return false end
+        schedule(function()
+            local ok,why=pcall(s.handoff,s,w)
+            if not ok then window:rejectPursuit(w,tostring(why)) end
+        end)
+        return true
     end
     local function hook(path,pre,post,native)
         if s.hooks[path]then return true end
@@ -137,24 +170,7 @@ function M.new(N,window,UI)
         self.paused=assert(N.find('/Script/Engine.Default__GameplayStatics')):IsGamePaused(c.pawn)
         local w=self:active(c)
         if not w then UI:remove();self.visible=false;self.window=nil;self.down=false;return end
-        if w.buffered then
-            if not w.untilTime then
-                window:interrupt(c,w)
-                c=N.context()
-            end
-            -- Recheck the same window after the native cancel call returns.
-            if w.untilTime and self:active(c)==w then
-                if N.executionBusy(c) then
-                    if not w.reportedBusy then
-                        w.reportedBusy=true
-                        N.log('QTE holding accepted input until the native execution slot clears')
-                    end
-                    return
-                end
-                self:choose(c,'game-thread pursuit handoff',true)
-            end
-            return
-        end
+        if w.buffered then return end
         assert(self:install(),'normal Shadow Arm activation gate unavailable')
         local input=N.resolve(self.input)
         if not input then input=resolveAction(INPUT);self.input=N.ref(input)end

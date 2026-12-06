@@ -267,6 +267,19 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
             N.log('WINDOW pursuit interruption unconfirmed: '..tostring(ok and reason or accepted))
         end
     end
+    function s:rejectPursuit(offer,reason)
+        local cast=self.cast
+        if not self.core or not offer.buffered
+            or (self.core.window~=offer and (not cast or cast.offer~=offer)) then return end
+        self.core:settlePursuitPayment(offer,false)
+        offer.buffered=nil
+        offer.inputAt=nil
+        if cast and cast.offer==offer then
+            cast.pursuitChosen=nil
+            cast.interruptAttempted=nil
+        end
+        N.log('WINDOW pursuit handoff rejected; cost refunded reason='..reason)
+    end
     function s:update(c)
         if not self:touch(c)then return end
         local cast=self.cast

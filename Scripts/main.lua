@@ -1,4 +1,4 @@
--- 0.2.58-pursuit-dispatch-dev
+-- 0.2.59-pursuit-priority-dev
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -20,7 +20,10 @@ local stance=dofile(dir..'stance_lock.lua').new(Native,core,function(c,held) gol
 local dodge=dofile(dir..'elegant_dodge.lua').new(Native,function(ability)stance:dodgeStarted(ability)end)
 local prompt=dofile(dir..'counter_prompt.lua').new(Native)
 local qteUI=dofile(dir..'pursuit_qte_ui.lua').new(Native)
-local qte=dofile(dir..'pursuit_qte.lua').new(Native,window,qteUI)
+local qte=dofile(dir..'pursuit_qte.lua').new(Native,window,qteUI,function(callback)
+    if EngineTickAvailable then ExecuteInGameThread(callback,EGameThreadMethod.EngineTick)
+    else ExecuteInGameThread(callback) end
+end)
 local hud=dofile(dir..'hud.lua').new(Native,cfg)
 RegisterKeyBind(Key.F8,function()
     ExecuteInGameThread(function()
@@ -213,4 +216,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.58-pursuit-dispatch-dev loaded')
+Native.log('0.2.59-pursuit-priority-dev loaded')
