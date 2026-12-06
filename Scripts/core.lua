@@ -18,7 +18,7 @@ function M.new(config)
         self.counter=nil;self.window=nil;self.selection=nil;self.pursuitPayment=nil;self.protected=false
         self.charge=0;self.pending=0;self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.blueSwitchCasting=nil
         self.goldNextSpendAt=0
-        self.goldInputHeld=false;self.goldDanceReady=false
+        self.goldInputHeld=false
         self.awards={};self.awardQueue={};self.groups={};self.groupCount=0
         self.executions={};self.now=0
     end
@@ -166,14 +166,13 @@ function M.new(config)
     end
     function s:finishDance(completed)
         if self.mode~='red_dance'then return false end
-        self.goldDanceReady=false
-        if not completed then self.charge=0 end
+        if not completed then self.charge=0;self.goldInputHeld=false end
         self.mode=completed and'red_pending'or'purple';self.pending=completed and self.cfg.pendingSeconds or 0;return true
     end
     local function pending(s)return s.mode=='red_pending'or s.mode=='blue_pending'end
     function s:canChargeGold()
         return self.goldRuntimeReady~=false and self.energy>=M.CAPACITY
-            and (pending(self) or self.mode=='red_dance' and self.goldDanceReady)
+            and (pending(self) or self.mode=='red_dance')
     end
     function s:goldHeld()
         return self.goldInputHeld
@@ -182,7 +181,6 @@ function M.new(config)
         if not self:canChargeGold() or self.charge<1 then return false end
         self.mode='gold';self.goldLeft=3;self.goldUntil=self.now+self.cfg.goldActiveSeconds
         self.energy=300;self.charge=0;self.pending=0;self.boundWeapon=nil;self.blueSwitchCasting=nil
-        self.goldDanceReady=false
         return true
     end
     function s:setGoldInput(down)
@@ -217,7 +215,7 @@ function M.new(config)
         self.mode='purple';self.energy=0;self.charge=0;self.pending=0
         self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.reason=reason;self.blueSwitchCasting=nil
         self.goldNextSpendAt=0
-        self.goldInputHeld=false;self.goldDanceReady=false
+        self.goldInputHeld=false
     end
     function s:execution(id,keepStance)
         if not keepStance then self:interruptStance('core_execution',id) end
@@ -282,7 +280,7 @@ function M.new(config)
             self:settlePursuitPayment(self.window,false)
             self.window=nil
         end
-        if pending(self) or self.mode=='red_dance' and self.goldDanceReady then
+        if pending(self) or self.mode=='red_dance' then
             if self:canChargeGold() and self:goldHeld() then self.charge=math.min(1,self.charge+dt/self.cfg.goldChargeSeconds)
             else
                 self.charge=math.max(0,self.charge-dt/self.cfg.goldRecedeSeconds)

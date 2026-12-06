@@ -21,7 +21,6 @@ local function danceBullet(segment)
     local name='B_Hun_SlitheringSword_Potential_'..segment
     return DANCE_BULLETS..name..'.'..name
 end
-local SECOND_DANCE_BULLET=danceBullet('02')
 local LAST_DANCE_BULLET=danceBullet('05')
 
 function M.new(N,protection)
@@ -130,7 +129,7 @@ function M.new(N,protection)
             local module=N.object(context)
             if not N.valid(module) or N.path(module:GetClass())~='/Script/PBZCombatAsset.PBZ_BulletAttackModule' then return end
             local path=N.path(N.object(module.BulletData))
-            if path~=LAST_DANCE_BULLET and path~=SECOND_DANCE_BULLET then return end
+            if path~=LAST_DANCE_BULLET then return end
             local bullet=N.object(module.Bullet)
             if not N.valid(bullet) then return end
             local ability=N.object(bullet.BulletSourceAbility)
@@ -138,13 +137,8 @@ function M.new(N,protection)
             local c=N.context()
             if not owner(c,ability) or c.scope~=entry.scope or not N.softSword(c)
                 or not N.sameRef(N.ref(c.pawn),N.object(bullet.BulletOwnerAvatar)) then return end
-            if path==LAST_DANCE_BULLET then
-                entry.lastSlash=true
-                N.log('RED fifth slash emitted activation='..entry.activation)
-            elseif entry.state.mode=='red_dance' and not entry.state.goldDanceReady then
-                entry.state:advance(c.now)
-                entry.state.goldDanceReady=true
-            end
+            entry.lastSlash=true
+            N.log('RED fifth slash emitted activation='..entry.activation)
         end)
         if not ok and self.bulletError~=tostring(why) then
             self.bulletError=tostring(why)
@@ -305,6 +299,7 @@ function M.new(N,protection)
             if not owner(c,ability) or c.scope~=entry.scope or not N.softSword(c) then return end
             entry.ability=N.ref(ability)
             entry.activation=ability.ActivationCount
+            entry.state:advance(c.now)
             protection:grantDance(c,entry)
             entry.done('started',true)
             N.log('RED native five-hit activated energy='..entry.state.energy..' activation='..entry.activation)
