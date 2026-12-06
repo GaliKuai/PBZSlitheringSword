@@ -1,4 +1,4 @@
--- 0.2.45-gold-guard-input-dev
+-- 0.2.46-gold-damage-calculation-dev
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -180,6 +180,11 @@ LoopInGameThreadWithDelay(1000,function()
             end
             window.goldReady=gold.ready
         end
+        local calculationOK,calculationWhy=pcall(gold.sync,gold,c)
+        if not calculationOK and tostring(calculationWhy)~=gold.subscriptionError then
+            gold.subscriptionError=tostring(calculationWhy)
+            Native.log('GOLD native calculation subscription failed: '..gold.subscriptionError)
+        end
         if not momentumOK and momentumWhy~=momentum.syncError then
             momentum.syncError=momentumWhy
             Native.log('MOMENTUM passive or hook setup failed: '..tostring(momentumWhy))
@@ -208,4 +213,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.45-gold-guard-input-dev loaded')
+Native.log('0.2.46-gold-damage-calculation-dev loaded')

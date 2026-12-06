@@ -1,12 +1,15 @@
 local M={}
-local ATTACK='/Script/SGameCombatSystem.BulletAttackModule:'
 local MODULE='/Script/SGameCombatSystem.BulletModuleBase:'
 local ATTACK_CLASS='/Script/SGameCombatSystem.BulletAttackModule'
 local MODULE_CLASS='/Script/SGameCombatSystem.BulletModuleBase'
 local HAS_TAG='/Script/SGameCombatSystem.BulletInterface:HasMatchingTag'
 local DATA_HOLDER='/Script/SGameCombatSystem.BulletAttackDataHolder'
 local CAUSE=DATA_HOLDER..':GetDamageCause'
-local TAKEN='/PBZCombatAsset/Prototypes/Abilities/GA_CommonUtilitiesPassive.GA_CommonUtilitiesPassive_C:OnTaken'
+local PASSIVE='/PBZCombatAsset/Prototypes/Abilities/GA_CommonUtilitiesPassive.GA_CommonUtilitiesPassive_C'
+local TAKEN=PASSIVE..':OnTaken'
+local RECEIVER='/Script/SGameAI.SGameTransitionHandlerProxy:OnSelfGameplayEvent'
+local CALCULATE='GameplayEvent.Damage.Precalculation'
+local CALCULATION_PAYLOAD='/Script/SGameAttributes.DamagePreCalculationPayload'
 local PAYLOAD='/Script/SGameAttributes.DamageTakenPayload'
 local RESTART='/Game/PBZContent/Blueprint/BP_GameInstance.BP_GameInstance_C:EndPBZLoadingScreen'
 local damageTags={'Damage.Attack.Target.PhysicalDamage','Damage.Attack.Target.ElementDamage',
@@ -15,7 +18,7 @@ local excludedTags={'Damage.Feature.ElementalConvert.FogTick','Damage.Feature.El
 local generalDamage='Damage.Damage.Target.GeneralDamage'
 
 function M.new(N,live,window,blue)
-    local s={hooks={},rows={},frames={},pending={},serial=0}
+    local s={hooks={},rows={},pending={},serial=0}
     local function report(key,message)
         local counts=s.diagnostics
         counts[key]=(counts[key] or 0)+1
@@ -31,7 +34,6 @@ function M.new(N,live,window,blue)
             for _,row in pairs(s.rows) do s.state:closeHit(row.id) end
         end
         s.rows={}
-        s.frames={}
         s.pending={}
         s.state=nil
         s.untilTime=nil
@@ -42,11 +44,28 @@ function M.new(N,live,window,blue)
     local function candidate()
         return blue:activeState() or window.core or live
     end
+    local function ready(c)
+        local subscription=s.subscription
+        local owner=subscription and N.resolve(subscription.owner)
+        return s.ready and c and c.alive and subscription and c.scope==subscription.scope
+            and owner and owner.bIsActive==true and N.resolve(subscription.task)~=nil
+    end
+    local function unsubscribe()
+        local subscription=s.subscription
+        if not subscription then return end
+        s.subscription=nil
+        local task=N.resolve(subscription.task)
+        if task then
+            pcall(function()task.EventReceived:Remove(s.receiver,s.receiverMethod)end)
+            task:EndTask()
+        end
+    end
     function s:clear()
         if self.state and self.state.mode=='gold' and self.state.generation==self.generation then
             self.state:clearColor('gold player scope changed')
         end
         clearLedger()
+        unsubscribe()
         self.guardHeld=false
         self.guardScope=nil
         self.charging=nil
@@ -59,20 +78,21 @@ function M.new(N,live,window,blue)
         return self.state~=nil
     end
     local function prime(c,state)
-        if not s.ready or not validScope(c,state) then return false end
-        state.goldRuntimeReady=true
+        if not validScope(c,state) then return false end
+        state.goldRuntimeReady=ready(c)==true
         state.goldInputHeld=s.guardScope==c.scope and s.guardHeld==true
         return true
     end
     function s:guard(c,held)
         local state=self:activeState() or candidate()
-        if not self.ready or not c or not c.alive then return end
+        if not c or not c.alive then return end
         if not validScope(c,state) then
             self.guardScope=c.scope
             self.guardHeld=held
             return
         end
         -- Account for elapsed charge with the old physical input before the edge.
+        state.goldRuntimeReady=ready(c)==true
         if state:canChargeGold() then state:advance(c.now) end
         self.guardScope=c.scope
         self.guardHeld=held
@@ -87,6 +107,7 @@ function M.new(N,live,window,blue)
         end
     end
     function s:update(c)
+        if self.subscription and not ready(c) then self:clear() end
         local state=self.state
         if state then
             if not validScope(c,state) or state.generation~=self.generation then
@@ -103,7 +124,9 @@ function M.new(N,live,window,blue)
                 -- Native damage settlement is synchronous. Unused previews and
                 -- zero-damage attempts do not belong to later hits.
                 for row in pairs(self.pending) do
-                    if row.inFlight==0 then release(row) end
+                    row.attempt=nil
+                    self.pending[row]=nil
+                    if not row.plan.committed then release(row) end
                 end
             end
         end
@@ -123,24 +146,13 @@ function M.new(N,live,window,blue)
         local address=bullet:GetAddress()
         local row=s.rows[address]
         if not row or not N.sameRef(row.bullet,bullet) then return end
-        row.closed=true
-        s.rows[address]=nil
-        if row.inFlight==0 then release(row) end
+        release(row)
     end
     local function disallowedCause(value)
         if not value then return false end
         local name=N.text(value.TagName):lower()
         return name:find('reflect',1,true) or name:find('tick',1,true)
             or name:find('damageovertime',1,true)
-    end
-    local function snapshot(target)
-        local attr=target.AttributeSetBase
-        if not N.valid(attr) then return end
-        local health=attr.Health
-        local shachi=attr.Shachi
-        local hp=health and health.CurrentValue
-        local anger=shachi and shachi.CurrentValue
-        if type(hp)=='number' then return hp,type(anger)=='number' and anger or nil end
     end
     local function prepare(module,cause,c)
         local state=s.state
@@ -150,7 +162,6 @@ function M.new(N,live,window,blue)
         if not N.valid(bullet) then return end
         local address=bullet:GetAddress()
         local row=s.rows[address]
-        c=c or N.context()
         if not validScope(c,state) or c.now>=s.untilTime or state.generation~=s.generation then return end
         if state.mode~='gold' then return end
         state:advance(c.now)
@@ -166,14 +177,13 @@ function M.new(N,live,window,blue)
         for _,tag in ipairs(s.exclusions) do if s.hasTag(bullet,tag,false) then return end end
         if row and (not N.sameRef(row.bullet,bullet) or not N.sameRef(row.ability,ability)
             or row.activation~=ability.ActivationCount or not N.sameRef(row.data,data)) then
-            if row.inFlight>0 then return end
             release(row)
             row=nil
         end
         if not row then
             s.serial=s.serial+1
             row={id=s.serial,state=state,bullet=N.ref(bullet),ability=N.ref(ability),data=N.ref(data),
-                activation=ability.ActivationCount,inFlight=0,address=address}
+                activation=ability.ActivationCount,address=address,move=N.path(ability:GetClass())}
             s.rows[address]=row
         end
         local plan=state:planHit(row.id,nil,true)
@@ -183,60 +193,63 @@ function M.new(N,live,window,blue)
             return
         end
         row.plan=plan
-        if not plan.committed then s.pending[row]=true end
         return row
     end
-    local function startHit(frame,module,target,cause)
-        if not N.valid(target) then return end
-        local c=N.context()
-        if not c or N.sameRef(N.ref(c.pawn),target)
-            or not N.sameRef(N.ref(c.world),target:GetWorld()) then return end
-        local hp,shachi=snapshot(target)
-        if not hp or hp<=0 then return end
-        local row=prepare(module,cause,c)
-        if not row then return end
-        row.inFlight=row.inFlight+1
-        frame.row=row
-        frame.target=N.ref(target)
-        frame.health=hp
-        frame.shachi=shachi
+    local function readChannel(data,tag)
+        if data:Contains(tag) then return N.unwrap(data:Find(tag)) end
     end
-    function s:scale(module,output)
-        if not self.state then return end
-        local frame=self.frames[#self.frames]
-        if frame and not N.sameRef(frame.module,module) then frame=nil end
-        -- Native callers may bypass all three reflected wrappers. The attack
-        -- module still owns the bullet and its exact activation.
-        local row
-        if frame then row=frame.row
-        else row=prepare(module) end
-        if not row then return end
-        local data=N.unwrap(output)
-        local edits={}
-        for i,tag in ipairs(self.damageKeys) do
-            if data:Contains(tag) then
-                local ref=data:Find(tag)
-                local value=ref:get()
-                if type(value)=='number' and value>0 and value<math.huge then
-                    edits[#edits+1]={ref=ref,stock=value,scale=i==3 and row.plan.shachi or row.plan.hp}
-                end
-            end
-        end
-        if #edits==0 then
-            if row.inFlight==0 and not row.scaled then release(row) end
+    local function equalValue(actual,expected)
+        return type(actual)=='number' and math.abs(actual-expected)<=math.max(.001,math.abs(expected)*.00001)
+    end
+    local function scale(payload,row,target,cause)
+        local ref=N.ref(payload)
+        local old=row.attempt
+        if old and N.sameRef(old.payload,payload) and N.sameRef(old.target,target) and old.cause==cause then
             return
         end
-        local ok,why=pcall(function()
-            for _,edit in ipairs(edits) do edit.ref:set(edit.stock*edit.scale) end
-        end)
-        if not ok then
-            for _,edit in ipairs(edits) do pcall(edit.ref.set,edit.ref,edit.stock) end
-            error(why)
+        row.attempt=nil
+        local data=payload:GetModifiedAttackData()
+        local edits={}
+        for i,tag in ipairs(s.damageKeys) do
+            local value=readChannel(data,tag)
+            if type(value)=='number' and value>0 and value<math.huge then
+                local multiplier=i==3 and row.plan.shachi or row.plan.hp
+                edits[#edits+1]={tag=tag,multiplier=multiplier,expected=value*multiplier}
+            end
         end
-        row.scaled=true
-        if frame then frame.scaled=true end
-        report('scaled',('damage scaled segment=%d activation=%d path=%s'):format(
-            row.id,row.activation,frame and frame.name or 'attack-data'))
+        if #edits==0 then return end
+        for _,edit in ipairs(edits) do payload:ApplyModify(edit.tag,1,edit.multiplier,false,false) end
+        local modified=payload:GetModifiedAttackData()
+        for _,edit in ipairs(edits) do
+            if not equalValue(readChannel(modified,edit.tag),edit.expected) then
+                report('calculationReadback',('native attack calculation readback differs move=%s channel=%s expected=%g'):format(
+                    tostring(row.move),N.text(edit.tag.TagName),edit.expected))
+                return
+            end
+        end
+        row.attempt={payload=ref,target=N.ref(target),cause=cause,edits=edits}
+        s.pending[row]=true
+        report('scaled',('native attack calculation modified segment=%d move=%s channels=%d'):format(
+            row.id,tostring(row.move),#edits))
+    end
+    local function precalculate(context,event)
+        if not N.sameRef(N.ref(s.receiver),N.object(context)) then return end
+        if s.probing then s.probeSeen=true;return end
+        local state=s.state
+        if not state or state.mode~='gold' then return end
+        local data=N.unwrap(event)
+        if not data or N.text(data.EventTag.TagName)~=CALCULATE then return end
+        local payload=N.object(data.OptionalObject)
+        if not N.valid(payload) or N.path(payload:GetClass())~=CALCULATION_PAYLOAD then return end
+        local c=N.context()
+        if not validScope(c,state) or not ready(c) then return end
+        local target=N.object(payload.TargetActor)
+        local pawn=N.ref(c.pawn)
+        local cause=payload.DamageCause
+        if not N.sameRef(pawn,N.object(payload:GetDamageSourceOwner())) or not N.valid(target)
+            or N.sameRef(pawn,target) or not N.sameRef(N.ref(c.world),target:GetWorld()) then return end
+        local row=prepare(N.object(payload.DamageSource),cause,c)
+        if row then scale(payload,row,target,N.text(cause.TagName)) end
     end
     local function confirm(row,hpLoss,shachiLoss,c)
         if hpLoss<=0 and shachiLoss<=0 then return end
@@ -272,19 +285,30 @@ function M.new(N,live,window,blue)
         local bullet=source:IsA(s.moduleClass) and N.object(source.Bullet) or source
         if not N.valid(bullet) then return end
         local row=s.rows[bullet:GetAddress()]
-        if not row or not row.scaled then
-            report('unscaled','damage event without a scaled segment source='..tostring(N.path(source:GetClass())))
-            return
-        end
-        if row.plan.committed or not N.sameRef(row.bullet,bullet) then return end
+        if not row or not N.sameRef(row.bullet,bullet) then return end
         local ability=N.object(bullet.BulletSourceAbility)
         if not N.sameRef(row.ability,ability) or ability.ActivationCount~=row.activation then return end
+        local attempt=row.attempt
+        if not attempt or not N.sameRef(attempt.target,target) or attempt.cause~=N.text(payload.DamageCause.TagName) then return end
+        local attackData=payload:GetAttackData()
+        for _,edit in ipairs(attempt.edits) do
+            local actual=readChannel(attackData,edit.tag)
+            if not equalValue(actual,edit.expected) then
+                report('settlementReadback',('settled attack data differs move=%s channel=%s expected=%g actual=%s'):format(
+                    tostring(row.move),N.text(edit.tag.TagName),edit.expected,tostring(actual)))
+                return
+            end
+        end
+        row.attempt=nil
+        s.pending[row]=nil
+        if row.plan.committed then return end
         local hp,shachi=0,0
         for key,value in pairs(payload:GetDamageData()) do
             local name=N.text(key:get().TagName)
             local amount=value:get()
             if type(amount)=='number' and amount>0 and amount<math.huge then
-                if name==generalDamage or name:sub(1,#generalDamage+1)==generalDamage..'.' then
+                if name==generalDamage or name:sub(1,#generalDamage+1)==generalDamage..'.'
+                    or name=='Damage.Damage.Target.TrueDamage' then
                     hp=hp+amount
                 elseif name=='Damage.Damage.Target.AngerDamage' or name=='Damage.Damage.Target.TrueShachiDamage' then
                     shachi=shachi+amount
@@ -293,26 +317,35 @@ function M.new(N,live,window,blue)
         end
         if hp>0 or shachi>0 then
             confirm(row,hp,shachi,c)
-        elseif row.inFlight==0 then
+        else
             release(row)
         end
     end
-    local function finishHit(frame)
-        local row=frame.row
-        if not row then return end
-        row.inFlight=row.inFlight-1
-        local ok,err=pcall(function()
-            local target=frame.scaled and N.resolve(frame.target)
-            if not target or row.plan.committed then return end
-            local hp,shachi=snapshot(target)
-            local hpLoss=hp and frame.health-hp or 0
-            local shachiLoss=shachi and frame.shachi and frame.shachi-shachi or 0
-            confirm(row,hpLoss,shachiLoss)
+    function s:sync(c)
+        if not self.ready or ready(c) then return end
+        unsubscribe()
+        if not c or not c.alive then return end
+        local cls=N.find(PASSIVE)
+        if not cls then return end
+        local handle=self.abilityUtils:FindAbilityByClass(c.asc,cls)
+        if not handle or type(handle.Handle)~='number' or handle.Handle<0 then return end
+        local out={}
+        local owner=N.object(self.gas:GetGameplayAbilityFromSpecHandle(c.asc,handle,out))
+        if not N.valid(owner) or owner.bIsActive~=true or N.path(owner:GetClass())~=PASSIVE
+            or not N.sameRef(N.ref(c.pawn),owner:GetAvatarActorFromActorInfo()) then return end
+        local task=self.factory:WaitGameplayEvent(owner,self.calculationTag,c.pawn,false,true)
+        if not N.valid(task) then return end
+        self.subscription={scope=c.scope,owner=N.ref(owner),task=N.ref(task)}
+        local ok,why=pcall(function()
+            task.EventReceived:Add(self.receiver,self.receiverMethod)
+            self.probing=true;self.probeSeen=false
+            task.EventReceived:Broadcast({EventTag=self.calculationTag})
+            assert(self.probeSeen,'native calculation delegate did not reach the Lua hook')
+            task:ReadyForActivation()
         end)
-        if row.inFlight==0 and (row.closed or not row.scaled) then
-            release(row)
-        end
-        if not ok then error(err) end
+        self.probing=false
+        if not ok then unsubscribe();error(why) end
+        N.log('GOLD subscribed to local pre-calculation; native delegate self-test passed')
     end
     function s:install()
         local function readTag(name) return {TagName=FName(name)} end
@@ -322,6 +355,14 @@ function M.new(N,live,window,blue)
         self.attackClass=self.attackClass or N.find(ATTACK_CLASS)
         self.moduleClass=self.moduleClass or N.find(MODULE_CLASS)
         self.system=self.system or N.find('/Script/Engine.Default__KismetSystemLibrary')
+        -- The class default object is rooted by Unreal. Its empty StateTree
+        -- leaves the native receiver inert while the hook reads the payload.
+        self.receiver=self.receiver or N.find('/Script/SGameAI.Default__SGameTransitionHandlerProxy')
+        self.abilityUtils=self.abilityUtils or N.find('/Script/SGameUtils.Default__AbilityUtils')
+        self.gas=self.gas or N.find('/Script/GameplayAbilities.Default__AbilitySystemBlueprintLibrary')
+        self.factory=self.factory or N.find('/Script/GameplayAbilities.Default__AbilityTask_WaitGameplayEvent')
+        self.receiverMethod=self.receiverMethod or FName('OnSelfGameplayEvent')
+        self.calculationTag=self.calculationTag or readTag(CALCULATE)
         self.damageKeys=self.damageKeys or {readTag(damageTags[1]),readTag(damageTags[2]),readTag(damageTags[3])}
         self.exclusions=self.exclusions or {readTag(excludedTags[1]),readTag(excludedTags[2])}
         local function safe(path,fn)
@@ -353,32 +394,15 @@ function M.new(N,live,window,blue)
         local deactivated=hook(MODULE..'OnBulletDeactivated',true,noop,lifespan)
         local restart=hook(RESTART,false,function()s:clear()end)
         local settled=hook(TAKEN,false,taken)
-        local data=hook(ATTACK..'GetModifiedAttackData',true,noop,function(context,output)
-            s:scale(N.object(context),output)
-        end)
-        local function damage(name,tryAttack,custom)
-            return hook(ATTACK..name,true,function(context,first,_,_,cause)
-                if not s.state and #s.frames==0 then return end
-                local module=N.object(context)
-                local frame={module=N.ref(module),name=name}
-                s.frames[#s.frames+1]=frame
-                local hit=N.object(first)
-                if tryAttack then hit=N.valid(hit) and hit:GetOwner() or nil end
-                startHit(frame,module,hit,custom and N.unwrap(cause) or nil)
-            end,function(context)
-                local frame=s.frames[#s.frames]
-                if not frame or frame.name~=name or not N.sameRef(frame.module,N.object(context)) then return end
-                s.frames[#s.frames]=nil
-                finishHit(frame)
-            end)
-        end
-        local direct=damage('DealDamageToAvatar',false,false)
-        local custom=damage('DealDamageCustom',false,true)
-        local colliding=damage('TryAttack',true,false)
-        self.ready=initialized and reactivated and deactivated and restart and data and settled
-            and direct and custom and colliding and self.getCause~=nil and self.hasTag~=nil
+        local calculation=hook(RECEIVER,true,precalculate,noop)
+        self.ready=initialized and reactivated and deactivated and restart and calculation and settled
+            and self.getCause~=nil and self.hasTag~=nil
             and self.dataHolder~=nil and self.attackClass~=nil and self.moduleClass~=nil and self.system~=nil
-        if self.ready then N.log('GOLD damage transaction hooks registered with enemy settlement') end
+            and self.receiver~=nil and not N.valid(self.receiver.StateTreeConfig)
+            and not N.valid(self.receiver.AIComponent) and not N.valid(self.receiver.StateTreeComponent)
+            and not N.valid(self.receiver.RunningDecisionTree)
+            and self.abilityUtils~=nil and self.gas~=nil and self.factory~=nil
+        if self.ready then N.log('GOLD native calculation and damage settlement hooks registered') end
     end
     return s
 end
