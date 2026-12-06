@@ -158,8 +158,13 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         self.cast=nil;self.bridge.edge=cast.edge
         restoreFrame(cast)
         protection:endCounter(cast.id)
-        local forcedHandoff=cancelled and cast.interrupting and cast.offer and cast.offer.buffered
-        if forcedHandoff then N.log('WINDOW accepted pursuit interruption activation='..count)end
+        local offer=cast.offer
+        local sameFrameInput=offer and offer.inputAt==c.now
+        local forcedHandoff=cancelled and offer and offer.buffered and (cast.interrupting or sameFrameInput)
+        if forcedHandoff then
+            N.log('WINDOW accepted pursuit interruption activation='..count
+                ..' source='..(cast.interrupting and 'explicit cancel' or 'same frame as QTE input'))
+        end
         local allowRedOnCancel=red and red.ready and not cast.unknownLoadout and not cast.pursuitChosen
         local result=self.core:finishCounter(cast.id,cast.unknownLoadout or cancelled and not forcedHandoff,allowRedOnCancel)
         local pursuitWindow=self.core.window
@@ -205,7 +210,7 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         end
         return result
     end
-    function s:choose(c,offer)
+    function s:choose(c,offer,receivedInput)
         if not self:touch(c)then return false end
         local cast=self.cast
         if offer and cast and offer==cast.offer then
@@ -214,6 +219,7 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
             if offer.buffered or not N.validTarget(c,offer.target) or not N.equipped(c,cast.edge) then return false end
             if not self.core:payPursuit(offer) then return false end
             offer.buffered=true
+            if receivedInput then offer.inputAt=c.now end
             cast.pursuitChosen=true
             self.note='正在接出追击'
             N.log('WINDOW paid on pursuit input activation='..cast.count..' energy='..self.core.energy)

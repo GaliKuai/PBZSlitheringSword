@@ -8,6 +8,7 @@ return function(Q)
     local EVENT='/Script/SGameInputSystem.AbilityInputUtils:TryActivateAbilitiesByTagAndInput'
     local CLASS_EVENT='/Script/SGameInputSystem.AbilityInputUtils:TryActivateAbilityByClassAndInput'
     local EXEC_CAN='/SGameExecution/GA/GA_PerformExecutionBase.GA_PerformExecutionBase_C:K2_CanActivateAbility'
+    local SHACHI_SELECTOR='/PBZCombatAsset/Prototypes/Abilities/GA_PerformShachiWeaponExecution.GA_PerformShachiWeaponExecution_C'
     local function setup()
         local serial=0
         local function object(path,fields)
@@ -52,9 +53,10 @@ return function(Q)
     end
     test('影之武装原生事件选择一次，只拦本地普通武装技',function()
         local q,n,w,ui,c,f,h,input,a,obj=setup();q:update(c);eq(q.visible,true)
-        local selector=obj('ExecutionSelector',{Channel='Execution'})
+        local selector=obj('ExecutionSelector',{GetClass=function()return obj('Execution')end})
         eq(h[EXEC_CAN].pre(selector,{AvatarActor=c.pawn}),nil)
-        selector.Channel='ShachiWeapon'
+        selector.GetClass=function()return obj(SHACHI_SELECTOR)end
+        selector.Channel={} -- UE4SS may expose the inherited Blueprint field as TrivialObject.
         eq(h[EXEC_CAN].pre(selector,{AvatarActor=c.pawn}),false)
         eq(h[CAN].pre(a,{AvatarActor=obj('OtherPlayer')}),nil)
         local cdo=obj('Default__OrdinaryShadowArm',{GetAvatarActorFromActorInfo=function()return nil end})
@@ -67,7 +69,7 @@ return function(Q)
     end)
     test('武装资格检查当帧收到短按，先选追击且重复原生分发只处理一次',function()
         local q,n,w,ui,c,f,h,input,a,obj=setup();q:update(c)
-        local selector=obj('ShadowArmExecutionSelector',{Channel='ShachiWeapon'})
+        local selector=obj('ShadowArmExecutionSelector',{Channel={},GetClass=function()return obj(SHACHI_SELECTOR)end})
         eq(h[EXEC_CAN].pre(selector,{AvatarActor=c.pawn}),false);eq(w.choices,0)
         f.press=true
         eq(h[EXEC_CAN].pre(selector,{AvatarActor=c.pawn}),false);eq(w.choices,1);eq(q.visible,false)
@@ -120,8 +122,9 @@ return function(Q)
         local offer=w.core.window;w.core.window=nil;offer.untilTime=nil;offer.showAt=1.5
         w.cast={offer=offer}
         local dispatch=w.choose
-        function w:choose(context,chosen)
+        function w:choose(context,chosen,receivedInput)
             eq(chosen,offer)
+            eq(receivedInput,self.cast~=nil)
             if self.cast then chosen.buffered=true;return true end
             eq(chosen.buffered,true);chosen.buffered=nil
             return dispatch(self,context)

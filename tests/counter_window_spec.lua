@@ -205,6 +205,20 @@ return function(W,C,B,cfg)
             eq(s:choose(c,offer),false);eq(n.token,nil);eq(n.grants,nil);eq(s.core.energy,200)
         end
     end)
+    test('确认收到追击键的同帧反击取消可接续，后续帧的外部取消仍退款',function()
+        for _,elapsed in ipairs({0,.02}) do
+            local s,n,c,a,t,b=setup();s:arm(c);s:begin(c,a,1);s:perfect(c,a,1,t,b)
+            local offer=s.cast.offer;c.now=offer.showAt
+            eq(s:choose(c,offer,true),true);eq(s.core.energy,100)
+            c.now=c.now+elapsed;s:ended(c,a,1,true)
+            if elapsed==0 then
+                eq(s.core.window,offer);eq(s:choose(c,offer),true);eq(s.core.energy,100)
+                n.done('started',true);n.done(true,true);eq(s.core.energy,100)
+            else
+                eq(s.core.energy,200);eq(s.core.pursuitPayment,nil);eq(n.token,nil)
+            end
+        end
+    end)
     test('影之武装强接接受本次主动取消，异步取消无效且失败只尝试一次',function()
         for _,confirmed in ipairs({true,false}) do
             local s,n,c,a,t,b=setup();s:arm(c);s:begin(c,a,1);s:perfect(c,a,1,t,b)

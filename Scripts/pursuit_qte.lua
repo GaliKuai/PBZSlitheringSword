@@ -5,6 +5,7 @@ local INPUT='/PBZInput/InputActions/IA_ShachiAbility.IA_ShachiAbility'
 local HOLD='/PBZInput/InputActions/IA_ShachiAbility_Hold.IA_ShachiAbility_Hold'
 local CAN='/PBZCombatAsset/Prototypes/Abilities/Base/BP_ShachiAbility_Base.BP_ShachiAbility_Base_C:K2_CanActivateAbility'
 local EXECUTION_CAN='/SGameExecution/GA/GA_PerformExecutionBase.GA_PerformExecutionBase_C:K2_CanActivateAbility'
+local SHACHI_SELECTOR='/PBZCombatAsset/Prototypes/Abilities/GA_PerformShachiWeaponExecution.GA_PerformShachiWeaponExecution_C'
 local INPUT_UTILS='/Script/SGameInputSystem.AbilityInputUtils:'
 local INPUT_EVENTS={'TryActivateAbilitiesByTagAndInput','TryActivateAbilityByTagAndInput',
     'TryActivateAbilityByClassAndInput','TryActivateAbilityByClassAndInputWithEvent'}
@@ -30,7 +31,7 @@ function M.new(N,window,UI)
         local w=self:active(c)
         if not w or self.queued or (not self.visible and not fromBuffer) then return false end
         self.queued=true
-        local ok,accepted=pcall(function()return window:choose(c,w)end)
+        local ok,accepted=pcall(function()return window:choose(c,w,not fromBuffer)end)
         self.queued=false
         if not ok then N.log('QTE choice failed: '..tostring(accepted));return false end
         if accepted then UI:remove();self.visible=false;N.log('QTE original input accepted source='..source)end
@@ -74,10 +75,7 @@ function M.new(N,window,UI)
             if not owns then return end
             local a=N.object(context)
             if not N.valid(a)then return end
-            if selector then
-                local channel=a.Channel
-                if not channel or N.text(channel)~='ShachiWeapon' then return end
-            end
+            if selector and N.path(a:GetClass())~=SHACHI_SELECTOR then return end
             local read,avatar=pcall(function()return N.object(N.unwrap(actorInfo).AvatarActor)end)
             if not read then avatar=nil end
             if not N.valid(avatar)then avatar=a:GetAvatarActorFromActorInfo()end
