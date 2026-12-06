@@ -51,6 +51,8 @@ logging,logging_count=module('tests/logging_spec.lua')(module('Scripts/logging.l
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in logging.values());count+=logging_count
 recovery,recovery_count=module('tests/ui_recovery_spec.lua')(module('Scripts/ui_recovery.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in recovery.values());count+=recovery_count
+hud_layout,hud_layout_count=module('tests/hud_layout_spec.lua')(module('Scripts/hud_layout.lua'),lua.execute('return assert(load(...))()', (ROOT/'Scripts/hud.lua').read_text('utf-8'),'@fixture/Scripts/hud.lua'),values)
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in hud_layout.values());count+=hud_layout_count
 for p in (ROOT/'Scripts').glob('*.lua'):
     lua.execute('assert(load(...))',p.read_text('utf-8'));syntax.append(p.name)
 for text in ['[]','null','{"x":1,"x":2}','{"gainPerfectGuard":1,}','{"gainPerfectGuard":true}','{"gainPerfectGuard":1e999}']:
