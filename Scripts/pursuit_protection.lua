@@ -3,7 +3,7 @@ local M={}
 local DURATION=1.5
 local DAMAGE_MULTIPLIER=.4
 local COUNTER_FAILSAFE=30
-local DANCE_FAILSAFE=15
+local DANCE_DURATION=2
 local ENDURE_TAG='CharacterState.Hitreact.Endure.Stand.Abstract.Hun.ShachiAttack'
 local DANCE_ENDURE_TAG='CharacterState.Hitreact.Endure.Stand.Abstract.Hun.Ultimate'
 local ATTRIBUTES={'TakenReductionMultiplier_Physical','TakenReductionMultiplier_Elemental'}
@@ -142,7 +142,7 @@ function M.new(N,Spec)
     end
     function s:grantDance(c,entry)
         if not clear(self,'dance','previous five-hit lease') then return false end
-        local lease={owner=c,startedAt=c.now,untilTime=c.now+DANCE_FAILSAFE,duration=DANCE_FAILSAFE,
+        local lease={owner=c,startedAt=c.now,untilTime=c.now+DANCE_DURATION,duration=DANCE_DURATION,
             entry=entry,handles={}}
         self.dance=lease
         local ok,why=pcall(applyEndure,lease,DANCE_ENDURE_TAG)
@@ -151,11 +151,11 @@ function M.new(N,Spec)
             N.log('RED five-hit endure failed: '..tostring(why))
             return false
         end
-        N.log('RED five-hit Ultimate endure granted activation='..entry.activation)
+        N.log(('RED five-hit Ultimate endure granted activation=%d duration=%g'):format(entry.activation,lease.duration))
         return true
     end
-    function s:endDance(entry)
-        if self.dance and self.dance.entry==entry then clear(self,'dance','five-hit ended') end
+    function s:cancelDanceGrant(entry)
+        if self.dance and self.dance.entry==entry then clear(self,'dance','five-hit activation rejected') end
     end
 
     local function update(self,c,key)

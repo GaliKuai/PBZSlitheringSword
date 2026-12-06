@@ -50,7 +50,6 @@ function M.new(N,protection)
         if not entry then return end
         s.dance=nil
         s.followup=completed and entry.followup or nil
-        protection:endDance(entry)
         entry.done(completed,completed)
         N.log('RED dance ended completed='..tostring(completed)..' mode='..entry.state.mode..' reason='..reason)
     end
@@ -176,7 +175,7 @@ function M.new(N,protection)
             return granted and type(granted.Handle)=='number' and granted.Handle>=0
         end)
         if not ok or not accepted then
-            if self.dance==entry then self.dance=nil;protection:endDance(entry) end
+            if self.dance==entry then self.dance=nil;protection:cancelDanceGrant(entry) end
             N.log('RED dance rejected: '..tostring(accepted))
             return false
         end
