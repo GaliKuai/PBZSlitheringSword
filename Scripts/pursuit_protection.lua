@@ -3,9 +3,9 @@ local M={}
 local DURATION=1.5
 local DAMAGE_MULTIPLIER=.4
 local COUNTER_FAILSAFE=30
-local DANCE_DURATION=2
 local ENDURE_TAG='CharacterState.Hitreact.Endure.Stand.Abstract.Hun.ShachiAttack'
-local DANCE_ENDURE_TAG='CharacterState.Hitreact.Endure.Stand.Abstract.Hun.Ultimate'
+local DANCE_INVULNERABLE_TAG='CharacterState.Stand.Invulnerable.SpecialMove'
+local DANCE_INVULNERABLE_EFFECT='/PBZCombatAsset/Prototypes/GameplayEffects/GE_PBZSpecialMoveInvulnerable.GE_PBZSpecialMoveInvulnerable_C'
 local ATTRIBUTES={'TakenReductionMultiplier_Physical','TakenReductionMultiplier_Elemental'}
 local EFFECT_PATH='/PBZCombatAsset/Config/AttributesModifyEffect/'
 local function near(actual,expected,tolerance)
@@ -52,8 +52,10 @@ function M.new(N,Spec)
         assert(type(handle.Handle)=='number' and handle.Handle>=0,'missing active effect handle: '..label)
         local owned={Handle=handle.Handle,bPassedFiltersAndWasExecuted=handle.bPassedFiltersAndWasExecuted}
         lease.handles[#lease.handles+1]=owned
-        assert(near(gas():GetActiveGameplayEffectTotalDuration(owned),lease.duration,.05),
-            'unexpected protection duration: '..label)
+        if lease.duration then
+            assert(near(gas():GetActiveGameplayEffectTotalDuration(owned),lease.duration,.05),
+                'unexpected protection duration: '..label)
+        end
     end
 
     local function clear(self,key,reason)
@@ -66,7 +68,9 @@ function M.new(N,Spec)
             local ok,why=pcall(function()
                 if not N.valid(owner.asc) then return end
                 local removed=owner.asc:RemoveActiveGameplayEffect(handle,-1)
-                if not removed and N.valid(owner.pawn) then
+                if not removed and not lease.duration then
+                    assert(gas():GetActiveGameplayEffectStackCount(handle)==0,'active invulnerability removal rejected')
+                elseif not removed and N.valid(owner.pawn) then
                     assert(gas():GetActiveGameplayEffectRemainingDuration(owner.pawn,handle)<=0,
                         'active protection removal rejected')
                 end
@@ -142,20 +146,30 @@ function M.new(N,Spec)
     end
     function s:grantDance(c,entry)
         if not clear(self,'dance','previous five-hit lease') then return false end
-        local lease={owner=c,startedAt=c.now,untilTime=c.now+DANCE_DURATION,duration=DANCE_DURATION,
-            entry=entry,handles={}}
+        local lease={owner=c,startedAt=c.now,entry=entry,handles={}}
         self.dance=lease
-        local ok,why=pcall(applyEndure,lease,DANCE_ENDURE_TAG)
+        local ok,why=pcall(function()
+            local effect=N.find(DANCE_INVULNERABLE_EFFECT)
+            if not effect and type(LoadAsset)=='function' then effect=LoadAsset(DANCE_INVULNERABLE_EFFECT) end
+            assert(N.valid(effect),'native special-move invulnerability effect unavailable')
+            local defaults=effect:GetCDO()
+            assert(N.valid(defaults) and defaults.DurationPolicy==1 and defaults.StackingType==0,
+                'unexpected native special-move invulnerability effect')
+            local tag={TagName=FName(DANCE_INVULNERABLE_TAG)}
+            local before=c.asc:GetGameplayTagCount(tag)
+            ownHandle(lease,c.asc:BP_ApplyGameplayEffectToSelf(effect,1,c.asc:MakeEffectContext()),DANCE_INVULNERABLE_TAG)
+            assert(c.asc:GetGameplayTagCount(tag)>before,'native invulnerability tag readback failed')
+        end)
         if not ok then
             clear(self,'dance','five-hit grant rolled back')
-            N.log('RED five-hit endure failed: '..tostring(why))
+            N.log('RED five-hit invulnerability failed: '..tostring(why))
             return false
         end
-        N.log(('RED five-hit Ultimate endure granted activation=%d duration=%g'):format(entry.activation,lease.duration))
+        N.log(('RED five-hit invulnerability granted activation=%d'):format(entry.activation))
         return true
     end
-    function s:cancelDanceGrant(entry)
-        if self.dance and self.dance.entry==entry then clear(self,'dance','five-hit activation rejected') end
+    function s:endDance(entry,reason)
+        if self.dance and self.dance.entry==entry then clear(self,'dance',reason) end
     end
 
     local function update(self,c,key)
@@ -163,7 +177,7 @@ function M.new(N,Spec)
         if not lease then return end
         if lease.releaseRequested then clear(self,key,'retry pending removal');return end
         local invalid=not c or not c.alive or c.scope~=lease.owner.scope or c.now<lease.startedAt
-        if not invalid and c.now<lease.untilTime then return end
+        if not invalid and (not lease.untilTime or c.now<lease.untilTime) then return end
         clear(self,key,invalid and 'player or world changed' or 'expired')
     end
     function s:update(c)

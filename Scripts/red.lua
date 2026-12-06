@@ -50,6 +50,7 @@ function M.new(N,protection)
         local entry=s.dance
         if not entry then return end
         s.dance=nil
+        protection:endDance(entry,'five-hit ended: '..reason)
         s.followup=completed and entry.followup or nil
         entry.done(completed,completed)
         N.log('RED dance ended completed='..tostring(completed)..' mode='..entry.state.mode..' reason='..reason)
@@ -176,7 +177,7 @@ function M.new(N,protection)
             return granted and type(granted.Handle)=='number' and granted.Handle>=0
         end)
         if not ok or not accepted then
-            if self.dance==entry then self.dance=nil;protection:cancelDanceGrant(entry) end
+            if self.dance==entry then self.dance=nil;protection:endDance(entry,'five-hit activation rejected') end
             N.log('RED dance rejected: '..tostring(accepted))
             return false
         end

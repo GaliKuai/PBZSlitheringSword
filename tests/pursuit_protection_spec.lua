@@ -30,19 +30,35 @@ return function(P)
             eq(stacks,-1);local effect=effects[handle.Handle]
             if not effect then return false end
             if effect.attribute then effect.attribute.CurrentValue=effect.previous end
+            if effect.invulnerable then state.invulnerable=state.invulnerable-1 end
             effects[handle.Handle]=nil
             return true
+        end
+        local invulnerability={GetCDO=function()return {DurationPolicy=1,StackingType=0}end}
+        function c.asc:MakeEffectContext() return c.pawn end
+        function c.asc:GetGameplayTagCount(tag)
+            eq(tag.TagName,'CharacterState.Stand.Invulnerable.SpecialMove')
+            return state.invulnerable or 0
+        end
+        function c.asc:BP_ApplyGameplayEffectToSelf(effect,level,context)
+            eq(effect,invulnerability);eq(level,1);eq(context,c.pawn)
+            local handle=create(-1)
+            if not state.dropTag then
+                state.invulnerable=(state.invulnerable or 0)+1
+                effects[handle.Handle].invulnerable=true
+            end
+            return handle
         end
         local gas={
             GetActiveGameplayEffectTotalDuration=function(_,h)return effects[h.Handle].duration end,
             GetActiveGameplayEffectRemainingDuration=function()return 0 end,
+            GetActiveGameplayEffectStackCount=function(_,h)return effects[h.Handle] and 1 or 0 end,
         }
         local combat={}
         function combat:ApplyAbstractEndure(pawn,tag,duration)
             eq(pawn,c.pawn)
-            local dance=tag.TagName=='CharacterState.Hitreact.Endure.Stand.Abstract.Hun.Ultimate'
-            if not dance then eq(tag.TagName,'CharacterState.Hitreact.Endure.Stand.Abstract.Hun.ShachiAttack') end
-            eq(duration,dance and 2 or state.counter and 30 or 1.5)
+            eq(tag.TagName,'CharacterState.Hitreact.Endure.Stand.Abstract.Hun.ShachiAttack')
+            eq(duration,state.counter and 30 or 1.5)
             return create(state.badDuration and .25 or duration)
         end
         local n={valid=function(o)return type(o)=='table'end,unwrap=function(o)return o end,
@@ -51,6 +67,9 @@ return function(P)
         function n.find(path)
             if path:find('AbilitySystemBlueprintLibrary',1,true)then return gas end
             if path:find('PBZCombatUtils',1,true)then return combat end
+            if path=='/PBZCombatAsset/Prototypes/GameplayEffects/GE_PBZSpecialMoveInvulnerable.GE_PBZSpecialMoveInvulnerable_C' then
+                return invulnerability
+            end
             return original[path]
         end
         local spec={new=function()
@@ -99,20 +118,20 @@ return function(P)
         state.counter=false;eq(p:grant(c),true)
         p:endCounter('cast');eq(attributes[names[1]].CurrentValue,.4);eq(p.active.untilTime,8.5)
     end)
-    test('五连霸体从起手持续两秒，并与追击减伤独立到期',function()
-        local p,c,_,effects,attributes,names=setup()
+    test('五连无敌延续到本次收招，与追击保护和已有无敌独立',function()
+        local p,c,state,effects,attributes,names=setup()
         local entry={activation=4}
+        state.invulnerable=1
         eq(p:grant(c),true);eq(p:grantDance(c,entry),true)
-        eq(#p.dance.handles,1);eq(attributes[names[1]].CurrentValue,.4)
-        eq(p.dance.duration,2);eq(p.dance.untilTime,7)
-        p:cancelDanceGrant({activation=4});eq(p.dance.entry,entry)
-        c.now=6.99;p:update(c);eq(p.active,nil);eq(p.dance.entry,entry)
+        eq(#p.dance.handles,1);eq(state.invulnerable,2);eq(attributes[names[1]].CurrentValue,.4)
+        p:endDance({activation=4},'other cast');eq(p.dance.entry,entry)
+        c.now=8;p:update(c);eq(p.active,nil);eq(p.dance.entry,entry);eq(state.invulnerable,2)
         eq(attributes[names[1]].CurrentValue,1)
-        c.now=7;p:update(c);eq(p.dance,nil);eq(next(effects),nil)
+        p:endDance(entry,'five-hit ended');eq(p.dance,nil);eq(next(effects),nil);eq(state.invulnerable,1)
         eq(p:grantDance(c,entry),true)
-        p:cancelDanceGrant(entry);eq(p.dance,nil);eq(next(effects),nil)
-        eq(p:grantDance(c,entry),true)
-        p:update({alive=true,scope='another',now=c.now});eq(next(effects),nil);eq(p.dance,nil)
+        p:update({alive=true,scope='another',now=c.now});eq(next(effects),nil);eq(p.dance,nil);eq(state.invulnerable,1)
+        state.dropTag=true
+        eq(p:grantDance(c,entry),false);eq(p.dance,nil);eq(next(effects),nil);eq(state.invulnerable,1)
     end)
     return rows,count
 end

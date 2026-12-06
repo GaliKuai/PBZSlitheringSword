@@ -67,7 +67,7 @@ return function(Core,Red,Bridge,cfg)
         local armor={}
         local red=Red.new(native,{
             grantDance=function(_,ctx,entry) eq(ctx,c);eq(entry.activation,dance.ActivationCount);armor.entry=entry end,
-            cancelDanceGrant=function(_,entry) if armor.entry then eq(entry,armor.entry);armor.entry=nil end end
+            endDance=function(_,entry) if armor.entry then eq(entry,armor.entry);armor.entry=nil end end
         })
         local bridge=Bridge.new(state,{activate=function(ctx,token,_,done)return red:activate(ctx,state,token,done)end})
         bridge.scope=c.scope
@@ -88,7 +88,7 @@ return function(Core,Red,Bridge,cfg)
         eq(armor.entry~=nil,true)
         hooks[ATTACK_PHASE](phase);eq(task.writes,0);eq(hooks[HEAVY..':Get Shachi Cost'](dance),nil)
         c.now=5;hooks[HEAVY..':K2_OnEndAbility'](dance,false)
-        eq(armor.entry~=nil,true)
+        eq(armor.entry,nil)
         eq(state.mode,'red_pending');eq(state.pending,cfg.pendingSeconds)
         c.now=5.25;eq(hooks[HEAVY..':Get Shachi Cost'](attack),0);eq(state.mode,'red_pending')
         hooks[ATTACK_PHASE](phase);eq(state.mode,'red_active');eq(task.rate,1.1*cfg.redSpeedMultiplier)
