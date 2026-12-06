@@ -18,7 +18,7 @@ function M.new(config)
         self.counter=nil;self.window=nil;self.selection=nil;self.pursuitPayment=nil;self.protected=false
         self.charge=0;self.pending=0;self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.blueSwitchCasting=nil
         self.goldNextSpendAt=0
-        self.goldGuard=false;self.goldDanceReady=false
+        self.goldInputHeld=false;self.goldDanceReady=false
         self.awards={};self.awardQueue={};self.groups={};self.groupCount=0
         self.executions={};self.now=0
     end
@@ -176,8 +176,7 @@ function M.new(config)
             and (pending(self) or self.mode=='red_dance' and self.goldDanceReady)
     end
     function s:goldHeld()
-        if self.goldRuntimeReady==true then return self.goldGuard end
-        return self.goldRuntimeReady~=false and self.rawLB
+        return self.goldInputHeld
     end
     local function releaseGold(self)
         if not self:canChargeGold() or self.charge<1 then return false end
@@ -186,16 +185,15 @@ function M.new(config)
         self.goldDanceReady=false
         return true
     end
-    function s:setGoldGuard(down)
+    function s:setGoldInput(down)
         down=down==true
-        local released=self.goldGuard and not down
-        self.goldGuard=down
-        return released and self.goldRuntimeReady==true and releaseGold(self) or false
+        local released=self.goldInputHeld and not down
+        self.goldInputHeld=down
+        return released and releaseGold(self) or false
     end
     function s:setLB(down)
         down=down==true;if down==self.rawLB then return end
         if down then self.rawLB=true else self:resetStanceInput() end
-        if not down and self.goldRuntimeReady==nil then releaseGold(self) end
     end
     function s:attack(weapon,isSwitch,eligible)
         if not eligible then return false end
@@ -219,7 +217,7 @@ function M.new(config)
         self.mode='purple';self.energy=0;self.charge=0;self.pending=0
         self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.reason=reason;self.blueSwitchCasting=nil
         self.goldNextSpendAt=0
-        self.goldDanceReady=false
+        self.goldInputHeld=false;self.goldDanceReady=false
     end
     function s:execution(id,keepStance)
         if not keepStance then self:interruptStance('core_execution',id) end

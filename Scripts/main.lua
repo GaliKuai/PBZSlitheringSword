@@ -1,4 +1,4 @@
--- 0.2.41-gold-hit-window-dev
+-- 0.2.42-gold-dodge-input-dev
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -16,7 +16,7 @@ local counter=dofile(dir..'counter_native.lua').new(Native,window,function(abili
 end,function(context)
     red:observeDanceBullet(context)
 end)
-local stance=dofile(dir..'stance_lock.lua').new(Native,core,function(c,held) gold:guard(c,held) end)
+local stance=dofile(dir..'stance_lock.lua').new(Native,core)
 local dodge=dofile(dir..'elegant_dodge.lua').new(Native,function(ability)stance:dodgeStarted(ability)end)
 local prompt=dofile(dir..'counter_prompt.lua').new(Native)
 local qteUI=dofile(dir..'pursuit_qte_ui.lua').new(Native)
@@ -208,4 +208,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.41-gold-hit-window-dev loaded')
+Native.log('0.2.42-gold-dodge-input-dev loaded')

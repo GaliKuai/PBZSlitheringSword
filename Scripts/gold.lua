@@ -9,6 +9,7 @@ local CAUSE=DATA_HOLDER..':GetDamageCause'
 local TAKEN='/PBZCombatAsset/Prototypes/Abilities/GA_CommonUtilitiesPassive.GA_CommonUtilitiesPassive_C:OnTaken'
 local PAYLOAD='/Script/SGameAttributes.DamageTakenPayload'
 local RESTART='/Game/PBZContent/Blueprint/BP_GameInstance.BP_GameInstance_C:EndPBZLoadingScreen'
+local DODGE='/PBZDeflectSystem/Input/IA_Dodge.IA_Dodge'
 local damageTags={'Damage.Attack.Target.PhysicalDamage','Damage.Attack.Target.ElementDamage',
     'Damage.Attack.Target.AngerDamage'}
 local excludedTags={'Damage.Feature.ElementalConvert.FogTick','Damage.Feature.ElementalConvert.GroundTick'}
@@ -42,14 +43,20 @@ function M.new(N,live,window,blue)
     local function candidate()
         return blue:activeState() or window.core or live
     end
+    local function clearInput()
+        if s.inputState then
+            s.inputState.goldInputHeld=false
+            s.inputState.charge=0
+            s.inputState=nil
+        end
+        s.charging=nil
+    end
     function s:clear()
         if self.state and self.state.mode=='gold' and self.state.generation==self.generation then
             self.state:clearColor('gold player scope changed')
         end
         clearLedger()
-        self.guardHeld=false
-        self.guardScope=nil
-        self.charging=nil
+        clearInput()
     end
     function s:activeState()
         local state=self.state
@@ -58,33 +65,17 @@ function M.new(N,live,window,blue)
     function s:hasWork()
         return self.state~=nil
     end
-    local function prime(c,state)
-        if not s.ready or not validScope(c,state) then return false end
-        state.goldRuntimeReady=true
-        state.goldGuard=s.guardScope==c.scope and s.guardHeld==true
-        return true
-    end
-    function s:guard(c,held)
-        local state=self:activeState() or candidate()
-        if not self.ready or not c or not c.alive then return end
-        if not validScope(c,state) then
-            self.guardScope=c.scope
-            self.guardHeld=held
-            return
+    local function readDodge(c)
+        if s.gameplay:IsGamePaused(c.pawn) then return end
+        local action=N.resolve(s.dodgeInput)
+        if not action then
+            action=N.find(DODGE)
+            if not N.valid(action) then return end
+            s.dodgeInput=N.ref(action)
         end
-        -- Account for elapsed charge with the old physical input before the edge.
-        if state:canChargeGold() then state:advance(c.now) end
-        self.guardScope=c.scope
-        self.guardHeld=held
-        if state:setGoldGuard(held) then
-            clearLedger()
-            self.state=state
-            self.generation=state.generation
-            self.untilTime=state.goldUntil
-            self.diagnostics={}
-            N.log(('GOLD activated energy=%d duration=%g multiplier=x%g'):format(
-                state.energy,state.cfg.goldActiveSeconds,state.cfg.goldMultiplier))
-        end
+        local input=s.inputUtils:GetSGameInputComponent(c.pawn)
+        if not N.valid(input) or not N.sameRef(N.ref(c.asc),N.object(input.AbilitySystem)) then return end
+        return input:IsHolding(action)==true
     end
     function s:update(c)
         local state=self.state
@@ -108,15 +99,37 @@ function M.new(N,live,window,blue)
             end
         end
         state=self:activeState() or candidate()
-        if not prime(c,state) then return end
-        if state:canChargeGold() then
-            state:advance(c.now)
-            local status=state.charge>=1 and 'full' or state.charge>0 and state:goldHeld() and 'charging' or nil
-            if status and status~=self.charging then N.log('GOLD charge '..status) end
-            self.charging=status
-        else
-            self.charging=nil
+        if self.inputState~=state then clearInput() end
+        if not self.ready or not validScope(c,state) then clearInput();return end
+        state.goldRuntimeReady=true
+        if not state:canChargeGold() then clearInput();return end
+        local ok,held=pcall(readDodge,c)
+        if not ok then
+            if self.inputError~=tostring(held) then
+                self.inputError=tostring(held)
+                N.log('GOLD dodge input failed: '..self.inputError)
+            end
+            clearInput()
+            return
         end
+        if held==nil then clearInput();return end
+        self.inputState=state
+        -- Attribute the elapsed game time to the previously sampled input before the edge.
+        state:advance(c.now)
+        if state:setGoldInput(held) then
+            clearInput()
+            clearLedger()
+            self.state=state
+            self.generation=state.generation
+            self.untilTime=state.goldUntil
+            self.diagnostics={}
+            N.log(('GOLD activated energy=%d duration=%g multiplier=x%g input=IA_Dodge'):format(
+                state.energy,state.cfg.goldActiveSeconds,state.cfg.goldMultiplier))
+            return
+        end
+        local status=state.charge>=1 and 'full' or state.charge>0 and state:goldHeld() and 'charging' or nil
+        if status and status~=self.charging then N.log('GOLD charge '..status..' input=IA_Dodge') end
+        self.charging=status
     end
     local function close(bullet)
         if not N.valid(bullet) then return end
@@ -322,6 +335,8 @@ function M.new(N,live,window,blue)
         self.attackClass=self.attackClass or N.find(ATTACK_CLASS)
         self.moduleClass=self.moduleClass or N.find(MODULE_CLASS)
         self.system=self.system or N.find('/Script/Engine.Default__KismetSystemLibrary')
+        self.inputUtils=self.inputUtils or N.find('/Script/SGameInputSystem.Default__SGameInputUtils')
+        self.gameplay=self.gameplay or N.find('/Script/Engine.Default__GameplayStatics')
         self.damageKeys=self.damageKeys or {readTag(damageTags[1]),readTag(damageTags[2]),readTag(damageTags[3])}
         self.exclusions=self.exclusions or {readTag(excludedTags[1]),readTag(excludedTags[2])}
         local function safe(path,fn)
@@ -378,6 +393,7 @@ function M.new(N,live,window,blue)
         self.ready=initialized and reactivated and deactivated and restart and data and settled
             and direct and custom and colliding and self.getCause~=nil and self.hasTag~=nil
             and self.dataHolder~=nil and self.attackClass~=nil and self.moduleClass~=nil and self.system~=nil
+            and self.inputUtils~=nil and self.gameplay~=nil
         if self.ready then N.log('GOLD damage transaction hooks registered with enemy settlement') end
     end
     return s

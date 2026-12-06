@@ -9,7 +9,7 @@ return function(C,config)
     end
     local function red(s)window(s,3,true);local t=s:requestChoice('red',true);s:confirmChoice(t,true);s:finishDance(true)end
     local function blue(s)window(s,3,true);local t=s:requestChoice('blue',true,'Tang');s:confirmChoice(t,true)end
-    local function gold(s)red(s);s:setLB(true);s:advance(config.goldChargeSeconds);s:setLB(false)end
+    local function gold(s)red(s);s:setGoldInput(true);s:advance(config.goldChargeSeconds);s:setGoldInput(false)end
     test('锁定不伪造LB，解锁保留实际防御',function()
         local s=fresh();eq(s:updateStanceLock(0,true),false);s:setLB(true)
         eq(s:updateStanceLock(0,true),false);eq(s:updateStanceLock(.499,true),false);eq(s:updateStanceLock(.5,true),true)
@@ -83,18 +83,18 @@ return function(C,config)
         end
     end)
     test('充金暂停剩余倒计时，提前松开恢复剩余时间',function()
-        local s=fresh();red(s);s:advance(1.7);near(s.pending,.3);s:setLB(true);s:advance(1.8)
-        near(s.pending,.3);s:setLB(false);s:advance(1.9);near(s.pending,.2);s:advance(2.11);eq(s.mode,'purple')
+        local s=fresh();red(s);s:advance(1.7);near(s.pending,.3);s:setGoldInput(true);s:advance(1.8)
+        near(s.pending,.3);s:setGoldInput(false);s:advance(1.9);near(s.pending,.2);s:advance(2.11);eq(s.mode,'purple')
     end)
-    test('真实LB在连招中充金，充满可无限保持但没有红蓝金增益',function()
-        local s=fresh();blue(s);s:setLB(true);s:advance(50);eq(s.charge,1);eq(s.mode,'blue_pending')
+    test('原生闪避输入在连招中充金，充满可无限保持并暂缓红蓝增益',function()
+        local s=fresh();blue(s);s:setGoldInput(true);s:advance(50);eq(s.charge,1);eq(s.mode,'blue_pending')
         eq(s:attack('Tang',false,true),false);eq(s:planHit('held','Tang',true).hp,1);eq(s.energy,300)
-        s:advance(100);eq(s.mode,'blue_pending');s:setLB(false);eq(s.mode,'gold');near(s.goldUntil,110)
+        s:advance(100);eq(s.mode,'blue_pending');s:setGoldInput(false);eq(s.mode,'gold');near(s.goldUntil,110)
         s:switchWeapon('Other');eq(s.mode,'gold')
     end)
     test('锁定架势不能充金，非满条不能充金',function()
         local s=fresh();red(s);s.locked=true;s:advance(.3);eq(s.charge,0)
-        s.energy=200;s:setLB(true);s:advance(2);eq(s.mode,'purple');eq(s.charge,0)
+        s.energy=200;s:setGoldInput(true);s:advance(2);eq(s.mode,'purple');eq(s.charge,0)
     end)
     test('金色后三刀，物理元素多目标同段一致，扣费一次',function()
         local s=fresh();eq(s:planHit('first','SlitheringSword',true).hp,1);s:closeHit('first');gold(s)
