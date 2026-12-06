@@ -28,8 +28,8 @@ return function(Stance,Core,cfg)
         c.asc=object('asc')
         local component=object('ability input',{AbilitySystem=c.asc})
         function pawn:GetComponentByClass()return component end
-        function component:TryActivateExternalActionAbilityInterruptLowerByTag(abilityTag,action,priority)
-            eq(abilityTag.TagName,'Ability.Action.Hun.Dash');eq(action,dodgeInput);eq(priority,-4)
+        function component:ForceActivateExternalActionAbilityByTag(abilityTag,action,priority)
+            eq(abilityTag.TagName,'Ability.Action.Hun.Dash');eq(action,dodgeInput);eq(priority,-1)
             self.attempts=(self.attempts or 0)+1
             if self.onDodge then return self.onDodge() end
             return false
@@ -52,6 +52,13 @@ return function(Stance,Core,cfg)
             path=function(o)return o.name end,object=function(o)return o end,unwrap=function(o)return o end,
             ref=function(o)return o end,resolve=function(o)return o end,sameRef=function(a,b)return a==b end,
             log=function(message)logs[#logs+1]=message end,softSword=function()return c.softSword~=false end}
+        function n.forceCancelAction(_,target)
+            target.cancels=(target.cancels or 0)+1
+            if target.rejectCancel then return false end
+            target.bIsActive=false
+            if target==ability then hooks.K2_OnEndAbility(ability,true) end
+            return true
+        end
         local game={IsGamePaused=function()return false end}
         n.find=function(name)
             if name=='/Script/Engine.Default__GameplayStatics' then return game end
@@ -61,6 +68,7 @@ return function(Stance,Core,cfg)
         FName=function(x)return x end
         RegisterHook=function(name,fn)
             local key=name==breakPath and 'BreakEscape' or name:match(':([^:]+)$')
+            if name==path..':K2_CanActivateAbility' then key='StanceCanActivate' end
             hooks[key]=fn
         end
         local core=Core.new(cfg);local s=Stance.new(n,core)
@@ -82,18 +90,50 @@ return function(Stance,Core,cfg)
         local s,core,c,h,passive,a,_,_,_,_,input,component=setup()
         lock(s,c,h,passive)
         h['On Stance Key Release'](passive)
-        c.now=2;input.LastTriggeredWorldTime=1.75;input.TriggerEvent=1;s:update(c)
+        c.now=2;input.LastTriggeredWorldTime=1.75;input.TriggerEvent=1;s:pollDodge(c)
         eq(component.attempts,nil);eq(core.locked,true)
-        input.LastTriggeredWorldTime=2;s:update(c);s:update(c);eq(component.attempts,1)
         local dodge={name='dodge',bIsActive=true,GetAvatarActorFromActorInfo=function()return c.pawn end}
         function component.onDodge()
-            a.bIsActive=false;h.K2_OnEndAbility(a,true);s:dodgeStarted(dodge);return true
+            eq(a.bIsActive,false);s:dodgeStarted(dodge);return true
         end
-        c.now=2.1;input.LastTriggeredWorldTime=2.08;s:update(c)
-        eq(component.attempts,2);eq(core.locked,true);eq(c.asc.resumes,nil)
+        input.LastTriggeredWorldTime=2
+        eq(h['Can Activate Ability On Frame'](passive),false)
+        eq(h['Try Get Result Data'](a),false)
+        s:pollDodge(c);s:pollDodge(c)
+        eq(a.cancels,1);eq(component.attempts,1);eq(core.locked,true);eq(c.asc.resumes,nil)
+        eq(h['Can Activate Ability On Frame'](passive),false)
         c.now=2.3;s:update(c);eq(c.asc.resumes,nil)
         dodge.bIsActive=false;c.now=2.5;s:update(c)
         c.now=2.65;s:update(c);eq(c.asc.resumes,1);eq(core.locked,true)
+        eq(h['Can Activate Ability On Frame'](passive),nil)
+    end)
+    test('真实闪避打断格挡，原生拒绝后不重复尝试且保留锁定',function()
+        local s,core,c,h,passive,a,_,_,_,_,input,component=setup()
+        lock(s,c,h,passive)
+        h['On Stance Key Release'](passive)
+        local guard={name='hold',bIsActive=true,GetAddress=function(self)return self end,
+            GetAvatarActorFromActorInfo=function()return c.pawn end,GetClass=function(self)return self end,
+            IsA=function()return true end}
+        c.asc.LocalAnimMontageInfo={AnimatingAbility=guard}
+        c.now=2;input.LastTriggeredWorldTime=2
+        s:pollDodge(c);s:pollDodge(c)
+        eq(guard.cancels,1);eq(a.cancels,1);eq(component.attempts,1)
+        eq(h['Can Activate Ability On Frame'](passive),nil)
+        eq(core.locked,true)
+        c.now=2.2;s:update(c);eq(c.asc.resumes,1)
+    end)
+    test('非防御动作和已经破防时不接管闪避',function()
+        local s,core,c,h,passive,a,_,tags,_,_,input,component=setup()
+        lock(s,c,h,passive)
+        local attack={name='attack',bIsActive=true,GetAddress=function(self)return self end,
+            GetAvatarActorFromActorInfo=function()return c.pawn end,IsA=function()return false end}
+        c.asc.LocalAnimMontageInfo={AnimatingAbility=attack}
+        c.now=2;input.LastTriggeredWorldTime=2
+        eq(h['Can Activate Ability On Frame'](passive),nil)
+        s:pollDodge(c);eq(a.cancels,nil);eq(attack.cancels,nil)
+        tags['CharacterState.Stand.Break']=1;attack.bIsActive=false
+        c.now=2.2;input.LastTriggeredWorldTime=2.2;s:pollDodge(c)
+        eq(a.cancels,nil);eq(component.attempts,nil);eq(core.locked,true)
     end)
     test('实际维持架势满半秒自动锁定，松防维持，蹲伏解锁',function()
         local s,core,c,h,passive,a,press=setup()

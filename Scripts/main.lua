@@ -1,4 +1,4 @@
--- 0.2.34-blue-route-dev
+-- 0.2.35-stance-dodge-cancel-dev
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -51,6 +51,20 @@ RegisterKeyBind(Key.F10,function()armCounterTest(false)end)
 RegisterKeyBind(Key.F10,{ModifierKey.SHIFT},function()armCounterTest(true)end)
 local idleFrames=0
 local scope,signature,attempts,counterSignature,stanceError,counterReady=nil,nil,0,nil,nil,false
+local dodgePollError
+local function pollStanceDodge()
+    if not stance:watchDodge() or red.dance then return end
+    local ok,why=pcall(stance.pollDodge,stance)
+    if not ok and tostring(why)~=dodgePollError then
+        dodgePollError=tostring(why)
+        Native.log('STANCE dodge input failed: '..dodgePollError)
+    end
+end
+if EngineTickAvailable and LoopInGameThreadAfterFrames then
+    LoopInGameThreadAfterFrames(1,pollStanceDodge)
+else
+    LoopInGameThreadWithDelay(16,pollStanceDodge)
+end
 LoopInGameThreadWithDelay(50,function()
     if not window.armed and not blue.binding and not validation.active and not stance.rawGuard and not core.locked then
         idleFrames=idleFrames+1;if idleFrames<4 then return end;idleFrames=0
@@ -123,7 +137,7 @@ LoopInGameThreadWithDelay(1000,function()
             scope=c.scope;signature=nil;attempts=0
         end
         Native.update(c)
-        if not stance.ready or not stance.breakHookReady then
+        if not stance.ready or not stance.breakHookReady or not stance.dodgeHooksReady then
             local installed,why=pcall(function()stance:install()end)
             if not installed and stanceError~=tostring(why) then
                 stanceError=tostring(why)
@@ -183,4 +197,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.34-blue-route-dev loaded')
+Native.log('0.2.35-stance-dodge-cancel-dev loaded')

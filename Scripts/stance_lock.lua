@@ -7,8 +7,11 @@ local CROUCH='/SGameLocomotionDriver/Input/IA_Crouch.IA_Crouch'
 local DODGE='/PBZDeflectSystem/Input/IA_Dodge.IA_Dodge'
 local DASH_TAG='Ability.Action.Hun.Dash'
 local INPUT_COMPONENT='/Script/SGameInputSystem.AbilityInputComponent'
-local DODGE_PRIORITY=-4 -- Native stance uses -3, and lower numbers win.
+local INPUT_UTILS='/Script/SGameInputSystem.AbilityInputUtils:'
+local HOLD_DEFLECT='/PBZCombatAsset/Prototypes/Abilities/Base/BP_HoldDeflect_Base.BP_HoldDeflect_Base_C'
+local DODGE_PRIORITY=-1
 local DODGE_PRESS_MAX_AGE=.12
+local DODGE_START_GRACE=.12
 local LOADED='/Game/PBZContent/Blueprint/BP_GameInstance.BP_GameInstance_C:EndPBZLoadingScreen'
 local RESUME_DELAY=.10
 local RESTART_GRACE=1
@@ -47,9 +50,21 @@ function M.new(N,core)
     local function owns(c,ability)
         return c and N.valid(ability) and same(ability:GetAvatarActorFromActorInfo(),c.pawn)
     end
-    local function activeStance()
-        local ability=N.resolve(s.stance)
+    local function active(ref)
+        local ability=N.resolve(ref)
         return ability and ability.bIsActive and ability or nil
+    end
+    local function activeStance()
+        return active(s.stance)
+    end
+    local function nativeDodge(c)
+        local dodge=active(s.dodgeAction)
+        if dodge and dodge.ActivationCount==s.dodgeActivation and owns(c,dodge) then return dodge end
+    end
+    local function dodgeInProgress(c)
+        local pending=s.dodgePending
+        if pending and pending.scope==c.scope and c.now>=pending.started and c.now<=pending.untilTime then return true end
+        return nativeDodge(c)~=nil
     end
     local function startRecovery(c,reason)
         s.lastResume=nil
@@ -82,6 +97,7 @@ function M.new(N,core)
         self.breakSuspended=false
         self.breakAction=nil
         self.dodgeAction=nil
+        self.dodgePending=nil
         self.recovery=nil
         local ability=activeStance()
         if release and ability then
@@ -103,10 +119,12 @@ function M.new(N,core)
         self.breakSuspended=false
         self.breakAction=nil
         self.dodgeAction=nil
+        self.dodgePending=nil
         self.recovery=nil
         self.lastCrouch=nil
         self.crouchBaseline=false
         self.lastDodgePress=nil
+        self.nativeDodgeTime=nil
         self.lastTime=nil
         if not ok then N.log('STANCE lifecycle release failed: '..tostring(why)) end
     end
@@ -178,7 +196,7 @@ function M.new(N,core)
         local ability=N.object(context)
         local c=N.context()
         if not owns(c,ability) or not s:trackScope(c) or not core.locked or not N.sameRef(s.stance,ability) then return end
-        if s.breakSuspended or s.dodgeAction or tag(c,'CharacterState.Stand.Break')
+        if s.breakSuspended or dodgeInProgress(c) or tag(c,'CharacterState.Stand.Break')
             or tag(c,'CharacterState.AbilityState.InSpecialPerform') then return end
         if ability.bIsActive then ability['Stance Key Down']=true end
     end
@@ -202,21 +220,27 @@ function M.new(N,core)
         trace('NATIVE_START','break_escape_started',ability.ActivationCount)
     end
     function s:dodgeStarted(ability)
-        if not core.locked and not self.rawGuard then return end
+        if not core.locked and not self.rawGuard and not self.stance and not self.dodgePending then return end
         local c=N.context()
         if not owns(c,ability) or not self:trackScope(c) or not N.softSword(c) then return end
         local first=not self.dodgeAction
         self.dodgeAction=N.ref(ability)
+        self.dodgeActivation=ability.ActivationCount
         self.nextResume=nil
         if first then trace('SUSPEND','dodge_started',N.path(ability:GetClass())) end
     end
+    local prioritizeDodge,defenseYields
     local function hook(path,callback)
         if s.hooks[path] then return true end
         local func=N.find(path)
         if not func or (func:GetFunctionFlags()&0x400)~=0 then return false end
         local safe=function(...)
-            local ok,why=pcall(callback,...)
-            if not ok then N.log('STANCE hook failed: '..tostring(why))end
+            local ok,result=pcall(callback,...)
+            if ok then return result end
+            if s.hookError~=tostring(result) then
+                s.hookError=tostring(result)
+                N.log('STANCE hook failed: '..s.hookError)
+            end
         end
         RegisterHook(path,safe)
         s.hooks[path]=true
@@ -243,12 +267,63 @@ function M.new(N,core)
             self.announced=true
             N.log('STANCE hooks ready: guard press/release and local stance lifecycle')
         end
+        local passiveGate=hook(DEFLECT..'Can Activate Ability On Frame',function(context)
+            if defenseYields(context) then return false end
+        end)
+        local activeGate=hook(STANCE..'Try Get Result Data',function(context)
+            if N.sameRef(s.stance,N.object(context)) and defenseYields(context) then return false end
+        end)
+        -- This override sits on the specific weapon Blueprint, after its parent
+        -- may have applied the transient enter-to-loop effect. Strip that effect
+        -- only on a guarded rejection while the stance is already inactive.
+        local entryGate=hook(SWORD_STANCE..':K2_CanActivateAbility',function(_,actorInfo)
+            if not s:watchDodge() or activeStance() then return end
+            local c=N.context()
+            if not c or not c.alive or c.scope~=s.scope or not dodgeInProgress(c) then return end
+            local info=N.unwrap(actorInfo)
+            if not info or not same(N.object(info.AvatarActor),c.pawn) then return end
+            local effect=N.find('/PBZCombatAsset/Prototypes/GameplayEffects/GE_EnterStanceToLoop.GE_EnterStanceToLoop_C')
+            if effect then c.asc:RemoveActiveGameplayEffectBySourceEffect(effect,nil,-1) end
+            return false
+        end)
+        for _,name in ipairs({'TryActivateAbilitiesByTagAndInput','TryActivateAbilityByClassAndInput','TryActivateAbilityByTagAndInput'}) do
+            local path=INPUT_UTILS..name
+            if not self.hooks[path] then
+                local func=N.find(path)
+                if func and (func:GetFunctionFlags()&0x400)~=0 then
+                    local callback=function(_,asc,rawInput)
+                        if not s:watchDodge() or s.dodgePending or N.path(N.object(rawInput))~=DODGE then return end
+                        local c=N.context()
+                        if c and same(N.object(asc),c.asc) then
+                            -- Keep cancellation outside native activation's
+                            -- ability list and the current Blueprint stack.
+                            s.nativeDodgeTime=c.now
+                        end
+                    end
+                    local function safe(...)
+                        local ok,why=pcall(callback,...)
+                        if not ok then trace('DODGE_PRIORITY','input_hook_error',why) end
+                    end
+                    RegisterHook(path,safe,function()end)
+                    self.hooks[path]=true
+                    self.callbacks[#self.callbacks+1]=safe
+                end
+            end
+        end
+        self.dodgeHooksReady=passiveGate and activeGate and entryGate
+        if self.dodgeHooksReady and not self.dodgeHooksAnnounced then
+            self.dodgeHooksAnnounced=true
+            N.log('STANCE dodge cancel hooks ready: passive, active guard and restart gates')
+        end
         return self.ready
     end
 
-    local function prioritizeDodge(c)
-        local stance=activeStance()
-        if not stance or not owns(c,stance) then return end
+    function s:watchDodge()
+        return self.ready and self.dodgeHooksReady and self.scope
+            and (core.locked or self.rawGuard or self.stance or self.dodgePending or self.dodgeAction)
+    end
+
+    local function freshDodgeInput(c)
         local action=N.resolve(s.dodgeInput)
         if not action then
             action=N.find(DODGE)
@@ -262,20 +337,83 @@ function M.new(N,core)
         local instance=N.unwrap(actions:Find(action))
         local stamp=instance.LastTriggeredWorldTime
         if type(stamp)~='number' or stamp<=0 or stamp==s.lastDodgePress then return end
-        s.lastDodgePress=stamp
         local age=c.now-stamp
-        local event=instance.TriggerEvent
-        if age<0 or age>DODGE_PRESS_MAX_AGE or type(event)~='number' or (event&1)==0 then return end
+        if age<0 or age>DODGE_PRESS_MAX_AGE then return end
+        return action,stamp
+    end
+    local function canYield(c)
+        return c and c.alive and c.scope==s.scope and not s.breakSuspended
+            and N.softSword(c) and tag(c,'CharacterState.Space.Ground')
+            and not tag(c,'CharacterState.Stand.Break') and not tag(c,'CharacterState.AbilityState.InSpecialPerform')
+    end
+    local function defenseAction(c)
+        local stance=activeStance()
         local montage=c.asc.LocalAnimMontageInfo
         local current=montage and N.object(montage.AnimatingAbility)
-        if owns(c,current) and current.bIsActive and not same(current,stance) then return end
-        local inputClass=N.find(INPUT_COMPONENT)
-        if not inputClass then return end
-        local component=c.pawn:GetComponentByClass(inputClass)
-        if not N.valid(component) or not same(N.object(component.AbilitySystem),c.asc) then return end
-        local accepted=component:TryActivateExternalActionAbilityInterruptLowerByTag(
-            {TagName=FName(DASH_TAG)},action,DODGE_PRIORITY)
-        trace('DODGE_PRIORITY','manual_dodge',('priority=%d accepted=%s'):format(DODGE_PRIORITY,tostring(accepted)))
+        if owns(c,current) and current.bIsActive and not same(current,stance) then
+            if not s.holdDeflectClass then s.holdDeflectClass=N.find(HOLD_DEFLECT) end
+            if not s.holdDeflectClass or not current:IsA(s.holdDeflectClass) then return end
+            return current,stance
+        end
+        if owns(c,stance) then return stance end
+    end
+    defenseYields=function(context)
+        if not s:watchDodge() then return end
+        local c=N.context()
+        if not owns(c,N.object(context)) or not canYield(c) then return end
+        return dodgeInProgress(c) or defenseAction(c) and freshDodgeInput(c)~=nil
+    end
+    prioritizeDodge=function(c)
+        if not canYield(c) or s.dodgePending then return end
+        local action,stamp=freshDodgeInput(c)
+        if not action then return end
+        s.lastDodgePress=stamp
+        local started=nativeDodge(c)
+        local guard,stance
+        if started then
+            guard=activeStance()
+            if not owns(c,guard) then return end
+        else
+            guard,stance=defenseAction(c)
+        end
+        if not guard then return end
+        local component
+        if not started then
+            local inputClass=N.find(INPUT_COMPONENT)
+            if not inputClass then return end
+            component=c.pawn:GetComponentByClass(inputClass)
+            if not N.valid(component) or not same(N.object(component.AbilitySystem),c.asc) then return end
+        end
+        local request={scope=c.scope,started=c.now,untilTime=c.now+DODGE_START_GRACE}
+        s.dodgePending=request
+        local guardPath=N.path(guard:GetClass())
+        local cancelled,accepted=false,false
+        local outcome,why=pcall(function()
+            cancelled=N.forceCancelAction(c,guard)
+            if not cancelled then return end
+            if stance and stance.bIsActive and not N.forceCancelAction(c,stance) then return end
+            if nativeDodge(c) then accepted=true;return end
+            -- Native Dodge After Deflect uses the same Force entry point and
+            -- carries the real IA_Dodge. GAS still owns the dodge ability.
+            accepted=component:ForceActivateExternalActionAbilityByTag({TagName=FName(DASH_TAG)},action,DODGE_PRIORITY)==true
+        end)
+        if not outcome or not accepted then
+            if s.dodgePending==request then s.dodgePending=nil end
+            if cancelled and core.locked and not activeStance() then startRecovery(c,'dodge_request_rejected') end
+        elseif core.locked and not nativeDodge(c) then
+            startRecovery(c,'dodge_request_accepted')
+        end
+        trace('DODGE_PRIORITY','manual_dodge',('guard=%s cancelled=%s accepted=%s native_input=%s detail=%s'):format(
+            tostring(guardPath),tostring(cancelled),tostring(accepted),tostring(s.nativeDodgeTime==c.now),tostring(why)))
+    end
+    function s:pollDodge(c)
+        if not self:watchDodge() then return end
+        c=c or N.context()
+        if not c or not c.alive or c.scope~=self.scope then return end
+        if self.dodgePending and c.now>self.dodgePending.untilTime then self.dodgePending=nil end
+        local game=N.find('/Script/Engine.Default__GameplayStatics')
+        if game and not game:IsGamePaused(c.pawn) then prioritizeDodge(c) end
+        if not core.locked and not self.rawGuard and not dodgeInProgress(c) then self.dodgeAction=nil end
     end
 
     local function crouchPressed(c)
@@ -360,13 +498,6 @@ function M.new(N,core)
             self.crouchBaseline=false
             return
         end
-        if not danceActive and not self.dodgeAction then
-            local ok,why=pcall(prioritizeDodge,c)
-            if not ok and self.lastDodgeError~=tostring(why) then
-                self.lastDodgeError=tostring(why)
-                trace('DODGE_PRIORITY','request_error',self.lastDodgeError)
-            end
-        end
         if not core.locked then
             if not core:updateStanceLock(c.now,activeStance()~=nil) then return end
             self.crouchBaseline=false
@@ -383,12 +514,12 @@ function M.new(N,core)
             waitFor('sword_dance_active')
             return
         end
+        if dodgeInProgress(c) then
+            waitFor('dodge_active')
+            return
+        end
+        self.dodgePending=nil
         if self.dodgeAction then
-            local dodge=N.resolve(self.dodgeAction)
-            if dodge and dodge.bIsActive then
-                waitFor('dodge_active')
-                return
-            end
             self.dodgeAction=nil
             startRecovery(c,'dodge_ended')
         end
