@@ -362,6 +362,7 @@ function M.new(N,protection)
             if not owner(c,ability) or window.scope~=c.scope or not N.softSword(c) then return end
             state:advance(c.now)
             if state.mode~='red_active' and state.mode~='red_pending' then return end
+            if state:canChargeGold() and state:goldHeld() then return end
             if state.cfg.redShachiCostMultiplier==0 then return 0 end
             if state.cfg.redShachiCostMultiplier==1 then return end
             -- Re-enter the exact getter with our override disabled, preserving

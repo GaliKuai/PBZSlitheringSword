@@ -229,5 +229,12 @@ return function(Core,Red,Bridge,cfg)
         attack['Get Shachi Cost']=function()return 80 end
         eq(hooks[HEAVY..':Get Shachi Cost'](attack),40)
     end)
+    test('审核回归：充金期间未启动红色收益不应免除攻击费用',function()
+        local c,state,bridge,hooks,dance,attack=setup()
+        state.mode='red_pending';state.pending=2;state.redGoldUntil=c.now+.5
+        state.goldRuntimeReady=true;state:setGoldInput(true)
+        eq(state:attack('SlitheringSword',false,true),false)
+        eq(hooks[HEAVY..':Get Shachi Cost'](attack),nil)
+    end)
     return rows,count
 end
