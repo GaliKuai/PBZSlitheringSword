@@ -424,11 +424,11 @@ function M.new(N,protection,playFilledSegments)
             local path=class(ability)
             local id=path..'@'..ability:GetAddress()..'/'..ability.ActivationCount
             local before=state.energy
-            local restored,filled=state:execution(id,true)
+            local restored,previousTier,tier=state:execution(id,true)
             if restored then
                 N.log(('MOMENTUM execution started move=%s mode=%s energy=%g->%g gained=%g'):format(
                     path,state.mode,before,state.energy,state.energy-before))
-                if playFilledSegments and filled>0 then playFilledSegments(filled) end
+                if playFilledSegments and tier>previousTier then playFilledSegments(previousTier+1,tier) end
             end
         end
         local execution=hook(EXEC..':Play Execution',false,executionStarted)

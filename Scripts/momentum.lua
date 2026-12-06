@@ -64,13 +64,13 @@ function M.new(N,core,playFilledSegments)
         end
         local id=hitKey..'/'..identity
         local before=core.energy
-        local awarded,filled=core:award(kind,id)
+        local awarded,previousTier,tier=core:award(kind,id)
         if awarded then
             if kind=='red' then
                 s.lastRed={key=hitKey,scope=c.scope,generation=core.generation,at=c.now,hitTime=timed and hitTime}
             end
             N.log(('MOMENTUM award=%s energy=%g->%g'):format(kind,before,core.energy))
-            if playFilledSegments and filled>0 then playFilledSegments(filled) end
+            if playFilledSegments and tier>previousTier then playFilledSegments(previousTier+1,tier) end
         end
     end
     function s:guard(ability,payload)

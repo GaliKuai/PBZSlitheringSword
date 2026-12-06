@@ -54,7 +54,7 @@ function M.new(config)
     local function gainEnergy(amount)
         local previousTier=s:tier()
         s.energy=clamp(s.energy+amount,0,M.CAPACITY)
-        return true,s:tier()-previousTier
+        return true,previousTier,s:tier()
     end
     function s:award(kind,eventId,borrowedForce)
         local key=gains[kind]

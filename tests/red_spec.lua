@@ -105,7 +105,7 @@ return function(Core,Red,Bridge,cfg)
     end)
     test('普通处决起手立即发放势能，排除未激活、受方和武装追击',function()
         local cues={}
-        local _,state,_,hooks,_,_,_,_,red,window,_,_,execution=setup(function(count)cues[#cues+1]=count end)
+        local _,state,_,hooks,_,_,_,_,red,window,_,_,execution=setup(function(first,last)cues[#cues+1]=first..':'..last end)
         eq(red.executionReady,true);window.core=nil;state.energy=50
         eq(hooks[EXEC..':K2_OnEndAbility'],nil)
         execution.bIsActive=false
@@ -121,7 +121,7 @@ return function(Core,Red,Bridge,cfg)
         hooks[EXEC_START](execution,0);eq(state.energy,100)
         execution.ActivationCount=2
         hooks[EXEC_START](execution,0);eq(state.energy,150)
-        eq(#cues,1);eq(cues[1],1)
+        eq(#cues,1);eq(cues[1],'1:1')
     end)
     test('五连已起手但无第五斩记录，取消后保留红色和充能进度',function()
         local c,state,bridge,hooks,dance,attack,phase,task,red,window=setup()

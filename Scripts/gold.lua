@@ -17,7 +17,7 @@ local damageTags={'Damage.Attack.Target.PhysicalDamage','Damage.Attack.Target.El
 local excludedTags={'Damage.Feature.ElementalConvert.FogTick','Damage.Feature.ElementalConvert.GroundTick'}
 local generalDamage='Damage.Damage.Target.GeneralDamage'
 
-function M.new(N,live,window,blue,Equipment)
+function M.new(N,live,window,blue,Equipment,playCue)
     local s={hooks={},rows={},pending={},blueRows={},serial=0}
     local function report(key,message,blueBinding)
         local counts=s.diagnostics
@@ -49,6 +49,16 @@ function M.new(N,live,window,blue,Equipment)
     local function candidate()
         return blue:activeState() or window.core or live
     end
+    local function observeCharge(state)
+        if not playCue then return end
+        if not state or not state:canChargeGold() or not state:goldHeld() then
+            s.chargeCueState=nil
+        elseif s.chargeCueState~=state or s.chargeCueGeneration~=state.generation then
+            s.chargeCueState=state
+            s.chargeCueGeneration=state.generation
+            playCue(3)
+        end
+    end
     local function ready(c)
         local subscription=s.subscription
         local owner=subscription and N.resolve(subscription.owner)
@@ -74,6 +84,7 @@ function M.new(N,live,window,blue,Equipment)
         self.guardHeld=false
         self.guardScope=nil
         self.charging=nil
+        self.chargeCueState=nil
     end
     function s:activeState()
         local state=self.state
@@ -101,7 +112,9 @@ function M.new(N,live,window,blue,Equipment)
         if state:canChargeGold() then state:advance(c.now) end
         self.guardScope=c.scope
         self.guardHeld=held
-        if state:setGoldInput(held) then
+        local activated=state:setGoldInput(held)
+        observeCharge(state)
+        if activated then
             if Equipment then
                 local ok,why=pcall(Equipment.capture,N,c,state)
                 if not ok then N.log('GOLD equipment capture failed: '..tostring(why)) end
@@ -113,6 +126,7 @@ function M.new(N,live,window,blue,Equipment)
             self.diagnostics={}
             N.log(('GOLD activated energy=%d duration=%g multiplier=x%g input=guard'):format(
                 state.energy,state.cfg.goldActiveSeconds,state.cfg.goldMultiplier))
+            if playCue then playCue(4) end
         end
     end
     function s:update(c)
@@ -142,7 +156,7 @@ function M.new(N,live,window,blue,Equipment)
             end
         end
         state=self:activeState() or candidate()
-        if not prime(c,state) then return end
+        if not prime(c,state) then observeCharge(nil);return end
         if state:canChargeGold() then
             state:advance(c.now)
             local status=state.charge>=1 and 'full' or state.charge>0 and state:goldHeld() and 'charging' or nil
@@ -151,6 +165,7 @@ function M.new(N,live,window,blue,Equipment)
         else
             self.charging=nil
         end
+        observeCharge(state)
     end
     local function close(bullet)
         if not N.valid(bullet) then return end

@@ -9,7 +9,7 @@ return function(Gold,Core,cfg)
         rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err) or nil}
     end
     local function setup(mode,mapStyle)
-        local hooks,logs={},{}
+        local hooks,logs,cues={},{},{}
         local modulePath='/Script/SGameCombatSystem.BulletModuleBase:'
         local passive='/PBZCombatAsset/Prototypes/Abilities/GA_CommonUtilitiesPassive.GA_CommonUtilitiesPassive_C'
         local taken=passive..':OnTaken'
@@ -84,12 +84,12 @@ return function(Gold,Core,cfg)
             local hp,shachi=state:blueMultipliers('Other',false)
             return hp,shachi,self.binding,'attack'
         end
-        local gold=Gold.new(n,live,window,blue)
+        local gold=Gold.new(n,live,window,blue,nil,function(cue)cues[#cues+1]=cue end)
         gold:install()
         gold:sync(c)
         gold:update(c)
         eq(gold.ready,true)
-        local h={gold=gold,blue=blue,c=c,state=state,window=window,target=target,bullet=bullet,data=data,logs=logs}
+        local h={gold=gold,blue=blue,c=c,state=state,window=window,target=target,bullet=bullet,data=data,logs=logs,cues=cues}
         function h:guard(held)
             gold:guard(c,held)
         end
@@ -199,6 +199,21 @@ return function(Gold,Core,cfg)
         h.c.now=h.c.now+cfg.goldChargeSeconds*.5+.001;h.gold:update(h.c)
         eq(h.state.pending,2);eq(h.state.charge,1)
         h:guard(false);eq(h.state.mode,'gold')
+        eq(table.concat(h.cues,','),'3,4')
+    end)
+    test('每次实际开始充金只响音3，成功松开才响音4，金色消费静音',function()
+        local h=setup()
+        h.state.energy=200
+        h:guard(true);eq(#h.cues,0)
+        h.state.energy=300
+        h.gold:update(h.c);h.gold:update(h.c)
+        eq(table.concat(h.cues,','),'3')
+        h:guard(false);eq(table.concat(h.cues,','),'3')
+        h:charge();eq(h.state.charge,1);eq(table.concat(h.cues,','),'3,3')
+        h:guard(false);h:guard(false);h.gold:update(h.c)
+        eq(h.state.mode,'gold');eq(table.concat(h.cues,','),'3,3,4')
+        h:hit(h.target(),true);eq(h.state.energy,200)
+        eq(table.concat(h.cues,','),'3,3,4')
     end)
     test('剑舞收招后 0.499 秒松开有效，0.5 秒松开失效',function()
         for _,release in ipairs({{.499,'gold'},{.5,'red_pending'}}) do

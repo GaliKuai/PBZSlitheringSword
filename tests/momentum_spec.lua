@@ -32,7 +32,7 @@ return function(Momentum,Core,cfg)
         hooks[path:match('([^/]+)$')]=callback
     end
     local cues={}
-    local adapter=Momentum.new(native,core,function(count)cues[#cues+1]=count end)
+    local adapter=Momentum.new(native,core,function(first,last)cues[#cues+1]=first..':'..last end)
     local ok,why=pcall(function()
         local foreign={GetAvatarActorFromActorInfo=function()return {} end}
         adapter:guard(foreign,nil);assert(reads==0)
@@ -52,7 +52,7 @@ return function(Momentum,Core,cfg)
         hit.HitGameTime=3.1
         adapter:guard(nativeParry,hit)
         assert(core.energy==cfg.gainPerfectGuard+2*cfg.gainPerfectBlue)
-        assert(#cues==1 and cues[1]==1)
+        assert(#cues==1 and cues[1]=='1:1')
 
         local evade=hooks['BP_PlayerDodge_Base.BP_PlayerDodge_Base_C:OnEvadeDamage']
         local execution=hooks['BP_Hun_PerfectDodge_ExecutionBase.BP_Hun_PerfectDodge_ExecutionBase_C:Do Perfect Dodge']
@@ -67,7 +67,14 @@ return function(Momentum,Core,cfg)
         context.now=4.01;ability['Current Frame'].HitGameTime=4.01
         dodge(ability,6,received)
         assert(core.energy==before+2*cfg.gainPerfectRed)
-        assert(#cues==2 and cues[2]==1)
+        assert(#cues==2 and cues[2]=='2:2')
+        core.energy=200
+        local offer={}
+        assert(core:payPursuit(offer) and core.energy==100)
+        assert(core:settlePursuitPayment(offer,false) and core.energy==200 and #cues==2)
+        core.energy=280;hit.HitGameTime=5;hit.SourceAction=nil;bulletTag=nil
+        adapter:guard(ability,hit)
+        assert(core.energy==300 and #cues==3 and cues[3]=='3:3')
     end)
-    return {{name='本地蓝光及红光的多个原生成功事件按同一次攻击去重，满格提示响一次',passed=ok,error=why}},12
+    return {{name='本地蓝光及红光事件去重，满格按段位提示，追击扣费及退款静音',passed=ok,error=why}},15
 end
