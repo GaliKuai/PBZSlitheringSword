@@ -1,19 +1,20 @@
--- 0.2.74-ui-rgb255
+-- 0.2.75-momentum-audio
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
 Native.log=dofile(dir..'logging.lua').new(print)
+local playFilledSegments=dofile(dir..'momentum_audio.lua').new(dir..'../Audio/MomentumAudio.dll',Native.log)
 local colorDir=dir..'../../../../../../ProjectPBZ/Content/Paks/~mods/'
 local palette=dofile(dir..'ui_colors.lua').new(colorDir..'PBZSlitheringColorsRGB.txt',Native.log,nil,colorDir..'PBZSlitheringColors.txt')
 local Core=dofile(dir..'core.lua');local core=Core.new(cfg)
 local Bridge=dofile(dir..'bridge.lua')
 local protection=dofile(dir..'pursuit_protection.lua').new(Native,dofile(dir..'spec_bridge.lua'))
-local red=dofile(dir..'red.lua').new(Native,protection)
+local red=dofile(dir..'red.lua').new(Native,protection,playFilledSegments)
 local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg,protection,core,red)
 local blue=dofile(dir..'blue.lua').new(Native,window)
 local Equipment=dofile(dir..'hud_equipment.lua')
 local gold=dofile(dir..'gold.lua').new(Native,core,window,blue,Equipment)
-local momentum=dofile(dir..'momentum.lua').new(Native,core)
+local momentum=dofile(dir..'momentum.lua').new(Native,core,playFilledSegments)
 local counter=dofile(dir..'counter_native.lua').new(Native,window,function(ability,result)
     momentum:guard(ability,result)
 end,function(context)
@@ -174,4 +175,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.74-ui-rgb255 loaded')
+Native.log('0.2.75-momentum-audio loaded')

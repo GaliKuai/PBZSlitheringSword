@@ -12,7 +12,7 @@ local BLUE='Bullet.Tag.Feature.Deflect.'
 local PERFECT='Deflect.Result.Perfect'
 local STRONG='Deflect.Result.PerfectCounter'
 
-function M.new(N,core)
+function M.new(N,core,playFilledSegments)
     local s={hooks={}}
     local function same(a,b) return N.sameRef(N.ref(a),b) end
     local function tag(name) return {TagName=FName(name)} end
@@ -64,11 +64,13 @@ function M.new(N,core)
         end
         local id=hitKey..'/'..identity
         local before=core.energy
-        if core:award(kind,id) then
+        local awarded,filled=core:award(kind,id)
+        if awarded then
             if kind=='red' then
                 s.lastRed={key=hitKey,scope=c.scope,generation=core.generation,at=c.now,hitTime=timed and hitTime}
             end
             N.log(('MOMENTUM award=%s energy=%g->%g'):format(kind,before,core.energy))
+            if playFilledSegments and filled>0 then playFilledSegments(filled) end
         end
     end
     function s:guard(ability,payload)

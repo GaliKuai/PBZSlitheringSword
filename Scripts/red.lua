@@ -24,7 +24,7 @@ local function danceBullet(segment)
 end
 local LAST_DANCE_BULLET=danceBullet('05')
 
-function M.new(N,protection)
+function M.new(N,protection,playFilledSegments)
     local s={hooks={},callbacks={}}
     local function owner(c,ability)
         return c and c.alive and N.valid(ability) and N.sameRef(N.ref(c.pawn),ability:GetAvatarActorFromActorInfo())
@@ -424,9 +424,11 @@ function M.new(N,protection)
             local path=class(ability)
             local id=path..'@'..ability:GetAddress()..'/'..ability.ActivationCount
             local before=state.energy
-            if state:execution(id,true) then
+            local restored,filled=state:execution(id,true)
+            if restored then
                 N.log(('MOMENTUM execution started move=%s mode=%s energy=%g->%g gained=%g'):format(
                     path,state.mode,before,state.energy,state.energy-before))
+                if playFilledSegments and filled>0 then playFilledSegments(filled) end
             end
         end
         local execution=hook(EXEC..':Play Execution',false,executionStarted)

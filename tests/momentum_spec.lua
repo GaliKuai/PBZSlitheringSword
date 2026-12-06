@@ -31,7 +31,8 @@ return function(Momentum,Core,cfg)
     RegisterHook=function(path,callback)
         hooks[path:match('([^/]+)$')]=callback
     end
-    local adapter=Momentum.new(native,core)
+    local cues={}
+    local adapter=Momentum.new(native,core,function(count)cues[#cues+1]=count end)
     local ok,why=pcall(function()
         local foreign={GetAvatarActorFromActorInfo=function()return {} end}
         adapter:guard(foreign,nil);assert(reads==0)
@@ -41,6 +42,7 @@ return function(Momentum,Core,cfg)
         outcome.TagName='Deflect.Result.Perfect'
         adapter:guard(ability,hit);assert(checks>0 and core.energy==cfg.gainPerfectGuard)
         adapter:guard(ability,hit);assert(core.energy==cfg.gainPerfectGuard)
+        assert(#cues==0)
         adapter:install();assert(adapter.ready)
         local stanceImpact=hooks['BP_StanceAction_Base_Player.BP_StanceAction_Base_Player_C:On Impact']
         local nativeParry=setmetatable({GetClass=function()return 'Another parry' end},{__index=ability})
@@ -50,6 +52,7 @@ return function(Momentum,Core,cfg)
         hit.HitGameTime=3.1
         adapter:guard(nativeParry,hit)
         assert(core.energy==cfg.gainPerfectGuard+2*cfg.gainPerfectBlue)
+        assert(#cues==1 and cues[1]==1)
 
         local evade=hooks['BP_PlayerDodge_Base.BP_PlayerDodge_Base_C:OnEvadeDamage']
         local execution=hooks['BP_Hun_PerfectDodge_ExecutionBase.BP_Hun_PerfectDodge_ExecutionBase_C:Do Perfect Dodge']
@@ -64,6 +67,7 @@ return function(Momentum,Core,cfg)
         context.now=4.01;ability['Current Frame'].HitGameTime=4.01
         dodge(ability,6,received)
         assert(core.energy==before+2*cfg.gainPerfectRed)
+        assert(#cues==2 and cues[2]==1)
     end)
-    return {{name='本地蓝光及红光的多个原生成功事件按同一次攻击去重',passed=ok,error=why}},9
+    return {{name='本地蓝光及红光的多个原生成功事件按同一次攻击去重，满格提示响一次',passed=ok,error=why}},12
 end

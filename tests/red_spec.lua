@@ -15,7 +15,7 @@ return function(Core,Red,Bridge,cfg)
         local name='GA_Hun_SlitheringSword_'..move
         return ROOT..name..'.'..name..'_C'
     end
-    local function setup()
+    local function setup(playFilledSegments)
         local c={scope='player',alive=true,now=1,pawn={},asc={},world={}}
         local function ability(name,id)
             return {GetClass=function()return path(name)end,GetAddress=function()return id end,
@@ -68,7 +68,7 @@ return function(Core,Red,Bridge,cfg)
         local red=Red.new(native,{
             grantDance=function(_,ctx,entry) eq(ctx,c);eq(entry.activation,dance.ActivationCount);armor.entry=entry end,
             endDance=function(_,entry) if armor.entry then eq(entry,armor.entry);armor.entry=nil end end
-        })
+        },playFilledSegments)
         local bridge=Bridge.new(state,{activate=function(ctx,token,_,done)return red:activate(ctx,state,token,done)end})
         bridge.scope=c.scope
         function window:chooseRed(_,offer,source)
@@ -104,7 +104,8 @@ return function(Core,Red,Bridge,cfg)
         eq(state.mode,'purple');eq(state.energy,0);eq(task.rate,1.1);eq(task.writes,2)
     end)
     test('普通处决起手立即发放势能，排除未激活、受方和武装追击',function()
-        local _,state,_,hooks,_,_,_,_,red,window,_,_,execution=setup()
+        local cues={}
+        local _,state,_,hooks,_,_,_,_,red,window,_,_,execution=setup(function(count)cues[#cues+1]=count end)
         eq(red.executionReady,true);window.core=nil;state.energy=50
         eq(hooks[EXEC..':K2_OnEndAbility'],nil)
         execution.bIsActive=false
@@ -114,11 +115,13 @@ return function(Core,Red,Bridge,cfg)
         hooks[EXEC_START](execution,0);eq(state.energy,50)
         execution['Execution Info'].IsTarget=false;execution.shadow=true
         hooks[SHACHI_EXEC_START](execution,0);eq(state.energy,50)
+        eq(#cues,0)
         execution.shadow=false
         hooks[EXEC_START](execution,0);eq(state.energy,100)
         hooks[EXEC_START](execution,0);eq(state.energy,100)
         execution.ActivationCount=2
         hooks[EXEC_START](execution,0);eq(state.energy,150)
+        eq(#cues,1);eq(cues[1],1)
     end)
     test('五连已起手但无第五斩记录，取消后保留红色和充能进度',function()
         local c,state,bridge,hooks,dance,attack,phase,task,red,window=setup()

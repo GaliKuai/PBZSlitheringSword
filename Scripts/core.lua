@@ -51,12 +51,17 @@ function M.new(config)
     end
     function s:wantsStance()return self.locked or self.rawLB end
     function s:tier()return math.floor((self.energy+1e-8)/100)end
+    local function gainEnergy(amount)
+        local previousTier=s:tier()
+        s.energy=clamp(s.energy+amount,0,M.CAPACITY)
+        return true,s:tier()-previousTier
+    end
     function s:award(kind,eventId,borrowedForce)
         local key=gains[kind]
         if not key or not eventId or borrowedForce or self.mode~='purple' or self.awards[eventId]then return false end
         self.awards[eventId]=true;self.awardQueue[#self.awardQueue+1]=eventId
         if #self.awardQueue>256 then self.awards[table.remove(self.awardQueue,1)]=nil end
-        self.energy=clamp(self.energy+self.cfg[key],0,300);return true
+        return gainEnergy(self.cfg[key])
     end
     function s:beginCounter(castId)
         if not castId or self.mode~='purple' or self.counter or self.window or self.selection then return false end
@@ -230,8 +235,7 @@ function M.new(config)
         if not keepStance then self:interruptStance('core_execution',id) end
         if (self.mode~='purple' and self.mode~='red_active') or not id or self.executions[id] then return false end
         self.executions[id]=true
-        self.energy=math.min(M.CAPACITY,self.energy+3*self.cfg.executionRestorePercent)
-        return true
+        return gainEnergy(3*self.cfg.executionRestorePercent)
     end
     function s:blueMultipliers(weapon,isSwitch)
         if weapon==self.boundWeapon and
