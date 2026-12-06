@@ -329,7 +329,7 @@ function M.new(N,protection)
             if not c or not c.alive or c.scope~=window.scope or not N.softSword(c) then return end
             local timeline=action:GetTimeline()
             local entry=self.dance
-            if entry and entry.lastSlash and entry.state==state and owner(c,ability)
+            if entry and entry.ability and entry.state==state and state.mode=='red_dance' and owner(c,ability)
                 and N.valid(timeline) and type(ability.ActivationCount)=='number' then
                 entry.followup={ability=N.ref(ability),activation=ability.ActivationCount,timeline=N.ref(timeline)}
             end
@@ -344,7 +344,7 @@ function M.new(N,protection)
             local valid=owner(c,ability) and c.scope==entry.scope and N.softSword(c)
             if valid then entry.state:advance(c.now) end
             local wasCancelled=N.unwrap(cancelled)
-            finish(valid and (wasCancelled==false or entry.lastSlash==true) and not entry.failed,
+            finish(valid and type(wasCancelled)=='boolean' and not entry.failed,
                 'native end activation='..entry.activation..' cancelled='..tostring(wasCancelled)..
                 ' fifth_slash='..tostring(entry.lastSlash==true)..' failed_timeline='..tostring(entry.failed==true))
         end
