@@ -10,7 +10,7 @@
 - 两个主武器槽都没有灵蛇、死亡、上下文失效：隐藏。
 - 布局或装备信息不确定：默认隐藏并在下一次更新重试，不用旧信息强制显示。
 
-通过`CharacterWeaponsComponent:GetSlotWeapons`确认本游戏固定主槽数，再用`GetSlotWeapon(Weapon.Slot.Main,0/1)`读取两个精确索引。通过原生`PBZHUDLayout.GetHUDLayout`取得本地布局，直接读取命名字段`WB_PlayerHPBar_82`及其父链接的可见性／透明度。父链接有16层上限和循环保护，不枚举UObject、子控件或资产。自身控件不可交互，读取故障只影响HUD。
+通过`CharacterWeaponsComponent:GetSlotWeapons`读取主槽数。转蓝时使用已经确认的切刀记录，仅用`GetSlotWeapon`核对灵蛇所在的原槽位，适用于三个主槽。通过原生`PBZHUDLayout.GetHUDLayout`取得本地布局，直接读取命名字段`WB_PlayerHPBar_82`及其父链接的可见性／透明度。父链接有16层上限和循环保护，不枚举UObject、子控件或资产。自身控件不可交互，读取故障只影响HUD。
 
 ## 本轮证据与限制
 

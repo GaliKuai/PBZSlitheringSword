@@ -22,6 +22,7 @@ return function(Blue,Core,cfg)
         local component={
             GetOwner=function()return c.pawn end,
             GetCurrentWeaponIndex=function()return h.index end,
+            GetSlotWeapons=function()return h.slotCount or 2 end,
             GetSlotWeapon=function(_,_,index,out)out.WeaponConfig=h.slots[index];return out.WeaponConfig~=nil end,
             GetChangeWeaponAbilityWeapon=function(_,_,tag,config,index)
                 tag.OutSlotTag=MAIN;config.WeaponConfig=other;index.Index=1
@@ -130,6 +131,16 @@ return function(Blue,Core,cfg)
         eq(h.state.energy,150)
         h.c.now=h.c.now+cfg.blueDrainSeconds;h.blue:update(h.c)
         eq(h.state.mode,'purple');eq(h.state.energy,0);eq(h:damage(h.attack),nil)
+    end)
+    test('原生确认第三个主槽时允许转蓝并绑定准确的起止槽位',function()
+        local h=setup();h.slotCount=3;h.slots[2]=h.other
+        h:change(2,2,true)
+        eq(h.blue.binding.originIndex,0);eq(h.blue.binding.index,2);eq(h.state.mode,'blue_pending')
+        h:replace(2,{});eq(h.state.mode,'purple');eq(h.blue.binding,nil)
+        h=setup();h.slotCount=3;h.slots[0]=nil;h.slots[2]=h.sword;h.index=2
+        h:change(1,1,true)
+        eq(h.blue.binding.originIndex,2);eq(h.state.mode,'blue_pending')
+        h:replace(2,{});eq(h.state.mode,'purple');eq(h.blue.binding,nil)
     end)
     test('切手技超过一秒，结束后才开始完整待启动窗口',function()
         local h=setup();h:change(1,1,true)

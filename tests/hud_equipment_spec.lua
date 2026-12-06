@@ -8,17 +8,18 @@ return function(E,V)
         local weapons={IsValid=function()return true end,
             GetSlotWeapons=function(_,tag)eq(tag.TagName,'Weapon.Slot.Main');return slots.count end,
             GetSlotWeapon=function(_,tag,index,data)
-                eq(tag.TagName,'Weapon.Slot.Main');eq(index==0 or index==1,true);slots.reads=slots.reads+1
+                eq(tag.TagName,'Weapon.Slot.Main');eq(index==0 or index==1 or index==2,true);slots.reads=slots.reads+1
                 data.WeaponConfig={wrapped=slots[index]};return slots[index]~=nil
             end}
         local cls={IsValid=function()return true end}
         local n={valid=function(o)return type(o)=='table'and type(o.IsValid)=='function'and o:IsValid()end,
             find=function(path)eq(path,'/Script/SGameCombatSystem.CharacterWeaponsComponent');return cls end,
-            object=function(o)return o.wrapped end,path=function(o)return o and o.path end}
-        local c={alive=true,current=true,pawn={GetComponentByClass=function(_,cl)eq(cl,cls);return weapons end}}
+            object=function(o)return o.wrapped end,path=function(o)return o and o.path end,
+            sameRef=function(ref,obj)return ref~=nil and ref==obj end}
+        local c={alive=true,current=true,scope='world',pawn={GetComponentByClass=function(_,cl)eq(cl,cls);return weapons end}}
         n.softSword=function()return c.current end
         FName=function(x)return x end
-        return n,c,slots,sword,other
+        return n,c,slots,sword,other,weapons
     end
     test('灵蛇在任一装备槽都保留HUD资格，允许切刀蓝条',function()
         local n,c,s,sword,other=setup();eq(E.read(n,c),true);eq(s.reads,2)
@@ -43,6 +44,16 @@ return function(E,V)
         local n,c,s,sword,other=setup();s[0]=other
         eq(V.read(n,c,E),0)
         c.alive=false;eq(E.read(n,c),false)
+    end)
+    test('三个主槽时蓝色切手和衰减只核对已记录的灵蛇原槽',function()
+        local n,c,s,sword,other,weapons=setup()
+        c.current=false;s.count=3;s[0]=other;s[2]=sword
+        local state={mode='blue_pending',energy=300,generation=4}
+        local binding={scope=c.scope,state=state,generation=4,component=weapons,originIndex=2,originConfig=sword}
+        eq(E.read(n,c,state,binding),true);eq(s.reads,1)
+        state.mode='blue_active';eq(E.read(n,c,state,binding),true);eq(s.reads,2)
+        s[2]=other;eq(E.read(n,c,state,binding),false);eq(s.reads,3)
+        s[2]=sword;state.generation=5;eq(E.read(n,c,state,binding),false);eq(s.reads,3)
     end)
     test('普通紫条切刀隐藏且不清势能，蓝色和金色才允许跨武器显示',function()
         local n,c,s=setup();c.current=false

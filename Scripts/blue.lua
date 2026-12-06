@@ -19,7 +19,7 @@ function M.new(N,window)
     local s={hooks={},callbacks={},attackBases={}}
     local mainTag
     local function configAt(component,index)
-        if index~=0 and index~=1 then return end
+        if index~=0 and index~=1 and (index~=2 or component:GetSlotWeapons(mainTag)~=3) then return end
         local data={}
         if component:GetSlotWeapon(mainTag,index,data)==true then
             return N.ref(N.object(data.WeaponConfig))

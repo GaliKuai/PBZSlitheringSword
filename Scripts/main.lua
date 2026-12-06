@@ -1,4 +1,4 @@
--- 0.2.54-red-dance-invulnerability-dev
+-- 0.2.55-blue-hud-origin-dev
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -123,7 +123,7 @@ LoopInGameThreadWithDelay(50,function()
             local state=gold:activeState() or blue:activeState() or window.testTier and window.core or validation.active and validation.last
                 and c and validation.last.scope==c.scope and validation.last.core or core
             state.testMeter=state~=core
-            hud:update(c,state)
+            hud:update(c,state,blue.binding)
         end)
         if not drawn then hud.failed=true;Native.log('HUD failed; event logic retained: '..tostring(why));pcall(function()hud:remove()end)end
     end
@@ -213,4 +213,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.54-red-dance-invulnerability-dev loaded')
+Native.log('0.2.55-blue-hud-origin-dev loaded')

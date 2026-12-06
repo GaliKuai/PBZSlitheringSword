@@ -56,12 +56,12 @@ function M.new(N,cfg,Visibility,Equipment)
         assert(w:AddToPlayerScreen(5),'viewport attach failed')
         N.log('HUD created: three bottom-anchored segments x='..cfg.hudOffsetX..' reference_y='..cfg.hudOffsetY..' width='..cfg.hudWidth)
     end
-    function h:update(c,s)
+    function h:update(c,s,blueBinding)
         if not c or not c.alive then
             self:remove();return
         end
         if self.scope~=c.scope or not N.valid(self.widget)then self:create(c)end
-        local ok,alpha,reason=pcall(Visibility.read,N,c,Equipment,s)
+        local ok,alpha,reason=pcall(Visibility.read,N,c,Equipment,s,blueBinding)
         if not ok then reason='native visibility read failed: '..tostring(alpha);alpha=0 end
         local status=alpha>0 and'visible'or'hidden: '..tostring(reason)
         if self.visibilityStatus~=status then
