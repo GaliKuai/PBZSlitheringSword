@@ -109,7 +109,7 @@ function M.new(N,cfg,Visibility,Equipment,palette,Ink)
         for _,layers in ipairs(self.segments)do
             paint(layers.outline,colors.outline)
             paint(layers.base,colors.base)
-            local inkColor=palette.rgb(mix(colors.purple,colors.choiceGlow,.35))
+            local inkColor=palette.rgb(mix(colors.purple,colors.choiceGlow,.42))
             for _,stroke in ipairs(layers.ink.images)do stroke:SetColorAndOpacity(inkColor)end
         end
         self.lastColors=colors

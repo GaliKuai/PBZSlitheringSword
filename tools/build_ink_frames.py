@@ -40,20 +40,20 @@ def frame(alpha, phase):
         tangent = u + .035 * np.sin(theta + u * 5) + .012 * np.sin(2 * theta - u * 9)
         ripple = 5 * np.sin(theta + u * 8) + 2 * np.sin(2 * theta - u * 13)
         if edge == 0:
-            sx, sy = 70 + tangent * 535, 60 + normal * 9 + ripple
+            sx, sy = 70 + tangent * 535, 60 + normal * 8 + ripple
         elif edge == 1:
-            sx, sy = 70 + (1 - tangent) * 535, 775 - normal * 9 - ripple
+            sx, sy = 70 + (1 - tangent) * 535, 775 - normal * 8 - ripple
         elif edge == 2:
-            sx, sy = 94 + normal * 9 + ripple, 80 + tangent * 690
+            sx, sy = 94 + normal * 8 + ripple, 80 + tangent * 690
         else:
-            sx, sy = 565 - normal * 9 - ripple, 80 + (1 - tangent) * 690
+            sx, sy = 565 - normal * 8 - ripple, 80 + (1 - tangent) * 690
         ink = sample(alpha, sx, sy)
         # Fade before the texture boundary and keep the centre of the bar clear.
         outside = np.clip((normal + MARGIN - .8) / 2.5, 0, 1)
         inside = np.clip((2.1 - normal) / 1.4, 0, 1)
         along = np.clip((u + .07) / .07, 0, 1) * np.clip((1.07 - u) / .07, 0, 1)
         density = .8 + .2 * np.sin(theta - u * 7)
-        ink = np.power(ink / 255, .7) * outside * inside * along * density
+        ink = np.power(ink / 255, .65) * outside * inside * along * density * 1.1
         out = np.maximum(out, ink)
     out[[0, -1], :] = 0
     out[:, [0, -1]] = 0
@@ -75,7 +75,7 @@ def preview(frames, target):
     target.mkdir(parents=True, exist_ok=True)
     # Match the current user's colour values, plus the exact -45 degree shear.
     purple = srgb_to_linear([91, 57, 154])
-    tint = linear_to_srgb(purple * .65 + srgb_to_linear([255, 239, 255]) * .35)
+    tint = linear_to_srgb(purple * .58 + srgb_to_linear([255, 239, 255]) * .42)
     fill = tuple(linear_to_srgb(purple * .92 + srgb_to_linear([246, 206, 255]) * .08))
     pictures = []
     k = 4
