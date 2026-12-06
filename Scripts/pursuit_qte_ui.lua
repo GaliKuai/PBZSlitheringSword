@@ -17,7 +17,7 @@ function M.new(N,palette)
     end
     function s:remove()
         if N.valid(self.widget)then self.widget:RemoveFromParent()end
-        self.widget=nil;self.timer=nil;self.tint=nil;self.lastColors=nil;self.lastTime=nil;self.window=nil;self.scope=nil;self.projected=nil
+        self.widget=nil;self.timer=nil;self.shadow=nil;self.tint=nil;self.lastColors=nil;self.lastTime=nil;self.window=nil;self.scope=nil;self.projected=nil
     end
     function s:show(c,w,input)
         self:remove()
@@ -44,15 +44,18 @@ function M.new(N,palette)
         slot:SetPosition({X=32,Y=32})
         slot:SetAlignment({X=.5,Y=.5})
         slot:SetSize({X=56,Y=56})
-        local timer=make(asset('/Script/UMG.TextBlock'),tree,'Timer')
-        timer.Font.Size=14
-        timer:SetJustification(1)
-        timer:SetShadowOffset({X=1,Y=1})
-        timer:SetVisibility(2)
-        local timerSlot=canvas:AddChildToCanvas(timer)
-        timerSlot:SetPosition({X=0,Y=64})
-        timerSlot:SetSize({X=64,Y=22})
-        self.timer=timer
+        for _,name in ipairs({'shadow','timer'})do
+            local timer=make(asset('/Script/UMG.TextBlock'),tree,name)
+            timer.Font.Size=14
+            timer:SetJustification(1)
+            timer:SetShadowOffset({X=0,Y=0})
+            timer:SetVisibility(2)
+            local timerSlot=canvas:AddChildToCanvas(timer)
+            local offset=name=='shadow'and 1 or 0
+            timerSlot:SetPosition({X=offset,Y=64+offset})
+            timerSlot:SetSize({X=64,Y=22})
+            self[name]=timer
+        end
         attach(widget,64,10)
         icon:SetPBZInputAction(input)
         icon:SetVisibility(4)
@@ -62,9 +65,12 @@ function M.new(N,palette)
     function s:applyColors()
         local colors=palette.values
         if self.lastColors==colors then return end
-        self.timer:SetColorAndOpacity({SpecifiedColor=colors.qteTimer,ColorUseRule=0})
-        self.timer:SetShadowColorAndOpacity(colors.qteShadow)
-        self.tint:SetContentColorAndOpacity(colors.qteGlyph)
+        self.timer:SetColorAndOpacity({SpecifiedColor=palette.rgb(colors.qteTimer),ColorUseRule=0})
+        self.timer:SetRenderOpacity(colors.qteTimer.A)
+        self.shadow:SetColorAndOpacity({SpecifiedColor=palette.rgb(colors.qteShadow),ColorUseRule=0})
+        self.shadow:SetRenderOpacity(colors.qteShadow.A)
+        self.tint:SetContentColorAndOpacity(palette.rgb(colors.qteGlyph))
+        self.tint:SetRenderOpacity(colors.qteGlyph.A)
         self.lastColors=colors
     end
     function s:update(c,w,input,paused)
@@ -78,6 +84,8 @@ function M.new(N,palette)
             if self.lastTime~=remaining then
                 self.timer:SetText(FText(remaining))
                 self.timer:SetVisibility(4)
+                self.shadow:SetText(FText(remaining))
+                self.shadow:SetVisibility(4)
                 self.lastTime=remaining
             end
         end

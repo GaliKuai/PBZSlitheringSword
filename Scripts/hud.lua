@@ -14,9 +14,14 @@ function M.new(N,cfg,Visibility,Equipment,palette)
         local o=StaticConstructObject(assert(N.find('/Script/UMG.'..kind)),outer,FName(name),EObjectFlags.RF_Transient)
         assert(N.valid(o),'widget construction failed '..kind);return o
     end
+    local function paint(layer,color)
+        layer.widget:SetRenderOpacity(color.A)
+        local tint=palette.rgb(color)
+        for _,widget in ipairs(layer.images)do widget:SetColorAndOpacity(tint)end
+    end
     function h:remove()
         if N.valid(self.widget)then self.widget:RemoveFromParent()end
-        self.widget=nil;self.scope=nil;self.segments={};self.label=nil;self.labelSlot=nil;self.lastColors=nil;self.lastLabel=nil;self.lastRedOffer=nil
+        self.widget=nil;self.scope=nil;self.segments={};self.label=nil;self.labelSlot=nil;self.shadow=nil;self.lastColors=nil;self.lastLabel=nil;self.lastRedOffer=nil
     end
     function h:applyLayout()
         local width=(cfg.hudWidth-12)/3
@@ -40,20 +45,43 @@ function M.new(N,cfg,Visibility,Equipment,palette)
         for i=1,3 do
             local layers={}
             for _,name in ipairs({'outline','base','glow','fill','gold'})do
-                local image=make('Image',tree,name..i)
+                local image=make(name=='outline'and'CanvasPanel'or'Image',tree,name..i)
                 local slot=canvas:AddChildToCanvas(image)
                 slot:SetAnchors({Minimum={X=0,Y=1},Maximum={X=0,Y=1}})
                 local border=name=='outline'and 1 or 0
                 slot:SetSize({X=width+2*border,Y=cfg.hudHeight+2*border})
-                layers[name]={widget=image,slot=slot}
+                local images={image}
+                if name=='outline'then
+                    images={}
+                    local edges={
+                        {x=0,y=0,w=width+2,h=1},
+                        {x=0,y=cfg.hudHeight+1,w=width+2,h=1},
+                        {x=0,y=1,w=1,h=cfg.hudHeight},
+                        {x=width+1,y=1,w=1,h=cfg.hudHeight},
+                    }
+                    for index,edge in ipairs(edges)do
+                        local stroke=make('Image',tree,'Outline'..i..'Edge'..index)
+                        local strokeSlot=image:AddChildToCanvas(stroke)
+                        strokeSlot:SetPosition({X=edge.x,Y=edge.y})
+                        strokeSlot:SetSize({X=edge.w,Y=edge.h})
+                        images[index]=stroke
+                    end
+                end
+                layers[name]={widget=image,slot=slot,images=images}
             end
             self.segments[i]=layers
         end
-        local label=make('TextBlock',tree,'EnergyLabel'..self.serial);self.label=label
-        label.Font.Size=12;label:SetShadowOffset({X=1,Y=1})
-        local labelSlot=canvas:AddChildToCanvas(label);self.labelSlot=labelSlot
-        labelSlot:SetAnchors({Minimum={X=0,Y=1},Maximum={X=0,Y=1}})
-        labelSlot:SetSize({X=100,Y=32})
+        for _,name in ipairs({'shadow','label'})do
+            local label=make('TextBlock',tree,'Energy'..name..self.serial);self[name]=label
+            label.Font.Size=12
+            label:SetShadowOffset({X=0,Y=0})
+            local slot=canvas:AddChildToCanvas(label)
+            slot:SetAnchors({Minimum={X=0,Y=1},Maximum={X=0,Y=1}})
+            slot:SetSize({X=100,Y=32})
+            local offset=name=='shadow'and 1 or 0
+            slot:SetPosition({X=OFFSET_X+cfg.hudWidth+8+offset,Y=OFFSET_Y-1080-3+offset})
+            if name=='label'then self.labelSlot=slot end
+        end
         self:applyLayout()
         w:SetVisibility(2) -- Fail closed until native HUD visibility is known.
         assert(w:AddToPlayerScreen(5),'viewport attach failed')
@@ -62,11 +90,13 @@ function M.new(N,cfg,Visibility,Equipment,palette)
     function h:applyColors()
         local colors=palette.values
         if self.lastColors==colors then return end
-        self.label:SetColorAndOpacity({SpecifiedColor=colors.label,ColorUseRule=0})
-        self.label:SetShadowColorAndOpacity(colors.shadow)
+        self.label:SetColorAndOpacity({SpecifiedColor=palette.rgb(colors.label),ColorUseRule=0})
+        self.label:SetRenderOpacity(colors.label.A)
+        self.shadow:SetColorAndOpacity({SpecifiedColor=palette.rgb(colors.shadow),ColorUseRule=0})
+        self.shadow:SetRenderOpacity(colors.shadow.A)
         for _,layers in ipairs(self.segments)do
-            layers.outline.widget:SetColorAndOpacity(colors.outline)
-            layers.base.widget:SetColorAndOpacity(colors.base)
+            paint(layers.outline,colors.outline)
+            paint(layers.base,colors.base)
         end
         self.lastColors=colors
     end
@@ -96,7 +126,9 @@ function M.new(N,cfg,Visibility,Equipment,palette)
         elseif s.charge>=1 and s:goldHeld() then
             text='松开防御 · 转金'
         end
-        if self.lastLabel~=text then self.label:SetText(FText(text));self.lastLabel=text end
+        if self.lastLabel~=text then
+            self.label:SetText(FText(text));self.shadow:SetText(FText(text));self.lastLabel=text
+        end
         local colors=palette.values
         local mode=s.mode:match('^(%a+)')
         local color=colors[mode]or colors.purple
@@ -106,10 +138,10 @@ function M.new(N,cfg,Visibility,Equipment,palette)
         for i,layers in ipairs(self.segments)do
             local fill=math.max(0,math.min(1,s.energy/100-i+1))
             local gold=math.max(0,math.min(1,s.charge*3-i+1))
-            layers.fill.slot:SetSize({X=width*fill,Y=cfg.hudHeight});layers.fill.widget:SetColorAndOpacity(choice and colors.choiceFill or color)
-            layers.gold.slot:SetSize({X=width*gold,Y=cfg.hudHeight});layers.gold.widget:SetColorAndOpacity(colors.gold)
+            layers.fill.slot:SetSize({X=width*fill,Y=cfg.hudHeight});paint(layers.fill,choice and colors.choiceFill or color)
+            layers.gold.slot:SetSize({X=width*gold,Y=cfg.hudHeight});paint(layers.gold,colors.gold)
             layers.glow.slot:SetSize({X=width*fill,Y=cfg.hudHeight+4})
-            layers.glow.widget:SetColorAndOpacity(glowColor)
+            paint(layers.glow,glowColor)
         end
         if redOffer and alpha>0 and self.lastRedOffer~=redOffer then
             N.log('HUD red choice highlighted')

@@ -24,22 +24,29 @@ return function(U,Colors)
         local widget=layer('glyphLayer')
         local timer={Font={},SetJustification=function()end,SetShadowColorAndOpacity=function(_,v)record.timerShadow=v end,
             SetColorAndOpacity=function(_,v)record.timerColor=v.SpecifiedColor end,
+            SetRenderOpacity=function(_,v)record.timerOpacity=v end,
             SetShadowOffset=function()end,
             SetVisibility=function(_,value)record.timerVisibility=value end,
             SetText=function(_,value)record.remaining=value end}
+        local shadow={Font={},SetJustification=function()end,SetShadowOffset=function()end,
+            SetColorAndOpacity=function(_,v)record.timerShadow=v.SpecifiedColor end,
+            SetRenderOpacity=function(_,v)record.shadowOpacity=v end,
+            SetVisibility=function(_,v)record.shadowVisibility=v end,
+            SetText=function(_,v)record.shadowText=v end}
         FText=function(value)return value end
         FName=function(name)return name end
         EObjectFlags={RF_Transient=0}
         local tint={SetBrushColor=function()end,SetPadding=function()end,SetContent=function(_,child)eq(child,icon)end,
-            SetContentColorAndOpacity=function(_,v)record.glyphColor=v end}
-        StaticConstructObject=function(class)
+            SetContentColorAndOpacity=function(_,v)record.glyphColor=v end,
+            SetRenderOpacity=function(_,v)record.tintOpacity=v end}
+        StaticConstructObject=function(class,outer,name)
             if class=='/Script/UMG.WidgetTree'then return {}end
             if class=='/Script/UMG.CanvasPanel'then
                 return {AddChildToCanvas=function(_,child)
-                    eq(child==tint or child==timer,true);return {SetPosition=function()end,SetAlignment=function()end,SetSize=function()end}
+                    eq(child==tint or child==timer or child==shadow,true);return {SetPosition=function()end,SetAlignment=function()end,SetSize=function()end}
                 end}
             end
-            if class=='/Script/UMG.TextBlock'then return timer end
+            if class=='/Script/UMG.TextBlock'then return name:match('shadow$')and shadow or timer end
             if class=='/Script/UMG.Border'then return tint end
             eq(class,'/Game/PBZContent/UI/Foundation/Widgets/InputActionWidget.InputActionWidget_C')
             return icon
@@ -72,9 +79,16 @@ return function(U,Colors)
         palette.values.qteTimer={R=.9,G=.1,B=.2,A=.6}
         palette.values.qteShadow={R=.1,G=.1,B=.1,A=.8}
         u.lastColors=nil;u:update(c,w,i,false)
-        eq(u.widget,widget);eq(r.glyphColor,palette.values.qteGlyph)
-        eq(r.timerColor,palette.values.qteTimer);eq(r.timerShadow,palette.values.qteShadow)
+        eq(u.widget,widget);eq(r.glyphColor.R,.2);eq(r.tintOpacity,.5)
+        eq(r.timerColor.R,.9);eq(r.timerOpacity,.6);eq(r.timerShadow.A,1);eq(r.shadowOpacity,.8)
         eq(r.remaining,'1.0');eq(r.glyph,true)
+        for _,alpha in ipairs({0,.5,1})do
+            palette.values.qteGlyph.A=alpha;palette.values.qteTimer.A=alpha;palette.values.qteShadow.A=1-alpha
+            u.lastColors=nil;u:update(c,w,i,false)
+            eq(r.tintOpacity,alpha);eq(r.timerOpacity,alpha);eq(r.shadowOpacity,1-alpha)
+            eq(r.glyphColor.A,1);eq(r.timerColor.A,1);eq(r.glyphColor.R,.2)
+            eq(r.shadowText,r.remaining);eq(u.widget,widget)
+        end
     end)
     test('投影失败或暂停隐藏，控件删除清除所有者',function()
         local u,n,c,w,i,r=setup();r.project=false;eq(u:update(c,w,i,false),false);eq(r.glyphLayerVisibility,2)

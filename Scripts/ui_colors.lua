@@ -17,6 +17,9 @@ M.groups={
 }
 local LIMIT=8192
 local CHANNELS={'R','G','B','A'}
+function M.rgb(color)
+    return {R=color.R,G=color.G,B=color.B,A=1}
+end
 local function defaults()
     local values={GlowOpacity=35}
     for key,group in pairs(M.groups)do
@@ -37,7 +40,7 @@ function M.new(path,log,reader)
     for key in pairs(M.groups)do
         for _,channel in ipairs(CHANNELS)do fields[key..channel]={key,channel}end
     end
-    local palette={values=defaults()}
+    local palette={values=defaults(),rgb=M.rgb}
     function palette:update(now)
         if self.checkedAt and now>=self.checkedAt and now-self.checkedAt<1 then return end
         self.checkedAt=now

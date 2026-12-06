@@ -68,7 +68,37 @@ return function(Colors,Hud,cfg)
             h:update(c,s)
             eq(h.widget,root);eq(#objects,total);eq(h.segments[1].base.slot.position.X,x)
             eq(h.labelSlot.position.X,labelX);eq(h.segments[2].fill.slot.size.X,size)
-            eq(h.segments[1].fill.widget.color,live.values.purple);eq(h.segments[1].outline.widget.color,live.values.outline);eq(h.segments[3].gold.widget.shear.X,-45);eq(h.segments[1].base.slot.position.Y,970-1080)
+            eq(h.segments[1].fill.widget.color.R,.1);eq(h.segments[1].fill.widget.opacity,.4)
+            eq(h.segments[1].outline.images[1].color.R,.2);eq(h.segments[1].outline.widget.opacity,.5)
+            eq(h.segments[3].gold.widget.shear.X,-45);eq(h.segments[1].base.slot.position.Y,970-1080)
+            for _,alpha in ipairs({0,.5,1})do
+                for key,color in pairs(live.values)do
+                    if type(color)=='table'then color.A=alpha end
+                end
+                h.lastColors=nil;h:update(c,s)
+                for _,name in ipairs({'outline','base','fill','gold'})do
+                    local layer=h.segments[1][name]
+                    eq(layer.widget.opacity,alpha)
+                    for _,image in ipairs(layer.images)do eq(image.color.A,1)end
+                end
+                eq(h.label.opacity,alpha);eq(h.shadow.opacity,alpha)
+                eq(h.label.color.SpecifiedColor.A,1);eq(h.shadow.color.SpecifiedColor.A,1)
+                eq(h.segments[1].fill.widget.color.R,.1)
+            end
+            eq(#h.segments[1].outline.images,4)
+            local border=h.segments[1].outline
+            for _,edge in ipairs(border.images)do
+                eq(edge.slot.size.X==1 or edge.slot.size.Y==1,true)
+            end
+            local offer={}
+            s.redOffer=function()return offer end
+            live.values.choiceFill.A=0;live.values.choiceGlow.A=.5
+            h:update(c,s)
+            eq(h.segments[1].fill.widget.opacity,0);eq(h.segments[1].glow.widget.opacity,.5)
+            eq(h.segments[1].fill.widget.color.R,live.values.choiceFill.R)
+            s.redOffer=function()end;s.mode='gold';live.values.GlowOpacity=50
+            h:update(c,s);eq(h.segments[1].glow.widget.opacity,.5)
+            eq(h.shadow.text,h.label.text)
             visible=0;h:update(c,s);eq(h.widget.opacity,0);eq(h.widget.visibility,2)
             c.scope='other';visible=1;h:update(c,s)
             eq(h.widget~=root,true);eq(h.segments[1].base.slot.position.X,152)

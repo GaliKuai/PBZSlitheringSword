@@ -1,10 +1,10 @@
 {
   "date": "2026-12-06",
-  "version": "0.2.72-ui-colors",
+  "version": "0.2.73-ui-opacity",
   "core": {
     "passed": true,
     "scenarios": 191,
-    "assertions": 2717,
+    "assertions": 2817,
     "config_checks": 6,
     "syntax_count": 24
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "用户确认位置152/970/-45，已硬编码；13组UI颜色实时微调待用户实测，特别是原生追击按键图标染色",
+  "native_new_boundaries": "UI透明度改由控件RenderOpacity应用，中空轮廓及独立阴影离线通过，0/50/100%实际画面待用户复测",
   "installation": "见本轮交付回执",
   "menu": {
     "passed": true,
