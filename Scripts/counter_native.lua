@@ -148,18 +148,6 @@ function M.new(N,window,onGuard,onBulletInitialized)
         end
         capture('perfect',ability,data)
     end
-    local function observeEvent(context,payload)
-        if not window.armed then return end
-        local ok,err=pcall(function()
-            local a=N.object(context);local c=N.context()
-            if not c or not own(a,c)then return end
-            local data=N.unwrap(payload)
-            N.log('COUNTER native event tag='..N.text(data.EventTag.TagName)..' activation='..tostring(a.ActivationCount)
-                ..' instigator='..tostring(N.path(N.object(data.Instigator)))..' target='..tostring(N.path(N.object(data.Target)))
-                ..' optional='..tostring(N.path(N.object(data.OptionalObject))))
-        end)
-        if not ok then N.log('COUNTER event diagnostic failed: '..tostring(err))end
-    end
     function s:install()
         local timeline=install('/Script/LegoAbility.LegoAbility:PlayTimeline',function(context)capture('begin',context)end,true,true)
         local activate=install(BASE..':K2_ActivateAbility',function(context)capture('begin',context)end,false)
@@ -173,10 +161,6 @@ function M.new(N,window,onGuard,onBulletInitialized)
         local ended=install(END,function(context,cancelled)capture('end',context,nil,cancelled)end,false)
         local frameEnd=install(FRAME..':Received_ActionEnd',function(context)frameEvent(context,true)end,false)
         if frameEnd then install(FRAME..':Received_ActionBegin',function(context)frameEvent(context,false)end,false)end
-        -- Nonempty Blueprint event bodies verified in the offline capture.
-        -- Read-only diagnostics: do not equate an arbitrary event with success.
-        install(BASE..':EventReceived_25CB3F1A437D802844DC89B1E1C792DA',observeEvent,false)
-        install(BASE..':EventReceived_12F1E8BF48B75178D37251812C563920',observeEvent,false)
         install('/Script/SGameCombatSystem.BulletModuleBase:OnBulletInitialized',
             function(context)
                 scaleCounterBullet(context,true)

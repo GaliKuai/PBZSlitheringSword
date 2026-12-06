@@ -47,6 +47,7 @@ return function(CN)
     end
     test('精确借力打力开始与结束参数，注册幂等',function()
         local s,n,w,h,c,a,t,b,p=setup();eq(s:install(),true);eq(n.softSword(c),true)
+        for name in pairs(h)do eq(name:find('EventReceived_',1,true)==nil,true)end
         h[TIMELINE](p(a));eq(w.began[2],a);eq(w.began[3],7)
         h[END](p(a),p(false));eq(w.finished[4],false);eq(w.failure,nil)
     end)

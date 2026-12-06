@@ -64,11 +64,6 @@ return function(U)
         r.project=true;eq(u:update(c,w,i,true),false);eq(r.glyphLayerVisibility,2)
         u:remove();eq(r.glyphLayerRemoved,true);eq(u.widget,nil);eq(u.window,nil)
     end)
-    test('五秒预览立即显示中央原生图标，不播放拉长的倒计时',function()
-        local u,n,c,w,i,r,widget=setup();w.untilTime=6;r.project=false
-        eq(u:update(c,w,i,false,true),true);eq(r.glyphLayerX,960);eq(r.glyphLayerY,486);eq(r.remaining,nil)
-        eq(r.glyph,true);eq(r.glyphVisibility,4);eq(r.glyphOpacity,1);eq(r.remaining,nil)
-    end)
     test('失效目标删除控件，不保留伪可见窗口',function()
         local u,n,c,w,i,r=setup();w.target.object=nil
         eq(u:update(c,w,i,false),false);eq(r.glyphLayerRemoved,nil);eq(u.widget,nil)

@@ -1,4 +1,4 @@
-return function(W,C,B,cfg)
+return function(W,C,B,cfg,Harness)
     local rows,count={},0
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
     local function test(name,fn)local ok,err=pcall(fn);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err)or nil}end
@@ -18,6 +18,7 @@ return function(W,C,B,cfg)
             if n.protected==id then n.protected=nil end
         end
         local window=W.new(n,C,B,cfg,protection,liveCore,red)
+        Harness.attach(window,W,C,B,cfg,n,protection,liveCore,red)
         return window,n,c,a,target,bullet
     end
     local function success(s,c,a,t,b)
@@ -98,7 +99,7 @@ return function(W,C,B,cfg)
         eq(s:perfect(c,{},1,t,b),false);eq(s:perfect(c,a,2,t,b),false);s:ended(c,a,1,false);eq(s.core.window,nil);eq(s.core.energy,200)
         s:begin(c,a,2);s:perfect(c,a,2,t,b);s:ended(c,a,2,true);eq(s.core.window,nil);eq(s.core.energy,200);eq(n.grants,nil)
     end)
-    test('三段窗口按配置超时，不消费势能；F10循环关闭',function()
+    test('三段窗口按配置超时，不消费势能；离线段位夹具关闭',function()
         local s,n,c,a,t,b=setup();s:arm(c);s:arm(c);success(s,c,a,t,b)
         eq(s.core.window.tier,3);eq(s.core.window.showAt,1.5)
         eq(s.core.window.untilTime,1.5+cfg.choiceSeconds)
@@ -263,6 +264,10 @@ return function(W,C,B,cfg)
             end
             eq(s.core.energy,outcome=='cancelled' and 100 or 200);eq(s.core.pursuitPayment,nil)
         end
+    end)
+    test('生产窗口不暴露势能注入或测试提示接口',function()
+        local clean=W.new({},C,B,cfg,{},C.new(cfg))
+        eq(clean.arm,nil);eq(clean.prompt,nil)
     end)
     return rows,count
 end

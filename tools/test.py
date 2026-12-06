@@ -16,9 +16,9 @@ pursuit,pursuit_count=module('tests/pursuit_spec.lua')(module('Scripts/pursuit.l
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in pursuit.values());count+=pursuit_count
 native,native_count=module('tests/pursuit_native_spec.lua')(module('Scripts/pursuit_native.lua'),module('Scripts/pursuit.lua'),values)
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in native.values());count+=native_count
-validation,validation_count=module('tests/pursuit_validation_spec.lua')(module('Scripts/pursuit_validation.lua'),module('Scripts/core.lua'),module('Scripts/bridge.lua'),values)
+validation,validation_count=module('tests/pursuit_validation_spec.lua')(module('tests/support/pursuit_validation.lua'),module('Scripts/core.lua'),module('Scripts/bridge.lua'),values)
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in validation.values());count+=validation_count
-window,window_count=module('tests/counter_window_spec.lua')(module('Scripts/counter_window.lua'),module('Scripts/core.lua'),module('Scripts/bridge.lua'),values)
+window,window_count=module('tests/counter_window_spec.lua')(module('Scripts/counter_window.lua'),module('Scripts/core.lua'),module('Scripts/bridge.lua'),values,module('tests/support/counter_window_harness.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in window.values());count+=window_count
 red,red_count=module('tests/red_spec.lua')(module('Scripts/core.lua'),module('Scripts/red.lua'),module('Scripts/bridge.lua'),values)
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in red.values());count+=red_count
@@ -45,6 +45,10 @@ rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in st
 dodge,dodge_count=module('tests/elegant_dodge_spec.lua')(module('Scripts/elegant_dodge.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in dodge.values());count+=dodge_count
 syntax=[]
+entry,entry_count=module('tests/production_entry_spec.lua')((ROOT/'Scripts/main.lua').read_text('utf-8'),module('Scripts/logging.lua'),module('Scripts/ui_recovery.lua'))
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in entry.values());count+=entry_count
+logging,logging_count=module('tests/logging_spec.lua')(module('Scripts/logging.lua'))
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in logging.values());count+=logging_count
 recovery,recovery_count=module('tests/ui_recovery_spec.lua')(module('Scripts/ui_recovery.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in recovery.values());count+=recovery_count
 for p in (ROOT/'Scripts').glob('*.lua'):

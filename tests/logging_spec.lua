@@ -1,0 +1,15 @@
+return function(M)
+    local count=0
+    local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
+    local output={};local log=M.new(function(s)output[#output+1]=s end)
+    for _,s in ipairs({'STANCE INPUT guard_pressed','GOLD damage confirmed segment=1',
+        'RED native five-hit activated','MOMENTUM award=guard','QTE rejected native Shadow Arm eligibility for the local pursuit'})do log(s)end
+    eq(#output,0)
+    for _,s in ipairs({'0.2.63 loaded','RED activation rejected ability lookup: native exception',
+        'GOLD native attack calculation readback differs','PROTECTION cleanup failed',
+        'BLUE hook failed native exception','Startup hooks deferred: not ready',
+        'QTE closed without fee: native input component unavailable'})do
+        local before=#output;log(s);eq(#output,before+1)
+    end
+    return {{name='生产日志隐藏逐事件调试且保留启动和真实错误',passed=true}},count
+end

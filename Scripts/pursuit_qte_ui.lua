@@ -19,7 +19,7 @@ function M.new(N)
         if N.valid(self.widget)then self.widget:RemoveFromParent()end
         self.widget=nil;self.timer=nil;self.lastTime=nil;self.window=nil;self.scope=nil;self.projected=nil
     end
-    function s:show(c,w,input,preview)
+    function s:show(c,w,input)
         self:remove()
         self.serial=self.serial+1
         local lib=assert(N.find('/Script/UMG.Default__WidgetBlueprintLibrary'))
@@ -40,29 +40,26 @@ function M.new(N)
         slot:SetPosition({X=32,Y=32})
         slot:SetAlignment({X=.5,Y=.5})
         slot:SetSize({X=40,Y=40})
-        if not preview then
-            local timer=make(asset('/Script/UMG.TextBlock'),tree,'Timer')
-            timer.Font.Size=14
-            timer:SetJustification(1)
-            timer:SetShadowColorAndOpacity({R=0,G=0,B=0,A=1})
-            timer:SetShadowOffset({X=1,Y=1})
-            timer:SetVisibility(2)
-            local timerSlot=canvas:AddChildToCanvas(timer)
-            timerSlot:SetPosition({X=0,Y=54})
-            timerSlot:SetSize({X=64,Y=22})
-            self.timer=timer
-        end
+        local timer=make(asset('/Script/UMG.TextBlock'),tree,'Timer')
+        timer.Font.Size=14
+        timer:SetJustification(1)
+        timer:SetShadowColorAndOpacity({R=0,G=0,B=0,A=1})
+        timer:SetShadowOffset({X=1,Y=1})
+        timer:SetVisibility(2)
+        local timerSlot=canvas:AddChildToCanvas(timer)
+        timerSlot:SetPosition({X=0,Y=54})
+        timerSlot:SetSize({X=64,Y=22})
+        self.timer=timer
         attach(widget,64,10)
         icon:SetPBZInputAction(input)
         icon:SetVisibility(4)
         icon:SetRenderOpacity(1)
         self.scope=c.scope;self.window=w
-        N.log('QTE independent glyph created; preview='..tostring(preview==true)..'; early='..tostring(w.untilTime==nil))
     end
-    function s:update(c,w,input,paused,preview)
+    function s:update(c,w,input,paused)
         local actor=N.resolve(w.target)
         if not actor then self:remove();return false end
-        if self.window~=w or self.scope~=c.scope or not N.valid(self.widget)then self:show(c,w,input,preview)end
+        if self.window~=w or self.scope~=c.scope or not N.valid(self.widget)then self:show(c,w,input)end
         if self.timer and w.untilTime then
             local remaining=string.format('%.1f',math.ceil(math.max(0,w.untilTime-c.now)*10)/10)
             if self.lastTime~=remaining then
@@ -74,15 +71,12 @@ function M.new(N)
         local position=actor:K2_GetActorLocation();position.Z=position.Z+100
         local screen={X=0,Y=0}
         local projected
-        if preview then
-            local size=assert(N.find('/Script/UMG.Default__WidgetLayoutLibrary')):GetViewportSize(c.pc)
-            screen.X=size.X*.5;screen.Y=size.Y*.45;projected=true
-        else projected=c.pc:ProjectWorldLocationToScreen(position,screen,true)end
+        projected=c.pc:ProjectWorldLocationToScreen(position,screen,true)
         local visibility=projected and not paused and 4 or 2
         self.widget:SetVisibility(visibility)
         if projected then
             self.widget:SetPositionInViewport(screen,true)
-            if not self.projected then N.log('QTE positioned x='..screen.X..' y='..screen.Y..' preview='..tostring(preview==true));self.projected=true end
+            if not self.projected then N.log('QTE positioned x='..screen.X..' y='..screen.Y);self.projected=true end
         end
         return projected and not paused
     end

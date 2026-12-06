@@ -1,4 +1,4 @@
--- The live and test meters share the same native counter and pursuit path.
+-- The live meter owns the native counter and pursuit path.
 -- Post-counter protection is granted only for a valid pursuit opportunity.
 local M={}
 local QTE_DELAY=0.5
@@ -23,14 +23,13 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
             self.core.protected=false
             if self.core.mode=='pursuit' then self.core.mode='purple' end
         end
-        self.armed=false;self.cast=nil;self.core=nil;self.bridge=nil;self.note=reason;self.testTier=nil;self.switchOffer=nil
+        self.armed=false;self.cast=nil;self.core=nil;self.bridge=nil;self.note=reason;self.switchOffer=nil
         N.log('WINDOW cleared: '..tostring(reason))
     end
-    local function bind(self,c,tier)
-        self.armed=true;self.testTier=tier;self.scope=c.scope
-        local state=tier and C.new(cfg) or liveCore
+    local function bind(self,c)
+        self.armed=true;self.scope=c.scope
+        local state=liveCore
         if red then state.goldRuntimeReady=self.goldReady==true end
-        if tier then state.scope=c.scope;state.now=c.now;state.energy=tier*100 end
         self.core=state
         self.bridge=B.new(state,{validTarget=N.validTarget,activate=function(cc,t,edge,done)
             if t.kind=='red' then return red and red:activate(cc,state,t,done) or false end
@@ -50,25 +49,6 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         if liveCore and not self.armed and c and c.alive and c.scope==liveCore.scope and N.softSword(c) then
             bind(self,c)
         end
-    end
-    function s:arm(c,oneSegment)
-        if not c or not c.alive or not N.softSword(c)then N.log('WINDOW arm rejected: equip SlitheringSword first');return false end
-        if self.cast or N.pursuit.pending or self.core and (self.core.window or self.core.mode=='red_dance') then
-            N.log('WINDOW arm rejected: native cast or choice in progress')
-            return false
-        end
-        local tier
-        if oneSegment then tier=1
-        elseif not self.testTier or self.testTier==1 then tier=2
-        elseif self.testTier==2 then tier=3 end
-        if self.armed then self:clear(tier and 'test mode changed' or 'test mode ended',c) end
-        if not tier then self:enableLive(c);return true end
-        bind(self,c,tier)
-        local edge,known,why=N.profile(c)
-        self.note=(tier==1 or known) and '等待完美借力打力' or '等待武装信息就绪'
-        N.log('WINDOW equipment known='..tostring(known)..' weapon='..tostring(edge and edge.id)..' reason='..tostring(why))
-        N.log('WINDOW armed tier='..tier..' synthetic_energy='..self.core.energy)
-        return true
     end
     function s:chooseRed(c,offer,source)
         if not red or not red.ready or not offer or not self:touch(c) or self.core:redOffer(c.now)~=offer then
@@ -326,21 +306,6 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
             end
             self.note='追击QTE不可用，势能保留'
         end
-    end
-    function s:prompt(c)
-        if not self.testTier or not c then return ''end
-        local core=self.core;local w=core.window
-        local message=self.note
-        if core:redOffer(c.now) then
-            message='B · 剑花如盾'
-        elseif w and w.showAt and c.now<w.showAt then
-            message='完美反击'
-        elseif w and not w.pursuitUnavailable and not core.selection and not w.buffered then
-            message='追击 · 影之武装'
-        elseif self.cast and self.cast.offer and c.now>=self.cast.offer.showAt and not self.cast.offer.buffered then
-            message='追击 · 按影之武装立即接招'
-        end
-        return string.format('追击窗口测试 · 势能 %.0f/300\n%s',core.energy,message)
     end
     return s
 end

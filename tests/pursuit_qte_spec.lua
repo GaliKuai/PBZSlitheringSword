@@ -133,15 +133,7 @@ return function(Q)
         eq(w.core.window,nil);eq(w.core.energy,200);eq(q.visible,false)
         eq(h[CAN].pre(a),nil);h[EVENT].pre({},c.asc,input);eq(w.choices,0)
     end)
-    test('预览五秒不拦输入，不选择、不扣费，到期自动移除',function()
-        local q,n,w,ui,c,f,h=setup();w.core.window=nil;w.armed=false
-        q:preview(c);eq(q.previewWindow.untilTime,6);eq(q.visible,false);eq(w.choices,0);eq(w.core.energy,200)
-        eq(next(h),nil);c.now=6;q:update(c);eq(q.previewWindow,nil);eq(n.pursuit.pending,nil)
-    end)
-    test('F8不替换已经打开的实战追击窗口',function()
-        local q,n,w,ui,c=setup();q:update(c);local active=w.core.window
-        q:preview(c);eq(q.previewWindow,nil);eq(q.visible,true);eq(w.core.window,active)
-    end)
+    test('生产适配器不再暴露预览入口',function()local q=setup();eq(q.preview,nil)end)
     test('早亮提示接收一次武装输入，原生同帧收招后交给追击',function()
         local q,n,w,ui,c,f,h,input,a=setup()
         local offer=w.core.window;w.core.window=nil;offer.untilTime=nil;offer.showAt=1.5

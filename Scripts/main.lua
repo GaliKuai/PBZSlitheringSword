@@ -1,10 +1,10 @@
--- 0.2.62-red-class-recovery-dev
+-- 0.2.63-runtime-clean
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
+Native.log=dofile(dir..'logging.lua').new(print)
 local Core=dofile(dir..'core.lua');local core=Core.new(cfg)
 local Bridge=dofile(dir..'bridge.lua')
-local validation=dofile(dir..'pursuit_validation.lua').new(Native,Core,Bridge,cfg)
 local protection=dofile(dir..'pursuit_protection.lua').new(Native,dofile(dir..'spec_bridge.lua'))
 local red=dofile(dir..'red.lua').new(Native,protection)
 local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg,protection,core,red)
@@ -19,7 +19,6 @@ end,function(context)
 end)
 local stance=dofile(dir..'stance_lock.lua').new(Native,core,function(c,held) gold:guard(c,held) end)
 local dodge=dofile(dir..'elegant_dodge.lua').new(Native,function(ability)stance:dodgeStarted(ability)end)
-local prompt=dofile(dir..'counter_prompt.lua').new(Native)
 local qteUI=dofile(dir..'pursuit_qte_ui.lua').new(Native)
 local qte=dofile(dir..'pursuit_qte.lua').new(Native,window,qteUI,function(callback)
     if EngineTickAvailable then ExecuteInGameThread(callback,EGameThreadMethod.EngineTick)
@@ -27,37 +26,9 @@ local qte=dofile(dir..'pursuit_qte.lua').new(Native,window,qteUI,function(callba
 end)
 local hud=dofile(dir..'hud.lua').new(Native,cfg)
 local Recovery=dofile(dir..'ui_recovery.lua')
-local hudRecovery,promptRecovery=Recovery.new(Native.log),Recovery.new(Native.log)
-RegisterKeyBind(Key.F8,function()
-    ExecuteInGameThread(function()
-        local ok,why=pcall(function()qte:preview(Native.context())end)
-        if not ok then qte:fail(nil,why)end
-    end)
-end)
-RegisterKeyBind(Key.F9,function()
-    ExecuteInGameThread(function()
-        local ok,err=pcall(function()
-            local c=Native.context()
-            if window.testTier or window.cast or window.core and window.core.window then
-                Native.log('F9 unavailable during a counter or pursuit window')
-            else validation:request(c)end
-        end)
-        if not ok then Native.log('VALIDATION failed: '..tostring(err))end
-    end)
-end)
-local function armCounterTest(oneSegment)
-    ExecuteInGameThread(function()
-        local ok,err=pcall(function()
-            assert(counter:install(),'borrowed-force hooks unavailable; equip soft sword and retry')
-            window:arm(Native.context(),oneSegment)
-        end)
-        if not ok then Native.log('WINDOW arm failed: '..tostring(err))end
-    end)
-end
-RegisterKeyBind(Key.F10,function()armCounterTest(false)end)
-RegisterKeyBind(Key.F10,{ModifierKey.SHIFT},function()armCounterTest(true)end)
+local hudRecovery=Recovery.new(Native.log)
 local idleFrames=0
-local scope,signature,attempts,counterSignature,stanceError,counterReady=nil,nil,0,nil,nil,false
+local scope,attempts,counterSignature,stanceError,counterReady=nil,0,nil,nil,false
 local dodgePollError
 local function pollStanceDodge()
     if not stance:watchDodge() or red.dance then return end
@@ -73,7 +44,7 @@ else
     LoopInGameThreadWithDelay(16,pollStanceDodge)
 end
 LoopInGameThreadWithDelay(50,function()
-    if not window.armed and not blue.binding and not gold:hasWork() and not validation.active
+    if not window.armed and not blue.binding and not gold:hasWork()
         and not stance.rawGuard and not core.locked then
         idleFrames=idleFrames+1;if idleFrames<4 then return end;idleFrames=0
     end
@@ -110,7 +81,7 @@ LoopInGameThreadWithDelay(50,function()
                 core:setLB(stance.rawGuard)
             end
         end
-        if playerScope and counterReady and not validation.active then
+        if playerScope and counterReady then
             window:enableLive(c)
         end
     end)
@@ -120,11 +91,8 @@ LoopInGameThreadWithDelay(50,function()
     end
     local qteOK,qteWhy=pcall(function()qte:update(c)end)
     if not qteOK then pcall(function()qte:fail(c,qteWhy)end)end
-    promptRecovery:update(c,prompt,function()prompt:update(c,window:prompt(c),window.core and window.core.window~=nil)end)
     hudRecovery:update(c,hud,function()
-            local state=gold:activeState() or blue:activeState() or window.testTier and window.core or validation.active and validation.last
-                and c and validation.last.scope==c.scope and validation.last.core or core
-            state.testMeter=state~=core
+            local state=gold:activeState() or blue:activeState() or core
             hud:update(c,state,blue.binding)
     end)
 end)
@@ -137,7 +105,7 @@ LoopInGameThreadWithDelay(1000,function()
         if scope~=c.scope then
             Native.restore(c)
             dodge:reset()
-            scope=c.scope;signature=nil;attempts=0
+            scope=c.scope;attempts=0
         end
         Native.update(c)
         if not stance.ready or not stance.breakHookReady or not stance.dodgeHooksReady then
@@ -197,20 +165,11 @@ LoopInGameThreadWithDelay(1000,function()
         local counterStatus=tostring(counterOK)..'/'..tostring(counterResult)
         if counterStatus~=counterSignature then
             counterSignature=counterStatus
-            Native.log('COUNTER hook preflight ok='..tostring(counterOK)..' registered='..tostring(counterReady)..'; triggering still unverified')
+            if not counterReady then Native.log('COUNTER hooks unavailable: '..counterStatus) end
         end
-        local edge,known,why=Native.profile(c)
-        local status=tostring(hooks)..'/'..tostring(known)..'/'..tostring(edge and edge.id)..'/'..tostring(why)
-        if signature~=status then
-            signature=status
-            Native.log('PREFLIGHT hooks='..tostring(hooks)..' equipment_resolved='..tostring(known)..' weapon='..tostring(edge and edge.id)..' reason='..tostring(why))
-            local d=Native.diagnostics;local s=d.slot or{}
-            Native.log('EQUIPMENT slots='..tostring(d.slots)..' backpack='..tostring(d.backpackSlots)..' getter='..tostring(d.getterAccepted)..' index='..tostring(s.index)..' id='..tostring(s.id)..' kind='..tostring(s.kind)..' config='..tostring(s.config))
-            if edge then Native.log('PROFILE type='..edge.type..' source='..edge.source.path..' execution='..edge.execution.path..' executed='..tostring(edge.executed and edge.executed.path))end
-        end
-        if hooks and known then attempts=30 end
+        if hooks and counterReady then attempts=30 end
     end)
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.62-red-class-recovery-dev loaded')
+Native.log('0.2.63-runtime-clean loaded')

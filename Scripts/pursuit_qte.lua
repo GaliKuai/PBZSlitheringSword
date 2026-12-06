@@ -147,15 +147,6 @@ function M.new(N,window,UI,schedule)
         return gate
     end
     function s:update(c)
-        if self.previewWindow then
-            if not c or not c.alive or c.scope~=self.previewScope or c.now>=self.previewWindow.untilTime or self:active(c)then
-                UI:remove();self.previewWindow=nil
-            else
-                local paused=assert(N.find('/Script/Engine.Default__GameplayStatics')):IsGamePaused(c.pawn)
-                UI:update(c,self.previewWindow,N.resolve(self.previewInput),paused,true)
-                return -- preview never owns an input or a resource transaction
-            end
-        end
         if not c or not c.alive or not window.armed then
             UI:remove();self.visible=false;self.window=nil;self.down=false;return
         end
@@ -185,18 +176,8 @@ function M.new(N,window,UI,schedule)
     end
     function s:fail(c,why)
         UI:remove();self.visible=false;self.window=nil
-        self.previewWindow=nil
         window:closePrompt()
         if self.lastError~=tostring(why)then self.lastError=tostring(why);N.log('QTE closed without fee: '..self.lastError)end
-    end
-    function s:preview(c)
-        assert(c and c.alive,'preview requires a living local player')
-        if self:active(c)or N.pursuit.pending then return end
-        local input=resolveAction(INPUT)
-        self.previewInput=N.ref(input);self.previewScope=c.scope
-        self.previewWindow={target=N.ref(c.pawn),untilTime=c.now+5}
-        self.visible=false;N.log('QTE preview started: IA_ShachiAbility, five seconds, visual only')
-        self:update(c)
     end
     return s
 end

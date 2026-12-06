@@ -69,7 +69,7 @@ function M.new(N,cfg,Visibility,Equipment)
         end
         self.widget:SetRenderOpacity(alpha)
         self.widget:SetVisibility(alpha>0 and 4 or 2) -- no combat input interception
-        local text=s.testMeter and'测试势能'or'势能'
+        local text='势能'
         local redOffer=s:redOffer(c.now)
         local blueOffer=s:blueOffer()
         local choice=redOffer or blueOffer
