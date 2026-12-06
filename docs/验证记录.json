@@ -1,27 +1,20 @@
 {
   "date": "2026-12-06",
-  "version": "0.2.70-hud-live",
+  "version": "0.2.71-hud-position-fixed",
   "core": {
     "passed": true,
-    "scenarios": 190,
-    "assertions": 2702,
+    "scenarios": 187,
+    "assertions": 2656,
     "config_checks": 6,
-    "syntax_count": 24
+    "syntax_count": 23
   },
   "gui": {
     "passed": true,
-    "fields": 26,
-    "checks": 156,
+    "fields": 24,
+    "checks": 146,
     "live_window_review": false,
     "note": "沿用0.2.61构建及验证，本轮未修改配置工具"
   },
-  "native_new_boundaries": "斜边和Mods Menu实时微调离线通过，用户接管实机验证，实际菜单保存及画面待测",
-  "installation": "见本轮交付回执",
-  "menu": {
-    "passed": true,
-    "fields": 3,
-    "runtime": "Mods Menu 1.3.0",
-    "storage": "ProjectPBZ/Content/Paks/~mods/PBZSlitheringHUD.txt",
-    "native_verified": false
-  }
+  "native_new_boundaries": "用户确认位置锁定152/970/-45，固定布局待本次安装；颜色微调另行接入",
+  "installation": "见本轮交付回执"
 }

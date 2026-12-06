@@ -1,4 +1,0 @@
-; Slithering Sword HUD. Changes apply while the game is running.
-OffsetX=158
-OffsetY=970
-Slant=-45

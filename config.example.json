@@ -21,8 +21,6 @@
   "blueShachiMultiplier": 1.5,
   "blueDrainSeconds": 12.0,
   "pursuitRange": 800.0,
-  "hudOffsetX": 158.0,
-  "hudOffsetY": 970.0,
   "hudWidth": 245.0,
   "hudHeight": 9.6
 }

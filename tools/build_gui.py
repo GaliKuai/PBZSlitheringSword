@@ -9,7 +9,7 @@ for key,default,low,high,label,group,hint in re.findall(
     default,low,high=map(float,(default,low,high))
     fields.append(dict(Key=key,Default=default,Min=low,Max=high,Label=label,Group=group,Hint=hint+f' 范围 {low:g}～{high:g}。',Boolean=False))
     defaults[key]=default
-assert len(fields)==26,'Every runtime field must have GUI metadata'
+assert len(fields)==24,'Every runtime field must have GUI metadata'
 tool=ROOT/'配置工具'
 (tool/'schema.json').write_text(json.dumps(fields,ensure_ascii=False,indent=2)+'\n','utf-8')
 (ROOT/'config.example.json').write_text(json.dumps(defaults,ensure_ascii=False,indent=2)+'\n','utf-8')
