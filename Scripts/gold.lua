@@ -91,16 +91,17 @@ function M.new(N,live,window,blue)
         if state then
             if not validScope(c,state) or state.generation~=self.generation then
                 self:clear()
-            elseif c.now>=self.untilTime then
-                local remaining=state.mode=='gold' and state.energy or 0
-                state:advance(c.now)
-                clearLedger()
-                if remaining>0 then N.log('GOLD duration completed remaining='..remaining) end
-            elseif state.mode~='gold' and state.reason~='gold spent' then
+            elseif state.mode~='gold' then
                 clearLedger()
             else
+                local remaining=state.energy
+                state:advance(c.now)
+                if state.mode~='gold' then
+                    clearLedger()
+                    if state.reason=='gold timeout' then N.log('GOLD duration completed remaining='..remaining) end
+                end
                 -- Native damage settlement is synchronous. Unused previews and
-                -- zero-damage attempts must not reserve a slot into later ticks.
+                -- zero-damage attempts do not belong to later hits.
                 for row in pairs(self.pending) do
                     if row.inFlight==0 then release(row) end
                 end
@@ -149,10 +150,11 @@ function M.new(N,live,window,blue)
         if not N.valid(bullet) then return end
         local address=bullet:GetAddress()
         local row=s.rows[address]
-        if not row and (state.mode~='gold' or state.goldLeft-state.reserved<=0) then return end
         c=c or N.context()
         if not validScope(c,state) or c.now>=s.untilTime or state.generation~=s.generation then return end
-        if state.mode=='gold' then state:advance(c.now) end
+        if state.mode~='gold' then return end
+        state:advance(c.now)
+        if not state:canBoostGold() then return end
         local pawn=N.ref(c.pawn)
         if not N.sameRef(pawn,N.object(bullet.BulletOwnerAvatar)) then return end
         local ability=N.object(bullet.BulletSourceAbility)
@@ -169,7 +171,6 @@ function M.new(N,live,window,blue)
             row=nil
         end
         if not row then
-            if state.mode~='gold' or state.goldLeft-state.reserved<=0 then return end
             s.serial=s.serial+1
             row={id=s.serial,state=state,bullet=N.ref(bullet),ability=N.ref(ability),data=N.ref(data),
                 activation=ability.ActivationCount,inFlight=0,address=address}
@@ -237,11 +238,18 @@ function M.new(N,live,window,blue)
         report('scaled',('damage scaled segment=%d activation=%d path=%s'):format(
             row.id,row.activation,frame and frame.name or 'attack-data'))
     end
-    local function confirm(row,hpLoss,shachiLoss)
-        if (hpLoss<=0 and shachiLoss<=0) or not row.state:confirmHit(row.id,true) then return end
+    local function confirm(row,hpLoss,shachiLoss,c)
+        if hpLoss<=0 and shachiLoss<=0 then return end
+        local state=row.state
+        c=c or N.context()
+        if s.state~=state or state.mode~='gold' or state.generation~=s.generation
+            or not validScope(c,state) or c.now>=s.untilTime then return end
+        state:advance(c.now)
+        local confirmed,spent=state:confirmHit(row.id,true)
+        if not confirmed then return end
         s.pending[row]=nil
-        N.log(('GOLD damage confirmed segment=%d activation=%d energy=%d hp_loss=%g shachi_loss=%g'):format(
-            row.id,row.activation,row.state.energy,math.max(0,hpLoss),math.max(0,shachiLoss)))
+        N.log(('GOLD damage confirmed segment=%d activation=%d spent=%s energy=%d hp_loss=%g shachi_loss=%g'):format(
+            row.id,row.activation,tostring(spent),state.energy,math.max(0,hpLoss),math.max(0,shachiLoss)))
     end
     local function taken(context,event)
         local state=s.state
@@ -284,7 +292,7 @@ function M.new(N,live,window,blue)
             end
         end
         if hp>0 or shachi>0 then
-            confirm(row,hp,shachi)
+            confirm(row,hp,shachi,c)
         elseif row.inFlight==0 then
             release(row)
         end

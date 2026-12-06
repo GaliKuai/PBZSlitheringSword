@@ -103,6 +103,7 @@ return function(C,config)
             eq(s:confirmHit(id,true),true)
             for enemy=1,3 do eq(s:planHit(id,'SlitheringSword',true),g);eq(s:confirmHit(id,true),false)end
             eq(s.goldLeft,3-i);s:closeHit(id)
+            s:advance(s.goldNextSpendAt)
         end
         eq(s:planHit('fourth','SlitheringSword',true).hp,1);eq(s.mode,'purple')
     end)
@@ -112,11 +113,19 @@ return function(C,config)
         for _,id in ipairs({'dot','reflect'})do eq(s:planHit(id,'Tang',false).hp,1);s:confirmHit(id,true);s:closeHit(id);eq(s.goldLeft,3)end
         local g=s:planHit('many','Tang',true);s:confirmHit('many',false);eq(g.hp,3);s:confirmHit('many',true);eq(s.goldLeft,2)
     end)
-    test('并发命中预约不超发三格，失败段释放预约',function()
+    test('多个待确认攻击可加成，扣费后的命中不延长免扣费窗口',function()
         local s=fresh();gold(s)
-        for i=1,3 do eq(s:planHit('g'..i,'Tang',true).hp,3)end
-        eq(s:planHit('g4','Tang',true).hp,1);s:closeHit('g2');eq(s:planHit('g5','Tang',true).hp,3)
-        eq(s.goldLeft,3);eq(s.reserved,3)
+        local started=s.now
+        for i=1,4 do eq(s:planHit('g'..i,'Tang',true).hp,3)end
+        eq(s.goldLeft,3)
+        eq(select(2,s:confirmHit('g1',true)),true);eq(s.goldLeft,2)
+        near(s.goldNextSpendAt,started+.3)
+        s:advance(started+.299)
+        eq(select(2,s:confirmHit('g2',true)),false);eq(s.goldLeft,2)
+        near(s.goldNextSpendAt,started+.3)
+        s:advance(started+.3)
+        eq(select(2,s:confirmHit('g3',true)),true);eq(s.goldLeft,1)
+        eq(select(2,s:confirmHit('g4',true)),false);eq(s.goldLeft,1)
     end)
     test('金色从松开计十秒，切刀不刷新，过期无加成',function()
         local s=fresh();gold(s);s:advance(config.goldChargeSeconds+9.9);eq(s.mode,'gold')

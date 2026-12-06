@@ -132,7 +132,7 @@ return function(Gold,Core,cfg)
         h.gold:guard(h.c,false)
         eq(h.state.mode,'gold');eq(h.state:finishDance(true),false);eq(h.state.mode,'gold')
     end)
-    test('多人共享同段倍率，嵌套调用不重复扣格，末格支持同段其余目标',function()
+    test('多人共享同段倍率，嵌套调用和0.3秒内的新攻击都不重复扣格',function()
         local h=setup('red_pending')
         h:charge();h.gold:guard(h.c,false)
         for i=1,3 do
@@ -141,6 +141,11 @@ return function(Gold,Core,cfg)
             eq(h:hit(h.target(),true),30)
             eq(h.state.energy,300-100*i)
             h:newLifetime()
+            local deadline=h.c.now+.3
+            h.c.now=deadline-.001;h.gold:update(h.c)
+            eq(h:hit(h.target(),true),30);eq(h.state.energy,300-100*i)
+            h:newLifetime()
+            h.c.now=deadline;h.gold:update(h.c)
         end
         eq(h:hit(h.target(),true),10);eq(h.state.energy,0)
     end)
@@ -148,7 +153,7 @@ return function(Gold,Core,cfg)
         local h=setup('red_pending')
         h:charge();h.gold:guard(h.c,false)
         eq(h:hit(h.target(),false),30);eq(h.state.energy,300)
-        h.gold:update(h.c);eq(h.state.reserved,0)
+        h.gold:update(h.c);eq(h.state.groupCount,0)
         h.bullet.excluded=true
         eq(h:hit(h.target(),true),10);eq(h.state.energy,300)
         h.bullet.excluded=false
@@ -174,6 +179,7 @@ return function(Gold,Core,cfg)
             h:settle(other,30,15)
             eq(h.state.energy,300-100*i)
             h:newLifetime()
+            h.c.now=h.c.now+.3
         end
         eq(h:scale(),10);eq(h.state.energy,0)
     end)
@@ -185,10 +191,29 @@ return function(Gold,Core,cfg)
         h:settle(enemy,30,15,{TagName='Damage.Cause.Reflect'})
         eq(h.state.energy,300)
         h:settle(enemy,0,0)
-        eq(h.state.energy,300);eq(h.state.reserved,0)
+        eq(h.state.energy,300);eq(h.state.groupCount,0)
         eq(h:hit(enemy,false),30)
         h:settle(enemy,30,15)
-        eq(h.state.energy,200);eq(h.state.reserved,0)
+        eq(h.state.energy,200)
+    end)
+    test('按伤害确认时间计算免扣费窗口，横跨金色到期的攻击不扣费',function()
+        local h=setup('red_pending')
+        h:charge();h.gold:guard(h.c,false)
+        local enemy=h.target()
+        eq(h:scale(),30)
+        h.c.now=h.c.now+.2
+        h:settle(enemy,30,15)
+        eq(h.state.energy,200)
+        local paidAt=h.c.now
+        h:newLifetime()
+        h.c.now=paidAt+.29
+        eq(h:scale(),30);h:settle(enemy,30,15);eq(h.state.energy,200)
+        h:newLifetime()
+        h.c.now=h.state.goldUntil-.01
+        eq(h:scale(),30)
+        h.c.now=h.state.goldUntil
+        h:settle(enemy,30,15);eq(h.state.energy,200)
+        h.gold:update(h.c);eq(h.state.energy,0);eq(h.state.mode,'purple')
     end)
     return rows,count
 end

@@ -1,6 +1,7 @@
 -- Pure event reducer. Native object access belongs to the adapter, never here.
 local M={CAPACITY=300,SEGMENT=100}
 local STANCE_LOCK_SECONDS=.5
+local GOLD_HIT_COOLDOWN=.3
 local gains={guard='gainPerfectGuard',dodge='gainPerfectDodge',blue='gainPerfectBlue',red='gainPerfectRed'}
 local function clamp(v,a,b)return math.max(a,math.min(b,v))end
 function M.new(config)
@@ -16,8 +17,9 @@ function M.new(config)
         self.mode='purple';self.energy=0;self:resetStanceInput()
         self.counter=nil;self.window=nil;self.selection=nil;self.pursuitPayment=nil;self.protected=false
         self.charge=0;self.pending=0;self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.blueSwitchCasting=nil
+        self.goldNextSpendAt=0
         self.goldGuard=false;self.goldDanceReady=false
-        self.awards={};self.awardQueue={};self.groups={};self.groupCount=0;self.reserved=0
+        self.awards={};self.awardQueue={};self.groups={};self.groupCount=0
         self.executions={};self.now=0
     end
     function s:resetStanceInput()
@@ -216,6 +218,7 @@ function M.new(config)
     function s:clearColor(reason)
         self.mode='purple';self.energy=0;self.charge=0;self.pending=0
         self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.reason=reason;self.blueSwitchCasting=nil
+        self.goldNextSpendAt=0
         self.goldDanceReady=false
     end
     function s:execution(id,keepStance)
@@ -230,17 +233,24 @@ function M.new(config)
             return self.cfg.blueHealthMultiplier,self.cfg.blueShachiMultiplier
         end
     end
+    function s:canBoostGold()
+        return self.mode=='gold' and self.now<self.goldUntil
+            and (self.goldLeft>0 or self.now<self.goldNextSpendAt)
+    end
     -- Exact hit-group ID must be supplied by native execution/segment lifetime.
     -- Never infer grouping from time, damage channel, or the enemy identity.
     function s:planHit(groupId,weapon,eligible,isCounter,castId)
         if not groupId then return end
-        local old=self.groups[groupId];if old then return old end
+        local old=self.groups[groupId]
+        if old then
+            if not old.gold or self:canBoostGold() then return old end
+            return
+        end
         if self.groupCount>=128 then return end -- bounded, fail closed
         local g={id=groupId,generation=self.generation,hp=1,shachi=1,committed=false,eligible=eligible==true}
         if g.eligible then
-            if self.mode=='gold'and self.now<self.goldUntil and self.goldLeft-self.reserved>0 then
+            if self:canBoostGold() then
                 g.gold=true;g.hp=self.cfg.goldMultiplier;g.shachi=self.cfg.goldMultiplier
-                self.reserved=self.reserved+1
             elseif(self.mode=='blue_active'or self.mode=='blue_pending')and weapon==self.boundWeapon
                 and not(self.mode=='blue_pending'and self:goldHeld() and self.energy>=300)then
                 g.hp=self.cfg.blueHealthMultiplier;g.shachi=self.cfg.blueShachiMultiplier
@@ -252,19 +262,18 @@ function M.new(config)
     function s:confirmHit(groupId,effective)
         local g=self.groups[groupId]
         if not g or g.generation~=self.generation or g.committed or not effective then return false end
+        if g.gold and not self:canBoostGold() then return false end
         g.committed=true
-        if g.gold then
-            self.reserved=self.reserved-1;self.goldLeft=math.max(0,self.goldLeft-1)
-            if self.mode=='gold'then
-                self.energy=self.goldLeft*100
-                if self.goldLeft==0 then self:clearColor('gold spent')end
-            end
+        if g.gold and self.now>=self.goldNextSpendAt then
+            self.goldLeft=self.goldLeft-1
+            self.energy=self.goldLeft*M.SEGMENT
+            self.goldNextSpendAt=self.now+GOLD_HIT_COOLDOWN
+            return true,true
         end
-        return true
+        return true,false
     end
     function s:closeHit(groupId)
         local g=self.groups[groupId];if not g then return end
-        if g.gold and not g.committed then self.reserved=self.reserved-1 end
         self.groups[groupId]=nil;self.groupCount=self.groupCount-1
     end
     function s:advance(now)
@@ -289,7 +298,13 @@ function M.new(config)
             local seconds=self.mode=='red_active'and self.cfg.redDrainSeconds or self.cfg.blueDrainSeconds
             self.energy=math.max(0,self.energy-300*dt/seconds)
             if self.energy==0 then self:clearColor('drained')end
-        elseif self.mode=='gold'and now>=self.goldUntil then self:clearColor('gold timeout')end
+        elseif self.mode=='gold' then
+            if now>=self.goldUntil then
+                self:clearColor('gold timeout')
+            elseif self.goldLeft==0 and now>=self.goldNextSpendAt then
+                self:clearColor('gold spent')
+            end
+        end
     end
     function s:buffs(weapon)
         local red=self.mode=='red_active'and weapon=='SlitheringSword'
