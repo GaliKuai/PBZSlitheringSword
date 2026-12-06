@@ -113,10 +113,33 @@ return function(Colors,Hud,cfg)
             s.redOffer=function()return offer end
             live.values.choiceFill.A=0;live.values.choiceGlow.A=.5
             h:update(c,s)
-            eq(h.segments[1].fill.widget.opacity,0);eq(h.segments[1].glow.widget.opacity,.5)
-            eq(h.segments[1].fill.widget.color.R,live.values.choiceFill.R)
+            eq(h.segments[1].fill.widget.opacity,live.values.purple.A)
+            eq(h.segments[1].glow.widget.opacity,0)
+            eq(h.segments[1].fill.widget.color.R,live.values.purple.R)
+            eq(h.segments[1].ink.widget.opacity,.375)
+            local ink=h.segments[1].ink
+            local objectsAtReady=#objects
+            eq(#ink.images,12)
+            local inkAtStart=ink.widget.opacity
+            c.now=c.now+.35;h:update(c,s)
+            eq(ink.widget.opacity<inkAtStart,true)
+            local pausedOpacity=ink.widget.opacity
+            h:update(c,s);eq(ink.widget.opacity,pausedOpacity);eq(#objects,objectsAtReady)
+            live.values.choiceFill.A=1;h:update(c,s)
+            local difference=math.abs(h.segments[1].fill.widget.color.R-live.values.purple.R)
+            eq(difference>0 and difference<=.08,true)
+            local oldOpacity=ink.images[1].opacity
+            h.lastColors=nil;h:update(c,s)
+            eq(ink.images[1].opacity,oldOpacity)
+            live.values.choiceGlow.A=0;h:update(c,s);eq(ink.widget.opacity,0)
+            live.values.choiceGlow.A=.5
+            s.redOffer=function()end;h:update(c,s)
+            eq(ink.widget.opacity,0);eq(h.readyAt,nil)
+            s.blueOffer=function()return offer end;h:update(c,s)
+            eq(ink.widget.opacity,.375)
             s.redOffer=function()end;s.mode='gold';live.values.GlowOpacity=50
             h:update(c,s);eq(h.segments[1].glow.widget.opacity,.5)
+            eq(ink.widget.opacity,0);eq(h.readyAt,nil)
             eq(h.shadow.text,h.label.text)
             visible=0;h:update(c,s);eq(h.widget.opacity,0);eq(h.widget.visibility,2)
             c.scope='other';visible=1;h:update(c,s)
