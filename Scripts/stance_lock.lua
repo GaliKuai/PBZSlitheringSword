@@ -18,7 +18,7 @@ local RESTART_GRACE=1
 local RECOVERY_ATTEMPTS=5
 local RECOVERY_RETRY_DELAY=.20
 
-function M.new(N,core)
+function M.new(N,core,onGuard)
     local s={hooks={},callbacks={},rawGuard=false,lockId=0}
     local function trace(event,reason,detail)
         local message=('STANCE %s id=%d reason=%s physical_guard=%s game_time=%s'):format(
@@ -160,6 +160,7 @@ function M.new(N,core)
         if not owns(c,ability) or not s:trackScope(c) then return end
         local changed=s.rawGuard~=held
         s.rawGuard=held
+        if onGuard and changed then onGuard(c,held) end
         core:setLB(held)
         if changed and held and s.ready and not core.locked and activeStance() then
             core:updateStanceLock(c.now,true)

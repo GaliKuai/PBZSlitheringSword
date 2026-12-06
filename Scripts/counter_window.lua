@@ -29,7 +29,7 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
     local function bind(self,c,tier)
         self.armed=true;self.testTier=tier;self.scope=c.scope
         local state=tier and C.new(cfg) or liveCore
-        if red then state.goldRuntimeReady=false end
+        if red then state.goldRuntimeReady=self.goldReady==true end
         if tier then state.scope=c.scope;state.now=c.now;state.energy=tier*100 end
         self.core=state
         self.bridge=B.new(state,{validTarget=N.validTarget,activate=function(cc,t,edge,done)

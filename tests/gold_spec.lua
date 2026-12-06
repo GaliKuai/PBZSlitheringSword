@@ -1,0 +1,140 @@
+return function(Gold,Core,cfg)
+    local rows,count={},0
+    local function eq(actual,expected)
+        count=count+1
+        assert(actual==expected,tostring(actual)..' ~= '..tostring(expected))
+    end
+    local function test(name,fn)
+        local ok,err=pcall(fn)
+        rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err) or nil}
+    end
+    local function setup(mode)
+        local hooks={}
+        local attack='/Script/SGameCombatSystem.BulletAttackModule:'
+        local modulePath='/Script/SGameCombatSystem.BulletModuleBase:'
+        local c={alive=true,scope='world',now=1,pawn={},world={}}
+        local source={ActivationCount=2,GetAvatarActorFromActorInfo=function()return c.pawn end}
+        local data={}
+        local bullet={BulletOwnerAvatar=c.pawn,BulletSourceAbility=source,GetAddress=function(self)return self end}
+        local module={Bullet=bullet,BulletData=data,GetClass=function()
+            return {path='/Script/PBZCombatAsset.PBZ_BulletAttackModule'}
+        end}
+        local function target()
+            return {GetWorld=function()return c.world end,AttributeSetBase={
+                Health={CurrentValue=100},Shachi={CurrentValue=80},
+            }}
+        end
+        local n={
+            context=function()return c end,valid=function(o)return type(o)=='table' end,
+            unwrap=function(o)return o end,object=function(o)return o end,ref=function(o)return o end,
+            sameRef=function(a,b)return a~=nil and a==b end,resolve=function(o)return o end,
+            path=function(o)return o.path end,text=function(t)return t end,
+            log=function()end,
+            find=function(path)
+                if path:find(':HasMatchingTag',1,true) then return function(b)return b.excluded end end
+                if path:find(':GetDamageCause',1,true) then return function(d)return d.cause end end
+                if path:find('Default__KismetSystemLibrary',1,true) then
+                    return {DoesImplementInterface=function()return true end}
+                end
+                return {GetFunctionFlags=function()return path:sub(1,8)=='/Script/' and 0x400 or 0 end}
+            end,
+        }
+        FName=function(name)return name end
+        RegisterHook=function(path,pre,post)hooks[path]={pre=pre,post=post}end
+        local state=Core.new(cfg)
+        state:reset('test',c.scope)
+        state.now=c.now;state.mode=mode or 'blue_pending';state.energy=300
+        state.boundWeapon='Other';state.pending=cfg.bluePendingSeconds
+        local live=Core.new(cfg)
+        local window={core=mode and state or nil}
+        local blue={activeState=function()if not mode and state.mode=='blue_pending' then return state end end}
+        local gold=Gold.new(n,live,window,blue)
+        gold:install()
+        gold:update(c)
+        eq(gold.ready,true)
+        local h={gold=gold,c=c,state=state,window=window,target=target,bullet=bullet,data=data}
+        function h:charge()
+            gold:guard(c,true)
+            c.now=c.now+cfg.goldChargeSeconds+.001
+            gold:update(c)
+        end
+        function h:hit(enemy,apply,shachiOnly,nested,customCause)
+            local method=hooks[attack..(customCause and 'DealDamageCustom' or 'DealDamageToAvatar')]
+            method.pre(module,enemy,nil,nil,customCause)
+            if nested then
+                local components={GetOwner=function()return enemy end}
+                hooks[attack..'TryAttack'].pre(module,components)
+            end
+            local values={PhysicalDamage=shachiOnly and 0 or 10,ElementDamage=0,AngerDamage=5}
+            local function key(tag)return tag.TagName:match('([^.]+)$')end
+            local map={Contains=function(_,tag)return values[key(tag)]~=nil end,Find=function(_,tag)
+                return {get=function()return values[key(tag)] end,set=function(_,v)values[key(tag)]=v end}
+            end}
+            hooks[attack..'GetModifiedAttackData'].post(module,map)
+            if apply then
+                local a=enemy.AttributeSetBase
+                a.Health.CurrentValue=a.Health.CurrentValue-values.PhysicalDamage
+                a.Shachi.CurrentValue=a.Shachi.CurrentValue-values.AngerDamage
+            end
+            if nested then hooks[attack..'TryAttack'].post(module,true) end
+            method.post(module)
+            return values.PhysicalDamage,values.AngerDamage
+        end
+        function h:newLifetime()
+            hooks[modulePath..'OnBulletReactivated'].post(module)
+        end
+        return h
+    end
+    test('跨武器真实防御充满后松开才转金，原生架势标记不放金',function()
+        local h=setup()
+        h.state:setLB(true)
+        h.c.now=h.c.now+.3;h.gold:update(h.c)
+        eq(h.state.charge,0)
+        h:charge()
+        eq(h.state.mode,'blue_pending');eq(h.state.charge,1)
+        h.state:setLB(false)
+        eq(h.state.mode,'blue_pending')
+        h.gold:guard(h.c,false)
+        eq(h.gold:activeState(),h.state);eq(h.state.mode,'gold')
+        h.state:switchWeapon('Other')
+        eq(h.state.mode,'gold')
+        h.c.now=h.c.now+cfg.goldActiveSeconds+.01;h.gold:update(h.c)
+        eq(h.state.mode,'purple');eq(h.state.energy,0)
+    end)
+    test('第二区段之后可从五连充金，原生收招不覆盖已转金',function()
+        local h=setup('red_dance')
+        h:charge();eq(h.state.charge,0);eq(h.state.mode,'red_dance')
+        h.state.goldDanceReady=true
+        h.c.now=h.c.now+cfg.goldChargeSeconds+.001
+        h.gold:update(h.c);eq(h.state.charge,1)
+        h.gold:guard(h.c,false)
+        eq(h.state.mode,'gold');eq(h.state:finishDance(true),false);eq(h.state.mode,'gold')
+    end)
+    test('多人共享同段倍率，嵌套调用不重复扣格，末格支持同段其余目标',function()
+        local h=setup('red_pending')
+        h:charge();h.gold:guard(h.c,false)
+        for i=1,3 do
+            local hp,shachi=h:hit(h.target(),true,false,true)
+            eq(hp,30);eq(shachi,15);eq(h.state.energy,300-100*i)
+            eq(h:hit(h.target(),true),30)
+            eq(h.state.energy,300-100*i)
+            h:newLifetime()
+        end
+        eq(h:hit(h.target(),true),10);eq(h.state.energy,0)
+    end)
+    test('零结算不耗格，后续有效纯杀气扣费，持续、反弹和异源走原倍率',function()
+        local h=setup('red_pending')
+        h:charge();h.gold:guard(h.c,false)
+        eq(h:hit(h.target(),false),30);eq(h.state.energy,300);eq(h.state.reserved,0)
+        h.bullet.excluded=true
+        eq(h:hit(h.target(),true),10);eq(h.state.energy,300)
+        h.bullet.excluded=false
+        eq(h:hit(h.target(),true,false,false,{TagName='Damage.Cause.Reflect'}),10)
+        h.bullet.BulletOwnerAvatar={}
+        eq(h:hit(h.target(),true),10)
+        h.bullet.BulletOwnerAvatar=h.c.pawn
+        local hp,shachi=h:hit(h.target(),true,true)
+        eq(hp,0);eq(shachi,15);eq(h.state.energy,200)
+    end)
+    return rows,count
+end

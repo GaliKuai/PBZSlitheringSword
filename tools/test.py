@@ -24,6 +24,8 @@ red,red_count=module('tests/red_spec.lua')(module('Scripts/core.lua'),module('Sc
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in red.values());count+=red_count
 blue,blue_count=module('tests/blue_spec.lua')(module('Scripts/blue.lua'),module('Scripts/core.lua'),values)
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in blue.values());count+=blue_count
+gold,gold_count=module('tests/gold_spec.lua')(module('Scripts/gold.lua'),module('Scripts/core.lua'),values)
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in gold.values());count+=gold_count
 counter,counter_count=module('tests/counter_native_spec.lua')(module('Scripts/counter_native.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in counter.values());count+=counter_count
 momentum,momentum_count=module('tests/momentum_spec.lua')(module('Scripts/momentum.lua'),module('Scripts/core.lua'),values)

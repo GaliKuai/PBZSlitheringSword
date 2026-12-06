@@ -16,8 +16,13 @@ local ATTACK_PHASE='/MagCombatAbilities/Actions/GAAction_ActionPhase.GAAction_Ac
 local SWITCH=move('SWT')
 local INPUT='/PBZInput/InputActions/IA_Execution.IA_Execution'
 local INPUT_UTILS='/Script/SGameInputSystem.AbilityInputUtils:'
-local LAST_DANCE_BULLET='/PBZCombatAsset/ActorData/Players/Hun/BulletData/SlitheringSword/Attack/'..
-    'B_Hun_SlitheringSword_Potential_05.B_Hun_SlitheringSword_Potential_05'
+local DANCE_BULLETS='/PBZCombatAsset/ActorData/Players/Hun/BulletData/SlitheringSword/Attack/'
+local function danceBullet(segment)
+    local name='B_Hun_SlitheringSword_Potential_'..segment
+    return DANCE_BULLETS..name..'.'..name
+end
+local SECOND_DANCE_BULLET=danceBullet('02')
+local LAST_DANCE_BULLET=danceBullet('05')
 
 function M.new(N,protection)
     local s={hooks={},callbacks={}}
@@ -93,7 +98,8 @@ function M.new(N,protection)
     end
     local function boostDance(ability,expectedTimeline)
         local entry=s.dance
-        if not entry or not N.sameRef(entry.ability,ability) or ability.ActivationCount~=entry.activation then return end
+        if not entry or entry.state.mode=='gold' or not N.sameRef(entry.ability,ability)
+            or ability.ActivationCount~=entry.activation then return end
         local task=ability:GetPlayTimelineTask()
         if not N.valid(task) then return end
         local timeline=N.object(task.Timeline)
@@ -123,7 +129,8 @@ function M.new(N,protection)
         local ok,why=pcall(function()
             local module=N.object(context)
             if not N.valid(module) or N.path(module:GetClass())~='/Script/PBZCombatAsset.PBZ_BulletAttackModule' then return end
-            if N.path(N.object(module.BulletData))~=LAST_DANCE_BULLET then return end
+            local path=N.path(N.object(module.BulletData))
+            if path~=LAST_DANCE_BULLET and path~=SECOND_DANCE_BULLET then return end
             local bullet=N.object(module.Bullet)
             if not N.valid(bullet) then return end
             local ability=N.object(bullet.BulletSourceAbility)
@@ -131,8 +138,13 @@ function M.new(N,protection)
             local c=N.context()
             if not owner(c,ability) or c.scope~=entry.scope or not N.softSword(c)
                 or not N.sameRef(N.ref(c.pawn),N.object(bullet.BulletOwnerAvatar)) then return end
-            entry.lastSlash=true
-            N.log('RED fifth slash emitted activation='..entry.activation)
+            if path==LAST_DANCE_BULLET then
+                entry.lastSlash=true
+                N.log('RED fifth slash emitted activation='..entry.activation)
+            elseif entry.state.mode=='red_dance' and not entry.state.goldDanceReady then
+                entry.state:advance(c.now)
+                entry.state.goldDanceReady=true
+            end
         end)
         if not ok and self.bulletError~=tostring(why) then
             self.bulletError=tostring(why)
@@ -186,7 +198,7 @@ function M.new(N,protection)
                 finish(false,'native ability ended without a completion callback')
             elseif not active.ability and c.now>=active.deadline then
                 finish(false,'no native activation callback')
-            elseif ability then
+            elseif ability and active.state.mode=='red_dance' then
                 boostDance(ability)
             end
         end

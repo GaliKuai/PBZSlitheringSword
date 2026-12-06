@@ -16,6 +16,7 @@ function M.new(config)
         self.mode='purple';self.energy=0;self:resetStanceInput()
         self.counter=nil;self.window=nil;self.selection=nil;self.pursuitPayment=nil;self.protected=false
         self.charge=0;self.pending=0;self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.blueSwitchCasting=nil
+        self.goldGuard=false;self.goldDanceReady=false
         self.awards={};self.awardQueue={};self.groups={};self.groupCount=0;self.reserved=0
         self.executions={};self.now=0
     end
@@ -163,21 +164,41 @@ function M.new(config)
     end
     function s:finishDance(completed)
         if self.mode~='red_dance'then return false end
+        self.goldDanceReady=false
+        if not completed then self.charge=0 end
         self.mode=completed and'red_pending'or'purple';self.pending=completed and self.cfg.pendingSeconds or 0;return true
     end
     local function pending(s)return s.mode=='red_pending'or s.mode=='blue_pending'end
+    function s:canChargeGold()
+        return self.goldRuntimeReady~=false and self.energy>=M.CAPACITY
+            and (pending(self) or self.mode=='red_dance' and self.goldDanceReady)
+    end
+    function s:goldHeld()
+        if self.goldRuntimeReady==true then return self.goldGuard end
+        return self.goldRuntimeReady~=false and self.rawLB
+    end
+    local function releaseGold(self)
+        if not self:canChargeGold() or self.charge<1 then return false end
+        self.mode='gold';self.goldLeft=3;self.goldUntil=self.now+self.cfg.goldActiveSeconds
+        self.energy=300;self.charge=0;self.pending=0;self.boundWeapon=nil;self.blueSwitchCasting=nil
+        self.goldDanceReady=false
+        return true
+    end
+    function s:setGoldGuard(down)
+        down=down==true
+        local released=self.goldGuard and not down
+        self.goldGuard=down
+        return released and self.goldRuntimeReady==true and releaseGold(self) or false
+    end
     function s:setLB(down)
         down=down==true;if down==self.rawLB then return end
         if down then self.rawLB=true else self:resetStanceInput() end
-        if not down and self.goldRuntimeReady~=false and pending(self)and self.energy>=300 and self.charge>=1 then
-            self.mode='gold';self.goldLeft=3;self.goldUntil=self.now+self.cfg.goldActiveSeconds
-            self.energy=300;self.charge=0;self.pending=0;self.boundWeapon=nil;self.blueSwitchCasting=nil
-        end
+        if not down and self.goldRuntimeReady==nil then releaseGold(self) end
     end
     function s:attack(weapon,isSwitch,eligible)
         if not eligible then return false end
         if pending(self)then
-            if self.goldRuntimeReady~=false and self.rawLB and self.energy>=300 then return false end
+            if self:canChargeGold() and self:goldHeld() then return false end
             if isSwitch then return false end
             if self.mode=='red_pending'and weapon=='SlitheringSword'then self.mode='red_active'
             elseif self.mode=='blue_pending'and weapon==self.boundWeapon then self.mode='blue_active'
@@ -195,6 +216,7 @@ function M.new(config)
     function s:clearColor(reason)
         self.mode='purple';self.energy=0;self.charge=0;self.pending=0
         self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.reason=reason;self.blueSwitchCasting=nil
+        self.goldDanceReady=false
     end
     function s:execution(id,keepStance)
         if not keepStance then self:interruptStance('core_execution',id) end
@@ -204,7 +226,7 @@ function M.new(config)
     function s:blueMultipliers(weapon,isSwitch)
         if weapon==self.boundWeapon and
             (self.mode=='blue_active' or self.mode=='blue_pending' and isSwitch
-                and (self.goldRuntimeReady==false or not self.rawLB or self.energy<M.CAPACITY)) then
+                and (not self:goldHeld() or self.energy<M.CAPACITY)) then
             return self.cfg.blueHealthMultiplier,self.cfg.blueShachiMultiplier
         end
     end
@@ -220,7 +242,7 @@ function M.new(config)
                 g.gold=true;g.hp=self.cfg.goldMultiplier;g.shachi=self.cfg.goldMultiplier
                 self.reserved=self.reserved+1
             elseif(self.mode=='blue_active'or self.mode=='blue_pending')and weapon==self.boundWeapon
-                and not(self.mode=='blue_pending'and self.goldRuntimeReady~=false and self.rawLB and self.energy>=300)then
+                and not(self.mode=='blue_pending'and self:goldHeld() and self.energy>=300)then
                 g.hp=self.cfg.blueHealthMultiplier;g.shachi=self.cfg.blueShachiMultiplier
             end
             if isCounter then g.hp=g.hp*self:counterDamageMultiplier(castId)end
@@ -253,12 +275,12 @@ function M.new(config)
             self:settlePursuitPayment(self.window,false)
             self.window=nil
         end
-        if pending(self)then
-            if self.goldRuntimeReady~=false and self.rawLB and self.energy>=300 then self.charge=math.min(1,self.charge+dt/self.cfg.goldChargeSeconds)
+        if pending(self) or self.mode=='red_dance' and self.goldDanceReady then
+            if self:canChargeGold() and self:goldHeld() then self.charge=math.min(1,self.charge+dt/self.cfg.goldChargeSeconds)
             else
                 self.charge=math.max(0,self.charge-dt/self.cfg.goldRecedeSeconds)
-                if not self.blueSwitchCasting then self.pending=math.max(0,self.pending-dt) end
-                if self.pending==0 then
+                if pending(self) and not self.blueSwitchCasting then self.pending=math.max(0,self.pending-dt) end
+                if pending(self) and self.pending==0 then
                     self.reason=self.mode=='red_pending' and 'red pending timeout' or 'blue pending timeout'
                     self.mode='purple';self.charge=0;self.boundWeapon=nil
                 end

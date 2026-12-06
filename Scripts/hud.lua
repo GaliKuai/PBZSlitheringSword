@@ -77,6 +77,8 @@ function M.new(N,cfg,Visibility,Equipment)
             text=blueOffer and 'B · 剑花如盾\n切刀 · 转蓝' or 'B · 剑花如盾'
         elseif blueOffer then
             text='切刀 · 转蓝'
+        elseif s.charge>=1 and s:goldHeld() then
+            text='松开防御 · 转金'
         end
         if self.lastLabel~=text then self.label:SetText(FText(text));self.lastLabel=text end
         local mode=s.mode~='red_dance' and s.mode:match('^(%a+)')

@@ -1,4 +1,4 @@
--- 0.2.37-blue-followup-dev
+-- 0.2.38-gold-dev
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -9,13 +9,14 @@ local protection=dofile(dir..'pursuit_protection.lua').new(Native,dofile(dir..'s
 local red=dofile(dir..'red.lua').new(Native,protection)
 local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg,protection,core,red)
 local blue=dofile(dir..'blue.lua').new(Native,window)
+local gold=dofile(dir..'gold.lua').new(Native,core,window,blue)
 local momentum=dofile(dir..'momentum.lua').new(Native,core)
 local counter=dofile(dir..'counter_native.lua').new(Native,window,function(ability,result)
     momentum:guard(ability,result)
 end,function(context)
     red:observeDanceBullet(context)
 end)
-local stance=dofile(dir..'stance_lock.lua').new(Native,core)
+local stance=dofile(dir..'stance_lock.lua').new(Native,core,function(c,held) gold:guard(c,held) end)
 local dodge=dofile(dir..'elegant_dodge.lua').new(Native,function(ability)stance:dodgeStarted(ability)end)
 local prompt=dofile(dir..'counter_prompt.lua').new(Native)
 local qteUI=dofile(dir..'pursuit_qte_ui.lua').new(Native)
@@ -66,12 +67,14 @@ else
     LoopInGameThreadWithDelay(16,pollStanceDodge)
 end
 LoopInGameThreadWithDelay(50,function()
-    if not window.armed and not blue.binding and not validation.active and not stance.rawGuard and not core.locked then
+    if not window.armed and not blue.binding and not gold:hasWork() and not validation.active
+        and not stance.rawGuard and not core.locked then
         idleFrames=idleFrames+1;if idleFrames<4 then return end;idleFrames=0
     end
     local c
     local ok,err=pcall(function()
         c=Native.context()
+        gold:update(c)
         protection:update(c)
         if window.armed then window:update(c)end
         red:update(c,window)
@@ -117,7 +120,7 @@ LoopInGameThreadWithDelay(50,function()
     end
     if not hud.failed then
         local drawn,why=pcall(function()
-            local state=blue:activeState() or window.testTier and window.core or validation.active and validation.last
+            local state=gold:activeState() or blue:activeState() or window.testTier and window.core or validation.active and validation.last
                 and c and validation.last.scope==c.scope and validation.last.core or core
             state.testMeter=state~=core
             hud:update(c,state)
@@ -169,6 +172,14 @@ LoopInGameThreadWithDelay(1000,function()
                 Native.log('BLUE install failed: '..blue.installError)
             end
         end
+        if not gold.ready then
+            local goldOK,goldWhy=pcall(function()gold:install()end)
+            if not goldOK and tostring(goldWhy)~=gold.installError then
+                gold.installError=tostring(goldWhy)
+                Native.log('GOLD install failed: '..gold.installError)
+            end
+            window.goldReady=gold.ready
+        end
         if not momentumOK and momentumWhy~=momentum.syncError then
             momentum.syncError=momentumWhy
             Native.log('MOMENTUM passive or hook setup failed: '..tostring(momentumWhy))
@@ -197,4 +208,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.37-blue-followup-dev loaded')
+Native.log('0.2.38-gold-dev loaded')
