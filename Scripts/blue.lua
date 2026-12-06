@@ -2,7 +2,6 @@ local M={}
 local WEAPONS='/Script/SGameCombatSystem.CharacterWeaponsComponent:'
 local MAIN='Weapon.Slot.Main'
 local PHASE='/MagCombatAbilities/Actions/GAAction_ActionPhase.GAAction_ActionPhase_C:Received_ActionBegin'
-local ATTACK_DATA='/Script/SGameCombatSystem.BulletAttackModule:GetModifiedAttackData'
 local BASE='/PBZCombatAsset/Prototypes/Abilities/Base/'
 local ATTACK_BASES={
     'BP_LightAttack_Base','BP_HeavyAttack_Base','BP_LightAttack_Air_Base',
@@ -15,7 +14,6 @@ local SWITCH_CLASSES={
     '/PBZCombatAsset/ActorData/Players/Hun/Abilities/HeiMoShang/GA_Hun_HeiMoShang_SWT.GA_Hun_HeiMoShang_SWT_C',
 }
 local SWORD='/PBZCombatAsset/ActorData/Players/Hun/Weapon/SlitheringSword/Weapon_Hun_SlitheringSword.Weapon_Hun_SlitheringSword'
-local DAMAGE_TAGS={'Damage.Attack.Target.PhysicalDamage','Damage.Attack.Target.ElementDamage','Damage.Attack.Target.AngerDamage'}
 
 function M.new(N,window)
     local s={hooks={},callbacks={},attackBases={}}
@@ -211,15 +209,9 @@ function M.new(N,window)
         local binding=advance(c,ability)
         if binding then observe(c,binding,ability,action:GetTimeline()) end
     end
-    local function damage(context,output)
+    function s:damageMultipliers(c,ability)
         local binding=s.binding
-        if not binding then return end
-        local module=N.object(context)
-        local bullet=N.object(module.Bullet)
-        if not N.valid(bullet) then return end
-        local c=N.context()
-        if not own(c,binding) or not N.sameRef(N.ref(c.pawn),N.object(bullet.BulletOwnerAvatar)) then return end
-        local ability=N.object(bullet.BulletSourceAbility)
+        if not binding or not own(c,binding) then return end
         binding=advance(c,ability)
         if not binding then return end
         local kind=attackKind(c,binding,ability)
@@ -227,26 +219,7 @@ function M.new(N,window)
         -- A hit may reach native calculation in the same frame as the first action.
         if kind=='attack' then observe(c,binding,ability) end
         local hp,shachi=binding.state:blueMultipliers(binding.config.path,kind=='switch')
-        if not hp then return end
-        local data=N.unwrap(output)
-        local changes={}
-        for i,tag in ipairs(DAMAGE_TAGS) do
-            local key={TagName=FName(tag)}
-            if data:Contains(key) then
-                local value=data:Find(key)
-                local stock=value:get()
-                if type(stock)=='number' then
-                    changes[#changes+1]={value=value,amount=stock*(i==3 and shachi or hp)}
-                end
-            end
-        end
-        for _,change in ipairs(changes) do change.value:set(change.amount) end
-        binding.loggedDamage=binding.loggedDamage or {}
-        if #changes>0 and not binding.loggedDamage[kind] then
-            binding.loggedDamage[kind]=true
-            N.log(('BLUE attack data scaled channels=%d hp=x%g shachi=x%g move=%s'):format(
-                #changes,hp,shachi,N.path(ability:GetClass())))
-        end
+        if hp then return hp,shachi,binding,kind end
     end
     function s:update(c)
         local binding,ability=advance(c,nil,true)
@@ -297,15 +270,14 @@ function M.new(N,window)
             if self.binding and N.sameRef(self.binding.component,N.object(context)) then cancel('player restarted') end
         end)
         local phaseReady=hook(PHASE,false,phase)
-        local damageReady=hook(ATTACK_DATA,true,nil,damage)
         for _,class in ipairs(SWITCH_CLASSES) do
             hook(class..':K2_ActivateAbility',false,switchAttackStarted)
             hook(class..':K2_OnEndAbility',false,switchAttackEnded)
         end
-        window.blueReady=switching and replacement and phaseReady and damageReady
+        window.blueReady=switching and replacement and phaseReady
         if window.blueReady and not self.ready then
             self.ready=true
-            N.log('BLUE switch, attack phase and attack data hooks ready')
+            N.log('BLUE switch and attack phase hooks ready')
         end
     end
     return s

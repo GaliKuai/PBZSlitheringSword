@@ -12,7 +12,6 @@ return function(Blue,Core,cfg)
         FName=function(name)return name end
         local WEAPONS='/Script/SGameCombatSystem.CharacterWeaponsComponent:'
         local PHASE='/MagCombatAbilities/Actions/GAAction_ActionPhase.GAAction_ActionPhase_C:Received_ActionBegin'
-        local DAMAGE='/Script/SGameCombatSystem.BulletAttackModule:GetModifiedAttackData'
         local SWT='/PBZCombatAsset/ActorData/Players/Hun/Abilities/HeiMoShang/GA_Hun_HeiMoShang_SWT.GA_Hun_HeiMoShang_SWT_C:'
         local MAIN={TagName='Weapon.Slot.Main'}
         local sword={path='/PBZCombatAsset/ActorData/Players/Hun/Weapon/SlitheringSword/Weapon_Hun_SlitheringSword.Weapon_Hun_SlitheringSword'}
@@ -88,23 +87,15 @@ return function(Blue,Core,cfg)
         function h:nativeSwitchEvent(event,a)
             self.hooks[SWT..event].pre(a)
         end
-        function h:damage(a,owner)
-            local values={PhysicalDamage=10,ElementDamage=6,AngerDamage=3,Other=8}
-            local function key(tag)return tag.TagName:match('([^.]+)$')end
-            local map={
-                Contains=function(_,tag)return values[key(tag)]~=nil end,
-                Find=function(_,tag)return {
-                    get=function()return values[key(tag)]end,
-                    set=function(_,v)values[key(tag)]=v end,
-                }end,
-            }
-            self.hooks[DAMAGE].post({Bullet={BulletSourceAbility=a,BulletOwnerAvatar=owner or c.pawn}},map)
-            return values
+        function h:damage(a)
+            return blue:damageMultipliers(c,a)
         end
         h.c=c;h.blue=blue;h.state=state;h.other=other;h.sword=sword
         h.attack=ability('A1');h.switch=ability('SWT');h.wrong=ability('A1',sword)
         h.blackAttack=ability('A',other,'HeiMoShang','BP_LightAttack_Base')
         h.blackDash=ability('Dash',other,'HeiMoShang')
+        -- GA_Hun_YanYueDao_C derives from BP_Hun_Long_C_Base, BP_C_Base and BP_CombatArt_Base.
+        h.combatArt=ability('C',other,'YanYueDao','BP_CombatArt_Base')
         h.mainSlot=MAIN
         return h
     end
@@ -126,19 +117,19 @@ return function(Blue,Core,cfg)
         local h=setup();h:change(1,1,true)
         h.switch.config=nil
         h:phase(h.switch)
-        eq(h:damage(h.switch).AngerDamage,6);eq(h.state.mode,'blue_pending')
-        eq(h:damage(h.attack,{}).PhysicalDamage,10)
-        eq(h:damage(h.wrong).PhysicalDamage,10);eq(h.state.mode,'blue_pending')
-        h.failed=true;eq(h:damage(h.attack).PhysicalDamage,10)
+        local hp,shachi,_,kind=h:damage(h.switch)
+        eq(hp,1.5);eq(shachi,1.5);eq(kind,'switch');eq(h.state.mode,'blue_pending')
+        eq(h:damage(h.wrong),nil);eq(h.state.mode,'blue_pending')
+        h.failed=true;eq(h:damage(h.attack),nil)
         h.failed=false
-        local first=h:damage(h.attack)
+        local firstHp,firstShachi,_,firstKind=h:damage(h.attack)
         eq(h.state.mode,'blue_active')
-        eq(first.PhysicalDamage,20);eq(first.ElementDamage,12);eq(first.AngerDamage,6);eq(first.Other,8)
-        eq(h:damage(h.attack).PhysicalDamage,20)
+        eq(firstHp,1.5);eq(firstShachi,1.5);eq(firstKind,'attack')
+        eq(h:damage(h.attack),1.5)
         h.c.now=h.c.now+cfg.blueDrainSeconds/2;h.blue:update(h.c)
         eq(h.state.energy,150)
         h.c.now=h.c.now+cfg.blueDrainSeconds;h.blue:update(h.c)
-        eq(h.state.mode,'purple');eq(h.state.energy,0);eq(h:damage(h.attack).PhysicalDamage,10)
+        eq(h.state.mode,'purple');eq(h.state.energy,0);eq(h:damage(h.attack),nil)
     end)
     test('切手技超过一秒，结束后才开始完整待启动窗口',function()
         local h=setup();h:change(1,1,true)
@@ -146,7 +137,7 @@ return function(Blue,Core,cfg)
         h:nativeSwitchEvent('K2_ActivateAbility',h.switch)
         h.c.now=3;h.blue:update(h.c)
         eq(h.state.mode,'blue_pending');eq(h.state.energy,300);eq(h.state.pending,cfg.bluePendingSeconds)
-        eq(h:damage(h.switch).PhysicalDamage,20)
+        eq(h:damage(h.switch),1.5)
         h:nativeSwitchEvent('K2_OnEndAbility',h.wrong)
         h.c.now=4;h.blue:update(h.c)
         eq(h.state.pending,cfg.bluePendingSeconds)
@@ -166,8 +157,18 @@ return function(Blue,Core,cfg)
         eq(h.state.mode,'blue_pending')
         h:phase(h.blackAttack)
         eq(h.state.mode,'blue_active');eq(h.state.energy,300)
-        eq(h:damage(h.blackAttack).PhysicalDamage,20)
-        eq(h:damage(h.blackDash).PhysicalDamage,10)
+        eq(h:damage(h.blackAttack),1.5)
+        eq(h:damage(h.blackDash),nil)
+    end)
+    test('偃月刀根目录绝技属于切入主槽并可触发蓝色增伤',function()
+        local h=setup();h:change(1,1,true)
+        local a=h.combatArt
+        a.config=nil;a.mappedWeapon=h.other;a.mappedIndex=1
+        a.mappedSlot={TagName='Weapon.Slot.Shachi'}
+        eq(h:damage(a),nil);eq(h.state.mode,'blue_pending')
+        a.mappedSlot=h.mainSlot
+        local hp,shachi=h:damage(a)
+        eq(hp,1.5);eq(shachi,1.5);eq(h.state.mode,'blue_active')
     end)
     test('缺少武器来源时按原生主槽归属核对攻击',function()
         local h=setup();h:change(1,1,true)
@@ -179,7 +180,7 @@ return function(Blue,Core,cfg)
         eq(h.state.mode,'blue_pending')
         a.mappedWeapon=h.other;h:phase(a)
         eq(h.state.mode,'blue_active')
-        eq(h:damage(a).AngerDamage,6)
+        local _,shachi=h:damage(a);eq(shachi,1.5)
     end)
     test('蒙太奇交接兼容取消，预输入普通攻击直接进入蓝色衰减',function()
         local h=setup();h:change(1,1,true)
@@ -190,7 +191,7 @@ return function(Blue,Core,cfg)
         h:phase(h.attack)
         eq(h.state.mode,'blue_active');eq(h.state.energy,300)
         h:nativeSwitchEvent('K2_OnEndAbility',h.switch)
-        eq(h:damage(h.attack).PhysicalDamage,20)
+        eq(h:damage(h.attack),1.5)
         h.c.now=4;h.blue:update(h.c);eq(h.state.energy,275)
     end)
     test('正常起手、蒙太奇备用、待启动超时与换装清理',function()

@@ -9,7 +9,7 @@ return function(Gold,Core,cfg)
         rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err) or nil}
     end
     local function setup(mode,mapStyle)
-        local hooks={}
+        local hooks,logs={},{}
         local modulePath='/Script/SGameCombatSystem.BulletModuleBase:'
         local passive='/PBZCombatAsset/Prototypes/Abilities/GA_CommonUtilitiesPassive.GA_CommonUtilitiesPassive_C'
         local taken=passive..':OnTaken'
@@ -43,6 +43,7 @@ return function(Gold,Core,cfg)
             path=function(o)return o.path end,text=function(t)return t end,
             log=function(message)
                 assert(not message:find('hook failed',1,true),message)
+                logs[#logs+1]=message
             end,
             find=function(path)
                 if path=='/Script/SGameAI.Default__SGameTransitionHandlerProxy' then return receiver end
@@ -75,13 +76,20 @@ return function(Gold,Core,cfg)
         state.boundWeapon='Other';state.pending=cfg.bluePendingSeconds
         local live=Core.new(cfg)
         local window={core=mode and state or nil}
-        local blue={activeState=function()if not mode and state.mode=='blue_pending' then return state end end}
+        local blue={binding=mode=='blue_active' and {} or nil}
+        function blue:activeState()
+            if not mode and state.mode=='blue_pending' or self.binding and state.mode=='blue_active' then return state end
+        end
+        function blue:damageMultipliers()
+            local hp,shachi=state:blueMultipliers('Other',false)
+            return hp,shachi,self.binding,'attack'
+        end
         local gold=Gold.new(n,live,window,blue)
         gold:install()
         gold:sync(c)
         gold:update(c)
         eq(gold.ready,true)
-        local h={gold=gold,c=c,state=state,window=window,target=target,bullet=bullet,data=data}
+        local h={gold=gold,blue=blue,c=c,state=state,window=window,target=target,bullet=bullet,data=data,logs=logs}
         function h:guard(held)
             gold:guard(c,held)
         end
@@ -296,6 +304,20 @@ return function(Gold,Core,cfg)
         h:charge();h:guard(false)
         local hp,shachi=h:hit(h.target(),true)
         eq(hp,30);eq(shachi,15);eq(h.state.energy,200)
+    end)
+    test('蓝色经共用伤害事件按 1.5 倍结算且不扣金格',function()
+        local h=setup('blue_active','ForEach')
+        local enemy=h.target()
+        local hp,shachi=h:hit(enemy,true)
+        eq(hp,15);eq(shachi,7.5);eq(h.state.energy,300)
+        eq(h.logs[#h.logs]:find('BLUE damage confirmed',1,true)~=nil,true)
+        local count=#h.logs
+        h:settle(enemy,hp,shachi);eq(#h.logs,count)
+        h.bullet.BulletOwnerAvatar={}
+        eq(h:hit(enemy,true),10);eq(#h.logs,count)
+        h.bullet.BulletOwnerAvatar=h.c.pawn
+        h:scale(enemy);h.blue.binding=nil
+        h:settle(enemy,hp,shachi);eq(#h.logs,count)
     end)
     return rows,count
 end

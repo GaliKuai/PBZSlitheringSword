@@ -18,11 +18,15 @@ local excludedTags={'Damage.Feature.ElementalConvert.FogTick','Damage.Feature.El
 local generalDamage='Damage.Damage.Target.GeneralDamage'
 
 function M.new(N,live,window,blue)
-    local s={hooks={},rows={},pending={},serial=0}
-    local function report(key,message)
+    local s={hooks={},rows={},pending={},blueRows={},serial=0}
+    local function report(key,message,blueBinding)
         local counts=s.diagnostics
+        if blueBinding then
+            blueBinding.damageDiagnostics=blueBinding.damageDiagnostics or {}
+            counts=blueBinding.damageDiagnostics
+        end
         counts[key]=(counts[key] or 0)+1
-        if counts[key]<=3 then N.log('GOLD '..message) end
+        if counts[key]<=3 then N.log((blueBinding and 'BLUE ' or 'GOLD ')..message) end
     end
     local function release(row)
         if row.state.generation==row.plan.generation then row.state:closeHit(row.id) end
@@ -35,6 +39,7 @@ function M.new(N,live,window,blue)
         end
         s.rows={}
         s.pending={}
+        s.blueRows={}
         s.state=nil
         s.untilTime=nil
     end
@@ -107,6 +112,8 @@ function M.new(N,live,window,blue)
         end
     end
     function s:update(c)
+        -- Native calculation and its settlement run synchronously.
+        if next(self.blueRows) then self.blueRows={} end
         if self.subscription and not ready(c) then self:clear() end
         local state=self.state
         if state then
@@ -144,6 +151,7 @@ function M.new(N,live,window,blue)
     local function close(bullet)
         if not N.valid(bullet) then return end
         local address=bullet:GetAddress()
+        s.blueRows[address]=nil
         local row=s.rows[address]
         if not row or not N.sameRef(row.bullet,bullet) then return end
         release(row)
@@ -154,18 +162,11 @@ function M.new(N,live,window,blue)
         return name:find('reflect',1,true) or name:find('tick',1,true)
             or name:find('damageovertime',1,true)
     end
-    local function prepare(module,cause,c)
-        local state=s.state
-        if not state or not s.untilTime or not N.valid(module) or disallowedCause(cause) then return end
+    local function damageSource(c,module,cause)
+        if not N.valid(module) or disallowedCause(cause) then return end
         if not module:IsA(s.attackClass) then return end
         local bullet=N.object(module.Bullet)
         if not N.valid(bullet) then return end
-        local address=bullet:GetAddress()
-        local row=s.rows[address]
-        if not validScope(c,state) or c.now>=s.untilTime or state.generation~=s.generation then return end
-        if state.mode~='gold' then return end
-        state:advance(c.now)
-        if not state:canBoostGold() then return end
         local pawn=N.ref(c.pawn)
         if not N.sameRef(pawn,N.object(bullet.BulletOwnerAvatar)) then return end
         local ability=N.object(bullet.BulletSourceAbility)
@@ -175,6 +176,16 @@ function M.new(N,live,window,blue)
         if not N.valid(data) then return end
         if s.system:DoesImplementInterface(data,s.dataHolder) and disallowedCause(s.getCause(data)) then return end
         for _,tag in ipairs(s.exclusions) do if s.hasTag(bullet,tag,false) then return end end
+        return bullet,ability,data
+    end
+    local function prepare(c,bullet,ability,data)
+        local state=s.state
+        if not state or not s.untilTime or not validScope(c,state) or c.now>=s.untilTime
+            or state.generation~=s.generation or state.mode~='gold' then return end
+        state:advance(c.now)
+        if not state:canBoostGold() then return end
+        local address=bullet:GetAddress()
+        local row=s.rows[address]
         if row and (not N.sameRef(row.bullet,bullet) or not N.sameRef(row.ability,ability)
             or row.activation~=ability.ActivationCount or not N.sameRef(row.data,data)) then
             release(row)
@@ -235,7 +246,7 @@ function M.new(N,live,window,blue)
             end
         end
         if #edits==0 then
-            report('noChannels','native attack calculation returned no positive supported channel move='..tostring(row.move))
+            report('noChannels','native attack calculation returned no positive supported channel move='..tostring(row.move),row.blueBinding)
             return
         end
         for _,edit in ipairs(edits) do payload:ApplyModify(edit.tag,1,edit.multiplier,false,false) end
@@ -243,32 +254,51 @@ function M.new(N,live,window,blue)
         for _,edit in ipairs(edits) do
             if not equalValue(modified[edit.name],edit.expected) then
                 report('calculationReadback',('native attack calculation readback differs move=%s channel=%s expected=%g actual=%s'):format(
-                    tostring(row.move),edit.name,edit.expected,tostring(modified[edit.name])))
+                    tostring(row.move),edit.name,edit.expected,tostring(modified[edit.name])),row.blueBinding)
                 return
             end
         end
         row.attempt={payload=ref,target=N.ref(target),cause=cause,edits=edits}
-        s.pending[row]=true
-        report('scaled',('native attack calculation modified segment=%d move=%s channels=%d'):format(
-            row.id,tostring(row.move),#edits))
+        if not row.blueBinding then
+            s.pending[row]=true
+            report('scaled',('native attack calculation modified segment=%d move=%s channels=%d'):format(
+                row.id,tostring(row.move),#edits))
+        end
     end
     local function precalculate(context,event)
         if not N.sameRef(N.ref(s.receiver),N.object(context)) then return end
         if s.probing then s.probeSeen=true;return end
-        local state=s.state
-        if not state or state.mode~='gold' then return end
+        local gold=s:activeState()
+        if not gold and not blue:activeState() then return end
         local data=N.unwrap(event)
         if not data or N.text(data.EventTag.TagName)~=CALCULATE then return end
         local payload=N.object(data.OptionalObject)
         if not N.valid(payload) or N.path(payload:GetClass())~=CALCULATION_PAYLOAD then return end
         local c=N.context()
-        if not validScope(c,state) or not ready(c) then return end
+        if not ready(c) then return end
         local target=N.object(payload.TargetActor)
         local pawn=N.ref(c.pawn)
         local cause=payload.DamageCause
         if not N.sameRef(pawn,N.object(payload:GetDamageSourceOwner())) or not N.valid(target)
             or N.sameRef(pawn,target) or not N.sameRef(N.ref(c.world),target:GetWorld()) then return end
-        local row=prepare(N.object(payload.DamageSource),cause,c)
+        local bullet,ability,sourceData=damageSource(c,N.object(payload.DamageSource),cause)
+        if not bullet then return end
+        local row
+        if gold then
+            row=prepare(c,bullet,ability,sourceData)
+        else
+            local hp,shachi,binding,kind=blue:damageMultipliers(c,ability)
+            if not hp then return end
+            local address=bullet:GetAddress()
+            row=s.blueRows[address]
+            if not row or row.blueBinding~=binding or row.activation~=ability.ActivationCount
+                or not N.sameRef(row.bullet,bullet) or not N.sameRef(row.ability,ability)
+                or not N.sameRef(row.data,sourceData) then
+                row={blueBinding=binding,kind=kind,bullet=N.ref(bullet),ability=N.ref(ability),data=N.ref(sourceData),
+                    activation=ability.ActivationCount,move=N.path(ability:GetClass()),plan={hp=hp,shachi=shachi}}
+                s.blueRows[address]=row
+            end
+        end
         if row then scale(payload,row,target,N.text(cause.TagName)) end
     end
     local function confirm(row,hpLoss,shachiLoss,c)
@@ -285,12 +315,12 @@ function M.new(N,live,window,blue)
             row.id,row.activation,tostring(spent),state.energy,math.max(0,hpLoss),math.max(0,shachiLoss)))
     end
     local function taken(context,event)
-        local state=s.state
-        if not state or state.generation~=s.generation or state.mode~='gold' then return end
+        local state=s:activeState()
+        if not state and not next(s.blueRows) then return end
         local payload=N.object(N.unwrap(event).OptionalObject)
         if not N.valid(payload) or N.path(payload:GetClass())~=PAYLOAD then return end
         local c=N.context()
-        if not validScope(c,state) or c.now>=s.untilTime then return end
+        if not ready(c) or state and (not validScope(c,state) or c.now>=s.untilTime) then return end
         local pawn=N.ref(c.pawn)
         if not N.sameRef(pawn,N.object(payload:GetDamageSourceOwner())) then return end
         local target=N.object(payload.TargetActor)
@@ -299,13 +329,15 @@ function M.new(N,live,window,blue)
             or disallowedCause(payload.DamageCause) then return end
         local source=N.object(payload.DamageSource)
         if not N.valid(source) then
-            report('unreadable','damage event has no readable source')
+            if state then report('unreadable','damage event has no readable source') end
             return
         end
         local bullet=source:IsA(s.moduleClass) and N.object(source.Bullet) or source
         if not N.valid(bullet) then return end
-        local row=s.rows[bullet:GetAddress()]
+        local address=bullet:GetAddress()
+        local row=state and s.rows[address] or s.blueRows[address]
         if not row or not N.sameRef(row.bullet,bullet) then return end
+        if row.blueBinding and blue.binding~=row.blueBinding then return end
         local ability=N.object(bullet.BulletSourceAbility)
         if not N.sameRef(row.ability,ability) or ability.ActivationCount~=row.activation then return end
         local attempt=row.attempt
@@ -315,11 +347,12 @@ function M.new(N,live,window,blue)
             local actual=attackData[edit.name]
             if not equalValue(actual,edit.expected) then
                 report('settlementReadback',('settled attack data differs move=%s channel=%s expected=%g actual=%s'):format(
-                    tostring(row.move),edit.name,edit.expected,tostring(actual)))
+                    tostring(row.move),edit.name,edit.expected,tostring(actual)),row.blueBinding)
                 return
             end
         end
         row.attempt=nil
+        if row.blueBinding then s.blueRows[address]=nil end
         s.pending[row]=nil
         if row.plan.committed then return end
         local hp,shachi=0,0
@@ -333,7 +366,12 @@ function M.new(N,live,window,blue)
                 end
             end
         end)
-        if hp>0 or shachi>0 then
+        if row.blueBinding then
+            if hp>0 or shachi>0 then
+                report('confirmed-'..row.kind,('damage confirmed move=%s hp=x%g shachi=x%g hp_loss=%g shachi_loss=%g'):format(
+                    tostring(row.move),row.plan.hp,row.plan.shachi,hp,shachi),row.blueBinding)
+            end
+        elseif hp>0 or shachi>0 then
             confirm(row,hp,shachi,c)
         else
             release(row)
@@ -406,7 +444,7 @@ function M.new(N,live,window,blue)
         end
         local function noop()end
         local function lifespan(context)
-            if not s.state then return end
+            if not s.state and not next(s.blueRows) then return end
             local module=N.object(context)
             if N.valid(module) and module:IsA(s.attackClass) then close(N.object(module.Bullet)) end
         end
