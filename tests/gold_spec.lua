@@ -12,13 +12,14 @@ return function(Gold,Core,cfg)
         local hooks={}
         local attack='/Script/SGameCombatSystem.BulletAttackModule:'
         local modulePath='/Script/SGameCombatSystem.BulletModuleBase:'
+        local taken='/PBZCombatAsset/Prototypes/Abilities/GA_CommonUtilitiesPassive.GA_CommonUtilitiesPassive_C:OnTaken'
         local c={alive=true,scope='world',now=1,pawn={},world={}}
         local source={ActivationCount=2,GetAvatarActorFromActorInfo=function()return c.pawn end}
         local data={}
         local bullet={BulletOwnerAvatar=c.pawn,BulletSourceAbility=source,GetAddress=function(self)return self end}
         local module={Bullet=bullet,BulletData=data,GetClass=function()
             return {path='/Script/PBZCombatAsset.PBZ_BulletAttackModule'}
-        end}
+        end,GetAddress=function(self)return self end,IsA=function()return true end}
         local function target()
             return {GetWorld=function()return c.world end,AttributeSetBase={
                 Health={CurrentValue=100},Shachi={CurrentValue=80},
@@ -29,7 +30,9 @@ return function(Gold,Core,cfg)
             unwrap=function(o)return o end,object=function(o)return o end,ref=function(o)return o end,
             sameRef=function(a,b)return a~=nil and a==b end,resolve=function(o)return o end,
             path=function(o)return o.path end,text=function(t)return t end,
-            log=function()end,
+            log=function(message)
+                assert(not message:find('hook failed',1,true),message)
+            end,
             find=function(path)
                 if path:find(':HasMatchingTag',1,true) then return function(b)return b.excluded end end
                 if path:find(':GetDamageCause',1,true) then return function(d)return d.cause end end
@@ -58,6 +61,30 @@ return function(Gold,Core,cfg)
             c.now=c.now+cfg.goldChargeSeconds+.001
             gold:update(c)
         end
+        function h:scale(shachiOnly)
+            local values={PhysicalDamage=shachiOnly and 0 or 10,ElementDamage=0,AngerDamage=5}
+            local function key(tag)return tag.TagName:match('([^.]+)$')end
+            local map={Contains=function(_,tag)return values[key(tag)]~=nil end,Find=function(_,tag)
+                return {get=function()return values[key(tag)] end,set=function(_,v)values[key(tag)]=v end}
+            end}
+            hooks[attack..'GetModifiedAttackData'].post(module,map)
+            return values.PhysicalDamage,values.AngerDamage
+        end
+        function h:settle(enemy,hp,shachi,cause)
+            local function entry(value) return {get=function()return value end} end
+            local payload={
+                DamageSource=module,TargetActor=enemy,DamageCause=cause,
+                GetClass=function()return {path='/Script/SGameAttributes.DamageTakenPayload'} end,
+                GetDamageSourceOwner=function()return bullet.BulletOwnerAvatar end,
+                GetDamageData=function()
+                    return {
+                        [entry({TagName='Damage.Damage.Target.GeneralDamage.Physical'})]=entry(hp),
+                        [entry({TagName='Damage.Damage.Target.AngerDamage'})]=entry(shachi),
+                    }
+                end,
+            }
+            hooks[taken].pre({GetAvatarActorFromActorInfo=function()return enemy end},{OptionalObject=payload})
+        end
         function h:hit(enemy,apply,shachiOnly,nested,customCause)
             local method=hooks[attack..(customCause and 'DealDamageCustom' or 'DealDamageToAvatar')]
             method.pre(module,enemy,nil,nil,customCause)
@@ -65,20 +92,15 @@ return function(Gold,Core,cfg)
                 local components={GetOwner=function()return enemy end}
                 hooks[attack..'TryAttack'].pre(module,components)
             end
-            local values={PhysicalDamage=shachiOnly and 0 or 10,ElementDamage=0,AngerDamage=5}
-            local function key(tag)return tag.TagName:match('([^.]+)$')end
-            local map={Contains=function(_,tag)return values[key(tag)]~=nil end,Find=function(_,tag)
-                return {get=function()return values[key(tag)] end,set=function(_,v)values[key(tag)]=v end}
-            end}
-            hooks[attack..'GetModifiedAttackData'].post(module,map)
+            local hp,shachi=self:scale(shachiOnly)
             if apply then
                 local a=enemy.AttributeSetBase
-                a.Health.CurrentValue=a.Health.CurrentValue-values.PhysicalDamage
-                a.Shachi.CurrentValue=a.Shachi.CurrentValue-values.AngerDamage
+                a.Health.CurrentValue=a.Health.CurrentValue-hp
+                a.Shachi.CurrentValue=a.Shachi.CurrentValue-shachi
             end
             if nested then hooks[attack..'TryAttack'].post(module,true) end
             method.post(module)
-            return values.PhysicalDamage,values.AngerDamage
+            return hp,shachi
         end
         function h:newLifetime()
             hooks[modulePath..'OnBulletReactivated'].post(module)
@@ -125,7 +147,8 @@ return function(Gold,Core,cfg)
     test('零结算不耗格，后续有效纯杀气扣费，持续、反弹和异源走原倍率',function()
         local h=setup('red_pending')
         h:charge();h.gold:guard(h.c,false)
-        eq(h:hit(h.target(),false),30);eq(h.state.energy,300);eq(h.state.reserved,0)
+        eq(h:hit(h.target(),false),30);eq(h.state.energy,300)
+        h.gold:update(h.c);eq(h.state.reserved,0)
         h.bullet.excluded=true
         eq(h:hit(h.target(),true),10);eq(h.state.energy,300)
         h.bullet.excluded=false
@@ -135,6 +158,37 @@ return function(Gold,Core,cfg)
         h.bullet.BulletOwnerAvatar=h.c.pawn
         local hp,shachi=h:hit(h.target(),true,true)
         eq(hp,0);eq(shachi,15);eq(h.state.energy,200)
+    end)
+    test('普通反射外层缺席时，敌方结算每段立即扣一格',function()
+        local h=setup('red_pending')
+        h:charge();h.gold:guard(h.c,false)
+        local enemy=h.target()
+        for i=1,3 do
+            local hp,shachi=h:scale(i==2)
+            eq(hp,i==2 and 0 or 30);eq(shachi,15)
+            eq(h.state.energy,400-100*i)
+            h:settle(enemy,hp,shachi)
+            eq(h.state.energy,300-100*i)
+            local other=h.target()
+            eq(h:scale(),30)
+            h:settle(other,30,15)
+            eq(h.state.energy,300-100*i)
+            h:newLifetime()
+        end
+        eq(h:scale(),10);eq(h.state.energy,0)
+    end)
+    test('晚于原生外层返回的结算仍扣一格，零伤和反弹不扣',function()
+        local h=setup('red_pending')
+        h:charge();h.gold:guard(h.c,false)
+        local enemy=h.target()
+        eq(h:hit(enemy,false),30)
+        h:settle(enemy,30,15,{TagName='Damage.Cause.Reflect'})
+        eq(h.state.energy,300)
+        h:settle(enemy,0,0)
+        eq(h.state.energy,300);eq(h.state.reserved,0)
+        eq(h:hit(enemy,false),30)
+        h:settle(enemy,30,15)
+        eq(h.state.energy,200);eq(h.state.reserved,0)
     end)
     return rows,count
 end

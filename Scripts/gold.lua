@@ -1,23 +1,38 @@
 local M={}
 local ATTACK='/Script/SGameCombatSystem.BulletAttackModule:'
 local MODULE='/Script/SGameCombatSystem.BulletModuleBase:'
-local CLASS='/Script/PBZCombatAsset.PBZ_BulletAttackModule'
+local ATTACK_CLASS='/Script/SGameCombatSystem.BulletAttackModule'
+local MODULE_CLASS='/Script/SGameCombatSystem.BulletModuleBase'
 local HAS_TAG='/Script/SGameCombatSystem.BulletInterface:HasMatchingTag'
 local DATA_HOLDER='/Script/SGameCombatSystem.BulletAttackDataHolder'
 local CAUSE=DATA_HOLDER..':GetDamageCause'
+local TAKEN='/PBZCombatAsset/Prototypes/Abilities/GA_CommonUtilitiesPassive.GA_CommonUtilitiesPassive_C:OnTaken'
+local PAYLOAD='/Script/SGameAttributes.DamageTakenPayload'
 local RESTART='/Game/PBZContent/Blueprint/BP_GameInstance.BP_GameInstance_C:EndPBZLoadingScreen'
 local damageTags={'Damage.Attack.Target.PhysicalDamage','Damage.Attack.Target.ElementDamage',
     'Damage.Attack.Target.AngerDamage'}
 local excludedTags={'Damage.Feature.ElementalConvert.FogTick','Damage.Feature.ElementalConvert.GroundTick'}
+local generalDamage='Damage.Damage.Target.GeneralDamage'
 
 function M.new(N,live,window,blue)
-    local s={hooks={},rows={},frames={},serial=0}
+    local s={hooks={},rows={},frames={},pending={},serial=0}
+    local function report(key,message)
+        local counts=s.diagnostics
+        counts[key]=(counts[key] or 0)+1
+        if counts[key]<=3 then N.log('GOLD '..message) end
+    end
+    local function release(row)
+        if row.state.generation==row.plan.generation then row.state:closeHit(row.id) end
+        if s.rows[row.address]==row then s.rows[row.address]=nil end
+        s.pending[row]=nil
+    end
     local function clearLedger()
         if s.state and s.state.generation==s.generation then
             for _,row in pairs(s.rows) do s.state:closeHit(row.id) end
         end
         s.rows={}
         s.frames={}
+        s.pending={}
         s.state=nil
         s.untilTime=nil
     end
@@ -66,6 +81,7 @@ function M.new(N,live,window,blue)
             self.state=state
             self.generation=state.generation
             self.untilTime=state.goldUntil
+            self.diagnostics={}
             N.log(('GOLD activated energy=%d duration=%g multiplier=x%g'):format(
                 state.energy,state.cfg.goldActiveSeconds,state.cfg.goldMultiplier))
         end
@@ -76,11 +92,18 @@ function M.new(N,live,window,blue)
             if not validScope(c,state) or state.generation~=self.generation then
                 self:clear()
             elseif c.now>=self.untilTime then
+                local remaining=state.mode=='gold' and state.energy or 0
                 state:advance(c.now)
                 clearLedger()
-                N.log('GOLD duration completed')
+                if remaining>0 then N.log('GOLD duration completed remaining='..remaining) end
             elseif state.mode~='gold' and state.reason~='gold spent' then
                 clearLedger()
+            else
+                -- Native damage settlement is synchronous. Unused previews and
+                -- zero-damage attempts must not reserve a slot into later ticks.
+                for row in pairs(self.pending) do
+                    if row.inFlight==0 then release(row) end
+                end
             end
         end
         state=self:activeState() or candidate()
@@ -101,7 +124,7 @@ function M.new(N,live,window,blue)
         if not row or not N.sameRef(row.bullet,bullet) then return end
         row.closed=true
         s.rows[address]=nil
-        if row.inFlight==0 then row.state:closeHit(row.id) end
+        if row.inFlight==0 then release(row) end
     end
     local function disallowedCause(value)
         if not value then return false end
@@ -118,21 +141,20 @@ function M.new(N,live,window,blue)
         local anger=shachi and shachi.CurrentValue
         if type(hp)=='number' then return hp,type(anger)=='number' and anger or nil end
     end
-    local function startHit(frame,module,target,cause)
+    local function prepare(module,cause,c)
         local state=s.state
-        if not state or not s.untilTime or not N.valid(target) or disallowedCause(cause) then return end
-        if N.path(module:GetClass())~=CLASS then return end
+        if not state or not s.untilTime or not N.valid(module) or disallowedCause(cause) then return end
+        if not module:IsA(s.attackClass) then return end
         local bullet=N.object(module.Bullet)
         if not N.valid(bullet) then return end
         local address=bullet:GetAddress()
         local row=s.rows[address]
         if not row and (state.mode~='gold' or state.goldLeft-state.reserved<=0) then return end
-        local c=N.context()
+        c=c or N.context()
         if not validScope(c,state) or c.now>=s.untilTime or state.generation~=s.generation then return end
         if state.mode=='gold' then state:advance(c.now) end
         local pawn=N.ref(c.pawn)
-        if N.sameRef(pawn,target) or not N.sameRef(N.ref(c.world),target:GetWorld())
-            or not N.sameRef(pawn,N.object(bullet.BulletOwnerAvatar)) then return end
+        if not N.sameRef(pawn,N.object(bullet.BulletOwnerAvatar)) then return end
         local ability=N.object(bullet.BulletSourceAbility)
         if not N.valid(ability) or type(ability.ActivationCount)~='number'
             or not N.sameRef(pawn,ability:GetAvatarActorFromActorInfo()) then return end
@@ -140,13 +162,10 @@ function M.new(N,live,window,blue)
         if not N.valid(data) then return end
         if s.system:DoesImplementInterface(data,s.dataHolder) and disallowedCause(s.getCause(data)) then return end
         for _,tag in ipairs(s.exclusions) do if s.hasTag(bullet,tag,false) then return end end
-        local hp,shachi=snapshot(target)
-        if not hp or hp<=0 then return end
         if row and (not N.sameRef(row.bullet,bullet) or not N.sameRef(row.ability,ability)
-            or not N.sameRef(row.data,data)) then
+            or row.activation~=ability.ActivationCount or not N.sameRef(row.data,data)) then
             if row.inFlight>0 then return end
-            row.state:closeHit(row.id)
-            s.rows[address]=nil
+            release(row)
             row=nil
         end
         if not row then
@@ -162,16 +181,35 @@ function M.new(N,live,window,blue)
             s.rows[address]=nil
             return
         end
+        row.plan=plan
+        if not plan.committed then s.pending[row]=true end
+        return row
+    end
+    local function startHit(frame,module,target,cause)
+        if not N.valid(target) then return end
+        local c=N.context()
+        if not c or N.sameRef(N.ref(c.pawn),target)
+            or not N.sameRef(N.ref(c.world),target:GetWorld()) then return end
+        local hp,shachi=snapshot(target)
+        if not hp or hp<=0 then return end
+        local row=prepare(module,cause,c)
+        if not row then return end
         row.inFlight=row.inFlight+1
         frame.row=row
-        frame.plan=plan
         frame.target=N.ref(target)
         frame.health=hp
         frame.shachi=shachi
     end
     function s:scale(module,output)
+        if not self.state then return end
         local frame=self.frames[#self.frames]
-        if not frame or not frame.plan or not N.sameRef(frame.module,module) then return end
+        if frame and not N.sameRef(frame.module,module) then frame=nil end
+        -- Native callers may bypass all three reflected wrappers. The attack
+        -- module still owns the bullet and its exact activation.
+        local row
+        if frame then row=frame.row
+        else row=prepare(module) end
+        if not row then return end
         local data=N.unwrap(output)
         local edits={}
         for i,tag in ipairs(self.damageKeys) do
@@ -179,11 +217,14 @@ function M.new(N,live,window,blue)
                 local ref=data:Find(tag)
                 local value=ref:get()
                 if type(value)=='number' and value>0 and value<math.huge then
-                    edits[#edits+1]={ref=ref,stock=value,scale=i==3 and frame.plan.shachi or frame.plan.hp}
+                    edits[#edits+1]={ref=ref,stock=value,scale=i==3 and row.plan.shachi or row.plan.hp}
                 end
             end
         end
-        if #edits==0 then return end
+        if #edits==0 then
+            if row.inFlight==0 and not row.scaled then release(row) end
+            return
+        end
         local ok,why=pcall(function()
             for _,edit in ipairs(edits) do edit.ref:set(edit.stock*edit.scale) end
         end)
@@ -191,7 +232,62 @@ function M.new(N,live,window,blue)
             for _,edit in ipairs(edits) do pcall(edit.ref.set,edit.ref,edit.stock) end
             error(why)
         end
-        frame.scaled=true
+        row.scaled=true
+        if frame then frame.scaled=true end
+        report('scaled',('damage scaled segment=%d activation=%d path=%s'):format(
+            row.id,row.activation,frame and frame.name or 'attack-data'))
+    end
+    local function confirm(row,hpLoss,shachiLoss)
+        if (hpLoss<=0 and shachiLoss<=0) or not row.state:confirmHit(row.id,true) then return end
+        s.pending[row]=nil
+        N.log(('GOLD damage confirmed segment=%d activation=%d energy=%d hp_loss=%g shachi_loss=%g'):format(
+            row.id,row.activation,row.state.energy,math.max(0,hpLoss),math.max(0,shachiLoss)))
+    end
+    local function taken(context,event)
+        local state=s.state
+        if not state or state.generation~=s.generation or state.mode~='gold' then return end
+        local payload=N.object(N.unwrap(event).OptionalObject)
+        if not N.valid(payload) or N.path(payload:GetClass())~=PAYLOAD then return end
+        local c=N.context()
+        if not validScope(c,state) or c.now>=s.untilTime then return end
+        local pawn=N.ref(c.pawn)
+        if not N.sameRef(pawn,N.object(payload:GetDamageSourceOwner())) then return end
+        local target=N.object(payload.TargetActor)
+        if not N.valid(target) or N.sameRef(pawn,target) or not N.sameRef(N.ref(c.world),target:GetWorld())
+            or not N.sameRef(N.ref(target),N.object(N.object(context):GetAvatarActorFromActorInfo()))
+            or disallowedCause(payload.DamageCause) then return end
+        local source=N.object(payload.DamageSource)
+        if not N.valid(source) then
+            report('unreadable','damage event has no readable source')
+            return
+        end
+        local bullet=source:IsA(s.moduleClass) and N.object(source.Bullet) or source
+        if not N.valid(bullet) then return end
+        local row=s.rows[bullet:GetAddress()]
+        if not row or not row.scaled then
+            report('unscaled','damage event without a scaled segment source='..tostring(N.path(source:GetClass())))
+            return
+        end
+        if row.plan.committed or not N.sameRef(row.bullet,bullet) then return end
+        local ability=N.object(bullet.BulletSourceAbility)
+        if not N.sameRef(row.ability,ability) or ability.ActivationCount~=row.activation then return end
+        local hp,shachi=0,0
+        for key,value in pairs(payload:GetDamageData()) do
+            local name=N.text(key:get().TagName)
+            local amount=value:get()
+            if type(amount)=='number' and amount>0 and amount<math.huge then
+                if name==generalDamage or name:sub(1,#generalDamage+1)==generalDamage..'.' then
+                    hp=hp+amount
+                elseif name=='Damage.Damage.Target.AngerDamage' or name=='Damage.Damage.Target.TrueShachiDamage' then
+                    shachi=shachi+amount
+                end
+            end
+        end
+        if hp>0 or shachi>0 then
+            confirm(row,hp,shachi)
+        elseif row.inFlight==0 then
+            release(row)
+        end
     end
     local function finishHit(frame)
         local row=frame.row
@@ -199,18 +295,14 @@ function M.new(N,live,window,blue)
         row.inFlight=row.inFlight-1
         local ok,err=pcall(function()
             local target=frame.scaled and N.resolve(frame.target)
-            if not target or frame.plan.committed then return end
+            if not target or row.plan.committed then return end
             local hp,shachi=snapshot(target)
             local hpLoss=hp and frame.health-hp or 0
             local shachiLoss=shachi and frame.shachi and frame.shachi-shachi or 0
-            if (hpLoss>0 or shachiLoss>0) and row.state:confirmHit(row.id,true) then
-                N.log(('GOLD damage confirmed segment=%d activation=%d energy=%d hp_loss=%g shachi_loss=%g'):format(
-                    row.id,row.activation,row.state.energy,math.max(0,hpLoss),math.max(0,shachiLoss)))
-            end
+            confirm(row,hpLoss,shachiLoss)
         end)
-        if row.inFlight==0 and (row.closed or not frame.plan.committed) then
-            row.state:closeHit(row.id)
-            if s.rows[row.address]==row then s.rows[row.address]=nil end
+        if row.inFlight==0 and (row.closed or not row.scaled) then
+            release(row)
         end
         if not ok then error(err) end
     end
@@ -219,6 +311,8 @@ function M.new(N,live,window,blue)
         self.hasTag=self.hasTag or N.find(HAS_TAG)
         self.getCause=self.getCause or N.find(CAUSE)
         self.dataHolder=self.dataHolder or N.find(DATA_HOLDER)
+        self.attackClass=self.attackClass or N.find(ATTACK_CLASS)
+        self.moduleClass=self.moduleClass or N.find(MODULE_CLASS)
         self.system=self.system or N.find('/Script/Engine.Default__KismetSystemLibrary')
         self.damageKeys=self.damageKeys or {readTag(damageTags[1]),readTag(damageTags[2]),readTag(damageTags[3])}
         self.exclusions=self.exclusions or {readTag(excludedTags[1]),readTag(excludedTags[2])}
@@ -244,12 +338,13 @@ function M.new(N,live,window,blue)
         local function lifespan(context)
             if not s.state then return end
             local module=N.object(context)
-            if N.path(module:GetClass())==CLASS then close(N.object(module.Bullet)) end
+            if N.valid(module) and module:IsA(s.attackClass) then close(N.object(module.Bullet)) end
         end
         local initialized=hook(MODULE..'OnBulletInitialized',true,noop,lifespan)
         local reactivated=hook(MODULE..'OnBulletReactivated',true,noop,lifespan)
         local deactivated=hook(MODULE..'OnBulletDeactivated',true,noop,lifespan)
         local restart=hook(RESTART,false,function()s:clear()end)
+        local settled=hook(TAKEN,false,taken)
         local data=hook(ATTACK..'GetModifiedAttackData',true,noop,function(context,output)
             s:scale(N.object(context),output)
         end)
@@ -272,10 +367,10 @@ function M.new(N,live,window,blue)
         local direct=damage('DealDamageToAvatar',false,false)
         local custom=damage('DealDamageCustom',false,true)
         local colliding=damage('TryAttack',true,false)
-        self.ready=initialized and reactivated and deactivated and restart and data
+        self.ready=initialized and reactivated and deactivated and restart and data and settled
             and direct and custom and colliding and self.getCause~=nil and self.hasTag~=nil
-            and self.dataHolder~=nil and self.system~=nil
-        if self.ready then N.log('GOLD damage transaction hooks registered') end
+            and self.dataHolder~=nil and self.attackClass~=nil and self.moduleClass~=nil and self.system~=nil
+        if self.ready then N.log('GOLD damage transaction hooks registered with enemy settlement') end
     end
     return s
 end
