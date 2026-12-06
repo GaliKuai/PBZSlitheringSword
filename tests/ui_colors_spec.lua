@@ -1,4 +1,4 @@
-return function(Colors,Hud,cfg)
+return function(Colors,Hud,cfg,Ink)
     local results,count={},0
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
     local function near(a,b)count=count+1;assert(math.abs(a-b)<.000000001,tostring(a)..' ~= '..tostring(b))end
@@ -54,6 +54,9 @@ return function(Colors,Hud,cfg)
                 function o:SetAnchors(v)self.anchors=v end
                 function o:SetPosition(v)self.position=v end
                 function o:SetSize(v)self.size=v end
+                function o:SetZOrder(v)self.z=v end
+                function o:SetClipping(v)self.clipping=v end
+                function o:SetBrushFromTexture(texture,match)self.texture=texture;self.matchSize=match end
                 function o:SetRenderShear(v)self.shear=v end
                 function o:SetColorAndOpacity(v)self.color=v end
                 function o:SetShadowColorAndOpacity()end
@@ -67,12 +70,14 @@ return function(Colors,Hud,cfg)
             end
             StaticConstructObject=function(class)return widget(class)end
             FName=function(s)return s end;FText=function(s)return s end;EObjectFlags={RF_Transient=1}
-            local lib={Create=function()return widget('user')end}
+            local imports=0
+            local lib={Create=function()return widget('user')end,
+                ImportFileAsTexture2D=function()imports=imports+1;return {valid=true}end}
             local N={find=function(path)return path:find('Default__',1,true)and lib or path end,
                 valid=function(o)return type(o)=='table'and o.valid==true end,log=function()end}
             local live=Colors.new('fixture',function()end,function()return 'OffsetX=999\nOffsetY=1\nSlant=0' end)
             local visible=1
-            local h=Hud.new(N,cfg,{read=function()return visible,'fixture'end},{},live)
+            local h=Hud.new(N,cfg,{read=function()return visible,'fixture'end},{},live,Ink)
             local c={alive=true,scope='world',pc={},now=1}
             local s={mode='purple',energy=150,charge=0,redOffer=function()end,blueOffer=function()end,goldHeld=function()return false end}
             h:update(c,s)
@@ -116,30 +121,36 @@ return function(Colors,Hud,cfg)
             eq(h.segments[1].fill.widget.opacity,live.values.purple.A)
             eq(h.segments[1].glow.widget.opacity,0)
             eq(h.segments[1].fill.widget.color.R,live.values.purple.R)
-            eq(h.segments[1].ink.widget.opacity,.375)
+            eq(h.segments[1].ink.widget.opacity,.5)
             local ink=h.segments[1].ink
             local objectsAtReady=#objects
-            eq(#ink.images,12)
-            local inkAtStart=ink.widget.opacity
+            eq(#ink.images,16);eq(imports,16)
+            eq(ink.slot.position.X,152-7);eq(ink.slot.position.Y,970-1080-7)
+            eq(ink.slot.z>h.segments[1].fill.slot.z,true)
+            eq(ink.widget.clipping,0)
+            local inkAtStart=ink.active
             c.now=c.now+.35;h:update(c,s)
-            eq(ink.widget.opacity<inkAtStart,true)
-            local pausedOpacity=ink.widget.opacity
-            h:update(c,s);eq(ink.widget.opacity,pausedOpacity);eq(#objects,objectsAtReady)
+            eq(ink.active~=inkAtStart,true)
+            local pausedIndex,pausedOpacity=ink.active,ink.frames[ink.active].opacity
+            h:update(c,s);eq(ink.active,pausedIndex);eq(ink.frames[ink.active].opacity,pausedOpacity)
+            eq(#objects,objectsAtReady);eq(imports,16)
             live.values.choiceFill.A=1;h:update(c,s)
             local difference=math.abs(h.segments[1].fill.widget.color.R-live.values.purple.R)
             eq(difference>0 and difference<=.08,true)
-            local oldOpacity=ink.images[1].opacity
+            local oldOpacity=ink.frames[ink.active].opacity
             h.lastColors=nil;h:update(c,s)
-            eq(ink.images[1].opacity,oldOpacity)
+            eq(ink.frames[ink.active].opacity,oldOpacity)
             live.values.choiceGlow.A=0;h:update(c,s);eq(ink.widget.opacity,0)
             live.values.choiceGlow.A=.5
             s.redOffer=function()end;h:update(c,s)
             eq(ink.widget.opacity,0);eq(h.readyAt,nil)
             s.blueOffer=function()return offer end;h:update(c,s)
-            eq(ink.widget.opacity,.375)
+            eq(ink.widget.opacity,.5)
             s.redOffer=function()end;s.mode='gold';live.values.GlowOpacity=50
             h:update(c,s);eq(h.segments[1].glow.widget.opacity,.5)
             eq(ink.widget.opacity,0);eq(h.readyAt,nil)
+            s.mode='purple';c.now=20;h:update(c,s)
+            c.now=1;h:update(c,s);eq(h.readyAt,1)
             eq(h.shadow.text,h.label.text)
             visible=0;h:update(c,s);eq(h.widget.opacity,0);eq(h.widget.visibility,2)
             c.scope='other';visible=1;h:update(c,s)

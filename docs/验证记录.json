@@ -1,12 +1,12 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.77-ink-ready",
+  "version": "0.2.78-ink-motion",
   "core": {
     "passed": true,
-    "scenarios": 194,
-    "assertions": 2893,
+    "scenarios": 198,
+    "assertions": 3277,
     "config_checks": 6,
-    "syntax_count": 25
+    "syntax_count": 26
   },
   "gui": {
     "passed": true,
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "紫条水墨蓄势提示离线验证通过，UMG笔触叠层的游戏内观感及游戏线程耗时待玩家验证",
+  "native_new_boundaries": "参考图16帧烟墨动画及失败回退离线通过，游戏内贴图导入、显示及游戏线程耗时待玩家验证",
   "installation": "见本轮交付回执",
   "menu": {
     "passed": true,

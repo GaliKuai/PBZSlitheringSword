@@ -1,0 +1,34 @@
+"""Validate shipped alpha masks, their loop and their manifest."""
+from pathlib import Path
+import hashlib
+import json
+
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+folder = ROOT / 'UI/Ink'
+manifest = json.loads((folder / 'manifest.json').read_text('utf-8'))
+assert manifest['frames'] == 16 and manifest['period'] == 2.4 and manifest['margin'] == 7
+frames = []
+for name, digest in manifest['files'].items():
+    path = folder / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, name
+    image = Image.open(path)
+    assert image.mode == 'RGBA' and image.size == tuple(manifest['size'])
+    data = np.array(image)
+    assert (data[:, :, :3] == 255).all(), 'black RGB would prevent tinting'
+    alpha = data[:, :, 3]
+    assert not alpha[[0, -1], :].any() and not alpha[:, [0, -1]].any(), 'clipped outer edge'
+    y, x = np.mgrid[:alpha.shape[0], :alpha.shape[1]]
+    wx = (x + .5) / alpha.shape[1] * ((245 - 12) / 3 + 14) - 7
+    wy = (y + .5) / alpha.shape[0] * (9.6 + 14) - 7
+    centre = (wx > 2.2) & (wx < (245 - 12) / 3 - 2.2) & (wy > 2.2) & (wy < 7.4)
+    assert not alpha[centre].any(), 'centre must remain transparent'
+    assert alpha.max() >= 180 and ((alpha > 0) & (alpha < 100)).sum() > 500
+    frames.append(alpha.astype(float))
+changes = [float(np.abs(frames[(i + 1) % 16] - frames[i]).mean()) for i in range(16)]
+assert min(changes) > .1 and max(changes) < np.median(changes) * 1.8, 'discontinuous loop seam'
+print(json.dumps(dict(passed=True, frames=16, size=manifest['size'],
+    loop_mean_alpha_changes=changes, decoded_bytes=16 * frames[0].size * 4,
+    native_import_tested=False), indent=2))

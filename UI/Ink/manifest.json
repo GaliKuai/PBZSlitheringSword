@@ -1,0 +1,28 @@
+{
+  "frames": 16,
+  "period": 2.4,
+  "size": [
+    367,
+    94
+  ],
+  "margin": 7,
+  "reference_sha256": "febc2752f6f134508742369e932824a90b26428b8b6d82579fb1ed53dba12bf6",
+  "files": {
+    "frame00.png": "84e1468630ed7a8c17d7c0ac1ccd3c462be9526f8ecb9566ab6c145ae86e38ff",
+    "frame01.png": "6bc3f4296d6a8fe3018a6a5db2259119b98c56de59e8c8dd3fb2c0072dda0db6",
+    "frame02.png": "40e0d9c81506348850e20b848293152c94f2ca0f5e6bded1baf82a3f6fa2a501",
+    "frame03.png": "752179708497a869c7d3051bad61410d9e297907cd6c6035f975c135d8a02a9f",
+    "frame04.png": "7520aca63fd0d57fcf22f372e7be0a0ab3cea40307364faa5940eaf5c7ffa47f",
+    "frame05.png": "6d1be4fa70c994f298fc2be76aeb4574d269ff3fa1da9a2d9c28ba0f4903bac8",
+    "frame06.png": "b915205d2d9fd8c5b88275c3cc492539996a2d313b5bd5db31677d99bdeab574",
+    "frame07.png": "9e6e2aa0a83fa9fb766d5674d1f98fb1fa2cb0d25c5ef9c17066524c335b024d",
+    "frame08.png": "aa406f67b28557b70aeb3ac6b46b11bc0a986ebefec445d27ac3f35ee7675f82",
+    "frame09.png": "714753f913976f57cfce534298f884aefdbb81ab8e7cb3dd51db01ad27f6269f",
+    "frame10.png": "18476a206c9412932b864170b23d06a462d5e4673cc3bc2214588277ec9d3772",
+    "frame11.png": "f72f5047f02e237de54bf3a06d274d429f88513aaefab54fdc62c21382511b0f",
+    "frame12.png": "6465ca34d20212507fa860c89c1e7ece87dcc2caf6229b7fff0c2f4974a53c33",
+    "frame13.png": "0c449c9697d82b00cd545875f7e7d1b673314485f24c4202cef5f67b9ed228f8",
+    "frame14.png": "75b405b3b64f75160e19ce731bfb2258901bdc7dd9e20e2aa1c9c56be1b2832e",
+    "frame15.png": "819d9f72c70534b7913845e7b37b9f066e49f152771c2a886263a220fdb0dfb0"
+  }
+}

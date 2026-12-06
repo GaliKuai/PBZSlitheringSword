@@ -1,7 +1,7 @@
 -- Owned viewport widget. No global widget/object enumeration.
 local M={}
 local OFFSET_X,OFFSET_Y,SLANT=152,970,-45
-function M.new(N,cfg,Visibility,Equipment,palette)
+function M.new(N,cfg,Visibility,Equipment,palette,Ink)
     local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
     if not Visibility then
         Visibility=dofile(dir..'hud_visibility.lua')
@@ -9,6 +9,7 @@ function M.new(N,cfg,Visibility,Equipment,palette)
     if not Equipment then
         Equipment=dofile(dir..'hud_equipment.lua')
     end
+    Ink=Ink or dofile(dir..'hud_ink.lua')
     local h={serial=0,segments={}}
     local function make(kind,outer,name)
         local o=StaticConstructObject(assert(N.find('/Script/UMG.'..kind)),outer,FName(name),EObjectFlags.RF_Transient)
@@ -24,13 +25,13 @@ function M.new(N,cfg,Visibility,Equipment,palette)
     end
     function h:remove()
         if N.valid(self.widget)then self.widget:RemoveFromParent()end
-        self.widget=nil;self.scope=nil;self.segments={};self.label=nil;self.labelSlot=nil;self.shadow=nil;self.lastColors=nil;self.lastLabel=nil;self.lastRedOffer=nil;self.readyAt=nil
+        self.widget=nil;self.scope=nil;self.segments={};self.label=nil;self.labelSlot=nil;self.shadow=nil;self.lastColors=nil;self.lastLabel=nil;self.lastRedOffer=nil;self.readyAt=nil;self.inkEffect=nil
     end
     function h:applyLayout()
         local width=(cfg.hudWidth-12)/3
         for i,layers in ipairs(self.segments)do
             for name,layer in pairs(layers)do
-                local border=(name=='outline'or name=='ink')and 1 or 0
+                local border=name=='ink'and Ink.margin or name=='outline'and 1 or 0
                 layer.slot:SetPosition({X=OFFSET_X+(i-1)*(width+6)-border,Y=OFFSET_Y-1080-border})
                 layer.widget:SetRenderShear({X=SLANT,Y=0})
             end
@@ -44,15 +45,17 @@ function M.new(N,cfg,Visibility,Equipment,palette)
         assert(N.valid(w));self.widget=w;self.scope=c.scope
         local tree=make('WidgetTree',w,'PBZSlitheringTree'..self.serial);w.WidgetTree=tree
         local canvas=make('CanvasPanel',tree,'Root');tree.RootWidget=canvas
+        canvas:SetClipping(0)
         local width=(cfg.hudWidth-12)/3
         for i=1,3 do
             local layers={}
-            for _,name in ipairs({'outline','base','glow','fill','gold','ink'})do
+            for z,name in ipairs({'outline','base','glow','fill','gold','ink'})do
                 local container=name=='outline'or name=='ink'
                 local image=make(container and'CanvasPanel'or'Image',tree,name..i)
                 local slot=canvas:AddChildToCanvas(image)
                 slot:SetAnchors({Minimum={X=0,Y=1},Maximum={X=0,Y=1}})
-                local border=container and 1 or 0
+                slot:SetZOrder(z-1)
+                local border=name=='ink'and Ink.margin or name=='outline'and 1 or 0
                 slot:SetSize({X=width+2*border,Y=cfg.hudHeight+2*border})
                 local images={image}
                 if name=='outline'then
@@ -71,37 +74,15 @@ function M.new(N,cfg,Visibility,Equipment,palette)
                         images[index]=stroke
                     end
                 elseif name=='ink'then
-                    -- Layer short, uneven strokes with faint wider edges to
-                    -- suggest dry brush and ink bleed around the hollow frame.
                     images={}
-                    local strokes={
-                        {x=.02,w=.24,y=-1.4,h=2.4,a=.12},
-                        {x=.34,w=.29,y=-1,h=1.8,a=.1},
-                        {x=.71,w=.25,y=-1.3,h=2.2,a=.12},
-                        {x=.08,w=.3,y=cfg.hudHeight+.4,h=2.1,a=.1},
-                        {x=.53,w=.37,y=cfg.hudHeight+.7,h=1.9,a=.12},
-                        {x=.01,w=.17,y=-.3,h=.8,a=.85},
-                        {x=.22,w=.3,y=-.1,h=.6,a=.65},
-                        {x=.56,w=.16,y=-.4,h=1,a=.9},
-                        {x=.78,w=.2,y=0,h=.6,a=.7},
-                        {x=.04,w=.22,y=cfg.hudHeight+1,h=.6,a=.6},
-                        {x=.32,w=.26,y=cfg.hudHeight+.9,h=.8,a=.9},
-                        {x=.64,w=.32,y=cfg.hudHeight+1.2,h=.5,a=.65},
-                    }
-                    for index,stroke in ipairs(strokes)do
-                        local brush=make('Image',tree,'Ink'..i..'Stroke'..index)
-                        local brushSlot=image:AddChildToCanvas(brush)
-                        brushSlot:SetPosition({X=stroke.x*(width+2),Y=stroke.y})
-                        brushSlot:SetSize({X=stroke.w*(width+2),Y=stroke.h})
-                        brush:SetRenderOpacity(stroke.a)
-                        images[index]=brush
-                    end
                     image:SetRenderOpacity(0)
                 end
                 layers[name]={widget=image,slot=slot,images=images}
             end
             self.segments[i]=layers
         end
+        self.inkEffect=Ink.new(N,dir)
+        self.inkEffect:attach(c,tree,self.segments,make,width,cfg.hudHeight)
         for _,name in ipairs({'shadow','label'})do
             local label=make('TextBlock',tree,'Energy'..name..self.serial);self[name]=label
             label.Font.Size=12
@@ -128,7 +109,7 @@ function M.new(N,cfg,Visibility,Equipment,palette)
         for _,layers in ipairs(self.segments)do
             paint(layers.outline,colors.outline)
             paint(layers.base,colors.base)
-            local inkColor=palette.rgb(mix(colors.purple,colors.choiceGlow,.4))
+            local inkColor=palette.rgb(mix(colors.purple,colors.choiceGlow,.35))
             for _,stroke in ipairs(layers.ink.images)do stroke:SetColorAndOpacity(inkColor)end
         end
         self.lastColors=colors
@@ -153,7 +134,9 @@ function M.new(N,cfg,Visibility,Equipment,palette)
         local blueOffer=s:blueOffer()
         local choice=redOffer or blueOffer
         local ready=choice and s.mode=='purple'
-        if ready then self.readyAt=self.readyAt or c.now else self.readyAt=nil end
+        if ready then
+            if not self.readyAt or c.now<self.readyAt then self.readyAt=c.now end
+        else self.readyAt=nil end
         if redOffer then
             text=blueOffer and 'B · 剑花如盾\n切刀 · 转蓝' or 'B · 剑花如盾'
         elseif blueOffer then
@@ -170,11 +153,7 @@ function M.new(N,cfg,Visibility,Equipment,palette)
         local goldGlow=s.mode=='gold' or s.charge>=1
         local glowColor={R=color.R,G=color.G,B=color.B,A=goldGlow and colors.GlowOpacity/100 or 0}
         local fillColor=ready and mix(color,colors.choiceFill,.08*colors.choiceFill.A) or color
-        local inkOpacity=0
-        if ready then
-            local elapsed=math.max(0,c.now-self.readyAt)
-            inkOpacity=colors.choiceGlow.A*(.55+.2*math.cos(elapsed*math.pi*2/1.4))
-        end
+        self.inkEffect:update(ready and c.now-self.readyAt or 0,ready and colors.choiceGlow.A or 0)
         local width=(cfg.hudWidth-12)/3
         for i,layers in ipairs(self.segments)do
             local fill=math.max(0,math.min(1,s.energy/100-i+1))
@@ -183,7 +162,6 @@ function M.new(N,cfg,Visibility,Equipment,palette)
             layers.gold.slot:SetSize({X=width*gold,Y=cfg.hudHeight});paint(layers.gold,colors.gold)
             layers.glow.slot:SetSize({X=width*fill,Y=cfg.hudHeight+4})
             paint(layers.glow,glowColor)
-            layers.ink.widget:SetRenderOpacity(inkOpacity)
         end
         if redOffer and alpha>0 and self.lastRedOffer~=redOffer then
             N.log('HUD red choice highlighted')

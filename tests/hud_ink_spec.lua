@@ -1,0 +1,99 @@
+return function(Ink)
+    local results,count={},0
+    local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
+    local function test(name,fn)local ok,why=pcall(fn);results[#results+1]={name=name,passed=ok,error=not ok and tostring(why)or nil}end
+    local function fixture(failAt,missingLib)
+        local imports,objects,logs={},{},{}
+        local function make(kind,tree,name)
+            local o={valid=true,children={},name=name};objects[#objects+1]=o
+            function o:SetVisibility(v)self.visibility=v end
+            function o:SetRenderOpacity(v)self.opacity=v end
+            function o:SetClipping(v)self.clipping=v end
+            function o:SetPosition(v)self.position=v end
+            function o:SetSize(v)self.size=v end
+            function o:SetBrushFromTexture(t,match)self.texture=t;self.match=match end
+            function o:AddChildToCanvas(child)
+                self.children[#self.children+1]=child
+                local slot=make('slot');child.slot=slot;return slot
+            end
+            return o
+        end
+        local lib={ImportFileAsTexture2D=function(_,pc,path)
+            imports[#imports+1]=path
+            if #imports==failAt then return {valid=false}end
+            return {valid=true,index=#imports}
+        end}
+        local n={valid=function(o)return o and o.valid==true end,
+            find=function(path)eq(path,'/Script/Engine.Default__KismetRenderingLibrary');if not missingLib then return lib end end,
+            log=function(message)logs[#logs+1]=message end}
+        local segments={}
+        for i=1,3 do segments[i]={ink={widget=make('CanvasPanel')}}end
+        local effect=Ink.new(n,'C:/fixture/Scripts/')
+        effect:attach({pc={}}, {},segments,make,77,9.6)
+        return effect,segments,imports,objects,logs
+    end
+    test('墨迹贴图由UMG持有且仅首次精确导入，无逐帧资源加载或控件创建',function()
+        local effect,segments,imports,objects=fixture()
+        eq(effect.textured,true);eq(#imports,16)
+        for index,path in ipairs(imports)do
+            eq(path,'C:/fixture/Scripts/../UI/Ink/frame'..string.format('%02d',index-1)..'.png')
+        end
+        local total=#objects
+        for _,segment in ipairs(segments)do
+            local layer=segment.ink
+            eq(#layer.widget.children,16)
+            for index,image in ipairs(layer.widget.children)do
+                eq(image.texture.index,index);eq(image.match,false)
+                eq(image.slot.position.X,0);eq(image.slot.position.Y,0)
+                eq(image.slot.size.X,91);eq(image.slot.size.Y,23.6)
+            end
+        end
+        for step=0,100 do effect:update(step*.05,.95)end
+        eq(#objects,total);eq(#imports,16)
+        for _,segment in ipairs(segments)do
+            local painted=0
+            for _,image in ipairs(segment.ink.frames)do
+                if image.visibility==4 then painted=painted+1 end
+            end
+            eq(painted,2)
+        end
+    end)
+    test('墨迹循环连续、各段错相、暂停静止且透明度关闭后隐藏',function()
+        local effect,segments=fixture()
+        effect:update(0,.6)
+        local first=segments[1].ink
+        eq(first.active,1);eq(first.frames[1].opacity,1)
+        eq(segments[2].ink.active~=first.active,true)
+        effect:update(Ink.period-1e-8,.6);eq(first.active,16)
+        effect:update(Ink.period,.6);eq(first.active,1)
+        effect:update(.43,.6)
+        local index,opacity=first.active,first.frames[first.active].opacity
+        effect:update(.43,.6);eq(first.active,index);eq(first.frames[index].opacity,opacity)
+        effect:update(.43,0);eq(first.widget.opacity,0)
+        effect:update(.43,.6);eq(first.widget.opacity,.6)
+        eq(first.frames[index].opacity,opacity)
+    end)
+    test('贴图库缺失只回退中空框，不中断HUD',function()
+        local effect,segments,imports,objects,logs=fixture(nil,true)
+        eq(effect.textured,false);eq(#imports,0);eq(#logs,1)
+        eq(logs[1]:find('failed',1,true)~=nil,true)
+        effect:update(.5,.9)
+        for _,segment in ipairs(segments)do
+            local ink=segment.ink
+            eq(ink.widget.opacity,.9);eq(#ink.images,4)
+            for _,image in ipairs(ink.images)do eq(image.slot.size.X==1.5 or image.slot.size.Y==1.5,true)end
+        end
+    end)
+    test('部分贴图导入失败时旧帧保持隐藏且不反复读取',function()
+        local effect,segments,imports,objects,logs=fixture(7)
+        eq(effect.textured,false);eq(#imports,7);eq(#logs,1)
+        local total=#objects
+        effect:update(0,1);effect:update(2,0);effect:update(3,1)
+        eq(#objects,total);eq(#imports,7)
+        for _,segment in ipairs(segments)do
+            eq(#segment.ink.images,10)
+            for index=1,6 do eq(segment.ink.images[index].visibility,2)end
+        end
+    end)
+    return results,count
+end
