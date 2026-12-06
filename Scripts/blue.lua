@@ -4,6 +4,12 @@ local MAIN='Weapon.Slot.Main'
 local PHASE='/MagCombatAbilities/Actions/GAAction_ActionPhase.GAAction_ActionPhase_C:Received_ActionBegin'
 local ATTACK_DATA='/Script/SGameCombatSystem.BulletAttackModule:GetModifiedAttackData'
 local BASE='/PBZCombatAsset/Prototypes/Abilities/Base/'
+local SWITCH_CLASSES={
+    BASE..'BP_SwitchAttack_Base.BP_SwitchAttack_Base_C',
+    BASE..'BP_SwitchAttack_SimpleAir_Base.BP_SwitchAttack_SimpleAir_Base_C',
+    '/PBZCombatAsset/Prototypes/Abilities/BP_SwitchAttack_Default.BP_SwitchAttack_Default_C',
+    '/PBZCombatAsset/ActorData/Players/Hun/Abilities/HeiMoShang/GA_Hun_HeiMoShang_SWT.GA_Hun_HeiMoShang_SWT_C',
+}
 local SWORD='/PBZCombatAsset/ActorData/Players/Hun/Weapon/SlitheringSword/Weapon_Hun_SlitheringSword.Weapon_Hun_SlitheringSword'
 local DAMAGE_TAGS={'Damage.Attack.Target.PhysicalDamage','Damage.Attack.Target.ElementDamage','Damage.Attack.Target.AngerDamage'}
 
@@ -20,17 +26,43 @@ function M.new(N,window)
     local function own(c,binding)
         return c and c.alive and c.scope==binding.scope and binding.state.generation==binding.generation
     end
-    local function advance(c)
+    local rememberSwitch
+    local function finishSwitch(binding,now)
+        local cast=binding.switchCast
+        binding.switchCast=nil
+        local state=binding.state
+        state:advance(now)
+        state.blueSwitchCasting=nil
+        if state.mode=='blue_pending' then
+            N.log(('BLUE switch attack ended activation=%d pending_seconds=%g'):format(cast.activation,state.pending))
+        end
+    end
+    local function advance(c,candidate,readMontage)
         local binding=s.binding
         if not binding then return end
         local state=binding.state
         if not own(c,binding) or c.now<state.now then
-            state:clearColor('blue player scope changed')
+            if state.generation==binding.generation then state:clearColor('blue player scope changed') end
             s.binding=nil
             return
         end
+        if state.mode=='blue_pending' then
+            if readMontage then
+                local montage=c.asc.LocalAnimMontageInfo
+                candidate=montage and N.object(montage.AnimatingAbility)
+            end
+            local cast=binding.switchCast
+            if cast then
+                local ability=N.resolve(cast.ability)
+                if not ability or not ability.bIsActive or ability.ActivationCount~=cast.activation then
+                    finishSwitch(binding,c.now)
+                end
+            elseif candidate and not binding.switchObserved then
+                rememberSwitch(c,binding,candidate)
+            end
+        end
         state:advance(c.now)
-        if state.mode=='blue_pending' or state.mode=='blue_active' then return binding end
+        if state.mode=='blue_pending' or state.mode=='blue_active' then return binding,candidate end
         s.binding=nil
         N.log('BLUE ended reason='..tostring(state.reason))
     end
@@ -117,6 +149,30 @@ function M.new(N,window)
         end
         return switch and 'switch' or 'attack'
     end
+    rememberSwitch=function(c,binding,ability)
+        if not N.valid(ability) or not ability.bIsActive or attackKind(c,binding,ability)~='switch' then return end
+        local ref=N.ref(ability)
+        if not ref then return end
+        binding.switchObserved=true
+        binding.switchCast={ability=ref,activation=ability.ActivationCount}
+        binding.state.blueSwitchCasting=true
+        binding.state.pending=binding.state.cfg.pendingSeconds
+        N.log('BLUE switch attack started activation='..ability.ActivationCount..' move='..N.path(ability:GetClass()))
+    end
+    local function switchAttackStarted(context)
+        local binding=s.binding
+        if not binding or binding.state.mode~='blue_pending' or binding.switchObserved then return end
+        advance(N.context(),N.object(context))
+    end
+    local function switchAttackEnded(context)
+        local binding=s.binding
+        local cast=binding and binding.switchCast
+        if not cast then return end
+        local ability=N.object(context)
+        if not N.sameRef(cast.ability,ability) or ability.ActivationCount~=cast.activation then return end
+        local c=N.context()
+        if own(c,binding) and c.now>=binding.state.now then finishSwitch(binding,c.now) end
+    end
     local function observe(c,binding,ability,expectedTimeline)
         if binding.state.mode~='blue_pending' or not N.valid(ability) or not ability.bIsActive
             or attackKind(c,binding,ability)~='attack' then return end
@@ -127,6 +183,7 @@ function M.new(N,window)
         local name=N.text(timeline:GetFName())
         if name=='Failed' or name:match('^Failed_%d+$') then return end
         if binding.state:attack(binding.config.path,false,true) then
+            binding.switchCast=nil
             N.log('BLUE first attack activation='..ability.ActivationCount..' move='..N.path(ability:GetClass())..
                 ' drain_seconds='..binding.state.cfg.blueDrainSeconds)
         end
@@ -134,9 +191,11 @@ function M.new(N,window)
     local function phase(context)
         if not s.binding or s.binding.state.mode~='blue_pending' then return end
         local c=N.context()
-        local binding=advance(c)
         local action=N.object(context)
-        if binding and N.valid(action) then observe(c,binding,action:GetAbility(),action:GetTimeline()) end
+        if not N.valid(action) then return end
+        local ability=action:GetAbility()
+        local binding=advance(c,ability)
+        if binding then observe(c,binding,ability,action:GetTimeline()) end
     end
     local function damage(context,output)
         local binding=s.binding
@@ -145,9 +204,10 @@ function M.new(N,window)
         local bullet=N.object(module.Bullet)
         if not N.valid(bullet) then return end
         local c=N.context()
-        binding=advance(c)
-        if not binding or not N.sameRef(N.ref(c.pawn),N.object(bullet.BulletOwnerAvatar)) then return end
+        if not own(c,binding) or not N.sameRef(N.ref(c.pawn),N.object(bullet.BulletOwnerAvatar)) then return end
         local ability=N.object(bullet.BulletSourceAbility)
+        binding=advance(c,ability)
+        if not binding then return end
         local kind=attackKind(c,binding,ability)
         if not kind then return end
         -- A hit may reach native calculation in the same frame as the first action.
@@ -174,10 +234,9 @@ function M.new(N,window)
         end
     end
     function s:update(c)
-        local binding=advance(c)
+        local binding,ability=advance(c,nil,true)
         if not binding or binding.state.mode~='blue_pending' then return end
-        local montage=c.asc.LocalAnimMontageInfo
-        if montage then observe(c,binding,N.object(montage.AnimatingAbility)) end
+        if ability then observe(c,binding,ability) end
     end
     function s:activeState()
         return self.binding and self.binding.state
@@ -209,8 +268,8 @@ function M.new(N,window)
         end
         self.errors=self.errors or {}
         mainTag=mainTag or {TagName=FName(MAIN)}
-        self.groundSwitch=self.groundSwitch or N.find(BASE..'BP_SwitchAttack_Base.BP_SwitchAttack_Base_C')
-        self.airSwitch=self.airSwitch or N.find(BASE..'BP_SwitchAttack_SimpleAir_Base.BP_SwitchAttack_SimpleAir_Base_C')
+        self.groundSwitch=self.groundSwitch or N.find(SWITCH_CLASSES[1])
+        self.airSwitch=self.airSwitch or N.find(SWITCH_CLASSES[2])
         local switching=hook(WEAPONS..'SetCurrentWeapon',true,switchBefore,switchAfter)
         local replacement=hook(WEAPONS..'SetSlotWeapon',true,nil,replaced)
         hook(WEAPONS..'OnRestarted',true,nil,function(context)
@@ -218,6 +277,10 @@ function M.new(N,window)
         end)
         local phaseReady=hook(PHASE,false,phase)
         local damageReady=hook(ATTACK_DATA,true,nil,damage)
+        for _,class in ipairs(SWITCH_CLASSES) do
+            hook(class..':K2_ActivateAbility',false,switchAttackStarted)
+            hook(class..':K2_OnEndAbility',false,switchAttackEnded)
+        end
         window.blueReady=switching and replacement and phaseReady and damageReady
         if window.blueReady and not self.ready then
             self.ready=true

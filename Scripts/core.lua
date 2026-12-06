@@ -15,7 +15,7 @@ function M.new(config)
         self.generation=self.generation+1;self.scope=scope;self.reason=reason
         self.mode='purple';self.energy=0;self:resetStanceInput()
         self.counter=nil;self.window=nil;self.selection=nil;self.pursuitPayment=nil;self.protected=false
-        self.charge=0;self.pending=0;self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil
+        self.charge=0;self.pending=0;self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.blueSwitchCasting=nil
         self.awards={};self.awardQueue={};self.groups={};self.groupCount=0;self.reserved=0
         self.executions={};self.now=0
     end
@@ -117,6 +117,7 @@ function M.new(config)
         self.window=nil
         self.mode='blue_pending'
         self.pending=self.cfg.pendingSeconds
+        self.blueSwitchCasting=nil
         self.charge=0
         self.boundWeapon=weapon
         return true
@@ -170,7 +171,7 @@ function M.new(config)
         if down then self.rawLB=true else self:resetStanceInput() end
         if not down and self.goldRuntimeReady~=false and pending(self)and self.energy>=300 and self.charge>=1 then
             self.mode='gold';self.goldLeft=3;self.goldUntil=self.now+self.cfg.goldActiveSeconds
-            self.energy=300;self.charge=0;self.pending=0;self.boundWeapon=nil
+            self.energy=300;self.charge=0;self.pending=0;self.boundWeapon=nil;self.blueSwitchCasting=nil
         end
     end
     function s:attack(weapon,isSwitch,eligible)
@@ -181,7 +182,7 @@ function M.new(config)
             if self.mode=='red_pending'and weapon=='SlitheringSword'then self.mode='red_active'
             elseif self.mode=='blue_pending'and weapon==self.boundWeapon then self.mode='blue_active'
             else return false end
-            self.charge=0;self.pending=0;return true
+            self.charge=0;self.pending=0;self.blueSwitchCasting=nil;return true
         end
         return false
     end
@@ -193,7 +194,7 @@ function M.new(config)
     end
     function s:clearColor(reason)
         self.mode='purple';self.energy=0;self.charge=0;self.pending=0
-        self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.reason=reason
+        self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.reason=reason;self.blueSwitchCasting=nil
     end
     function s:execution(id,keepStance)
         if not keepStance then self:interruptStance('core_execution',id) end
@@ -256,7 +257,7 @@ function M.new(config)
             if self.goldRuntimeReady~=false and self.rawLB and self.energy>=300 then self.charge=math.min(1,self.charge+dt/self.cfg.goldChargeSeconds)
             else
                 self.charge=math.max(0,self.charge-dt/self.cfg.goldRecedeSeconds)
-                self.pending=math.max(0,self.pending-dt)
+                if not self.blueSwitchCasting then self.pending=math.max(0,self.pending-dt) end
                 if self.pending==0 then
                     self.reason=self.mode=='red_pending' and 'red pending timeout' or 'blue pending timeout'
                     self.mode='purple';self.charge=0;self.boundWeapon=nil

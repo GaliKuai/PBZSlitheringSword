@@ -13,6 +13,7 @@ return function(Blue,Core,cfg)
         local WEAPONS='/Script/SGameCombatSystem.CharacterWeaponsComponent:'
         local PHASE='/MagCombatAbilities/Actions/GAAction_ActionPhase.GAAction_ActionPhase_C:Received_ActionBegin'
         local DAMAGE='/Script/SGameCombatSystem.BulletAttackModule:GetModifiedAttackData'
+        local SWT='/PBZCombatAsset/ActorData/Players/Hun/Abilities/HeiMoShang/GA_Hun_HeiMoShang_SWT.GA_Hun_HeiMoShang_SWT_C:'
         local MAIN={TagName='Weapon.Slot.Main'}
         local sword={path='/PBZCombatAsset/ActorData/Players/Hun/Weapon/SlitheringSword/Weapon_Hun_SlitheringSword.Weapon_Hun_SlitheringSword'}
         local other={path='Other'}
@@ -48,7 +49,9 @@ return function(Blue,Core,cfg)
             sameRef=function(r,o)return r~=nil and r.object==o end,
             text=function(x)return x end,context=function()return c end,
             log=function(line)h.logs[#h.logs+1]=line end,
-            find=function(path)return{GetFunctionFlags=function()return path==PHASE and 0 or 0x400 end}end,
+            find=function(path)return{GetFunctionFlags=function()
+                return (path==PHASE or path:find(':K2_',1,true)) and 0 or 0x400
+            end}end,
         }
         local blue=Blue.new(n,w);blue:install()
         eq(blue.ready,true)
@@ -77,6 +80,9 @@ return function(Blue,Core,cfg)
         end
         function h:phase(a,timeline)
             self.hooks[PHASE].pre({GetAbility=function()return a end,GetTimeline=function()return timeline or a.timeline end})
+        end
+        function h:nativeSwitchEvent(event,a)
+            self.hooks[SWT..event].pre(a)
         end
         function h:damage(a,owner)
             local values={PhysicalDamage=10,ElementDamage=6,AngerDamage=3,Other=8}
@@ -126,6 +132,34 @@ return function(Blue,Core,cfg)
         eq(h.state.energy,150)
         h.c.now=h.c.now+cfg.blueDrainSeconds;h.blue:update(h.c)
         eq(h.state.mode,'purple');eq(h.state.energy,0);eq(h:damage(h.attack).PhysicalDamage,10)
+    end)
+    test('切手技超过一秒，结束后才开始完整待启动窗口',function()
+        local h=setup();h:change(1,1,true)
+        h.c.now=1.4
+        h:nativeSwitchEvent('K2_ActivateAbility',h.switch)
+        h.c.now=3;h.blue:update(h.c)
+        eq(h.state.mode,'blue_pending');eq(h.state.energy,300);eq(h.state.pending,cfg.pendingSeconds)
+        eq(h:damage(h.switch).PhysicalDamage,20)
+        h:nativeSwitchEvent('K2_OnEndAbility',h.wrong)
+        h.c.now=4;h.blue:update(h.c)
+        eq(h.state.pending,cfg.pendingSeconds)
+        h:nativeSwitchEvent('K2_OnEndAbility',h.switch)
+        h.c.now=4.9;h.blue:update(h.c)
+        eq(h.state.mode,'blue_pending')
+        h.c.now=5.01;h.blue:update(h.c)
+        eq(h.state.mode,'purple');eq(h.state.energy,300)
+    end)
+    test('蒙太奇交接兼容取消，预输入普通攻击直接进入蓝色衰减',function()
+        local h=setup();h:change(1,1,true)
+        h.c.asc.LocalAnimMontageInfo.AnimatingAbility=h.switch
+        h.blue:update(h.c)
+        h.c.now=3
+        h.switch.bIsActive=false
+        h:phase(h.attack)
+        eq(h.state.mode,'blue_active');eq(h.state.energy,300)
+        h:nativeSwitchEvent('K2_OnEndAbility',h.switch)
+        eq(h:damage(h.attack).PhysicalDamage,20)
+        h.c.now=4;h.blue:update(h.c);eq(h.state.energy,275)
     end)
     test('正常起手、蒙太奇备用、待启动超时与换装清理',function()
         local h=setup();h:change(1,1,true)
