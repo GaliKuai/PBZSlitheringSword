@@ -6,6 +6,8 @@ return function(Q)
     local HOLD='/PBZInput/InputActions/IA_ShachiAbility_Hold.IA_ShachiAbility_Hold'
     local CAN='/PBZCombatAsset/Prototypes/Abilities/Base/BP_ShachiAbility_Base.BP_ShachiAbility_Base_C:K2_CanActivateAbility'
     local EVENT='/Script/SGameInputSystem.AbilityInputUtils:TryActivateAbilitiesByTagAndInput'
+    local CLASS_EVENT='/Script/SGameInputSystem.AbilityInputUtils:TryActivateAbilityByClassAndInput'
+    local EXEC_CAN='/SGameExecution/GA/GA_PerformExecutionBase.GA_PerformExecutionBase_C:K2_CanActivateAbility'
     local function setup()
         local serial=0
         local function object(path,fields)
@@ -20,9 +22,13 @@ return function(Q)
         local n={context=function()return c end,pursuit={},log=function()end,
             valid=function(o)return type(o)=='table'and type(o.IsValid)=='function'and o:IsValid()end,
             path=function(o)return o and o.path end,object=function(o)return o end,unwrap=function(o)return o end,
+            text=function(value)return value end,
             ref=function(o)return {object=o}end,resolve=function(r)return r and(r.object or r)end,
             validTarget=function()return flags.target end}
-        local component=object('Input',{IsHolding=function(_,action)eq(action,held);return flags.down end})
+        local component=object('Input',{IsHolding=function(_,action)
+            if action==input then return flags.press==true end
+            eq(action,held);return flags.down
+        end})
         local lib=object('InputLib',{GetSGameInputComponent=function(_,actor)eq(actor,pawn);return component end})
         local game=object('Gameplay',{IsGamePaused=function()return flags.paused end})
         n.find=function(path)
@@ -30,7 +36,7 @@ return function(Q)
             if path==HOLD then return held end
             if path=='/Script/SGameInputSystem.Default__SGameInputUtils'then return lib end
             if path=='/Script/Engine.Default__GameplayStatics'then return game end
-            return object(path,{GetFunctionFlags=function()return path==EVENT and 0x400 or 0 end})
+            return object(path,{GetFunctionFlags=function()return path:find('AbilityInputUtils:',1,true) and 0x400 or 0 end})
         end
         local ui={removals=0,updates=0,remove=function(self)self.removals=self.removals+1 end,
             update=function(self,_,_,action)eq(action,input);self.updates=self.updates+1;return flags.shown end}
@@ -46,7 +52,10 @@ return function(Q)
     end
     test('影之武装原生事件选择一次，只拦本地普通武装技',function()
         local q,n,w,ui,c,f,h,input,a,obj=setup();q:update(c);eq(q.visible,true)
-        eq(h['/SGameExecution/GA/GA_PerformExecutionBase.GA_PerformExecutionBase_C:K2_CanActivateAbility'],nil)
+        local selector=obj('ExecutionSelector',{Channel='Execution'})
+        eq(h[EXEC_CAN].pre(selector,{AvatarActor=c.pawn}),nil)
+        selector.Channel='ShachiWeapon'
+        eq(h[EXEC_CAN].pre(selector,{AvatarActor=c.pawn}),false)
         eq(h[CAN].pre(a,{AvatarActor=obj('OtherPlayer')}),nil)
         local cdo=obj('Default__OrdinaryShadowArm',{GetAvatarActorFromActorInfo=function()return nil end})
         eq(h[CAN].pre(cdo,{AvatarActor=c.pawn}),false)
@@ -55,6 +64,20 @@ return function(Q)
         h[EVENT].pre({},c.asc,input);eq(w.choices,1)
         eq(h[CAN].pre(a),false)
         n.pursuit.pending=nil;eq(h[CAN].pre(a),nil)
+    end)
+    test('武装资格检查当帧收到短按，先选追击且重复原生分发只处理一次',function()
+        local q,n,w,ui,c,f,h,input,a,obj=setup();q:update(c)
+        local selector=obj('ShadowArmExecutionSelector',{Channel='ShachiWeapon'})
+        eq(h[EXEC_CAN].pre(selector,{AvatarActor=c.pawn}),false);eq(w.choices,0)
+        f.press=true
+        eq(h[EXEC_CAN].pre(selector,{AvatarActor=c.pawn}),false);eq(w.choices,1);eq(q.visible,false)
+        f.press=false
+        h[CLASS_EVENT].pre({},c.asc,input);eq(w.choices,1)
+    end)
+    test('按类分发的武装输入与按标签重复分发只处理一次',function()
+        local q,n,w,ui,c,f,h,input=setup();q:update(c)
+        h[CLASS_EVENT].pre({},c.asc,input);eq(w.choices,1)
+        h[EVENT].pre({},c.asc,input);eq(w.choices,1)
     end)
     test('已按住追击键不自动选，必须松开后重新点按',function()
         local q,n,w,ui,c,f,h,input=setup();f.down=true;q:update(c);q:update(c)
@@ -108,7 +131,7 @@ return function(Q)
         end
         q:update(c);eq(q.visible,false);eq(ui.updates,0)
         c.now=1.5;q:update(c);eq(q.visible,true)
-        h[EVENT].pre({},c.asc,input);eq(offer.buffered,true);eq(q.visible,false)
+        h[CLASS_EVENT].pre({},c.asc,input);eq(offer.buffered,true);eq(q.visible,false)
         eq(h[CAN].pre(a),false)
         q:update(c);eq(w.interruptRequested,true);eq(w.choices,0)
         h[EVENT].pre({},c.asc,input);eq(w.choices,0)

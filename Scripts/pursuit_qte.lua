@@ -4,6 +4,10 @@ local M={}
 local INPUT='/PBZInput/InputActions/IA_ShachiAbility.IA_ShachiAbility'
 local HOLD='/PBZInput/InputActions/IA_ShachiAbility_Hold.IA_ShachiAbility_Hold'
 local CAN='/PBZCombatAsset/Prototypes/Abilities/Base/BP_ShachiAbility_Base.BP_ShachiAbility_Base_C:K2_CanActivateAbility'
+local EXECUTION_CAN='/SGameExecution/GA/GA_PerformExecutionBase.GA_PerformExecutionBase_C:K2_CanActivateAbility'
+local INPUT_UTILS='/Script/SGameInputSystem.AbilityInputUtils:'
+local INPUT_EVENTS={'TryActivateAbilitiesByTagAndInput','TryActivateAbilityByTagAndInput',
+    'TryActivateAbilityByClassAndInput','TryActivateAbilityByClassAndInputWithEvent'}
 function M.new(N,window,UI)
     local s={hooks={},callbacks={},down=false}
     local function same(a,b)return N.valid(a)and N.valid(b)and a:GetAddress()==b:GetAddress()and N.path(a)==N.path(b)end
@@ -32,6 +36,17 @@ function M.new(N,window,UI)
         if accepted then UI:remove();self.visible=false;N.log('QTE original input accepted source='..source)end
         return accepted==true
     end
+    local function readPress(component)
+        local press=N.resolve(s.input)
+        local hold=N.resolve(s.heldInput)
+        return (press and component:IsHolding(press)==true) or (hold and component:IsHolding(hold)==true) or false
+    end
+    local function receive(c,source)
+        if s.down or not s.visible or not s.window or s:active(c)~=s.window then return false end
+        s.down=true
+        s.claimScope=c.scope
+        return s:choose(c,source)
+    end
     local function hook(path,pre,post,native)
         if s.hooks[path]then return true end
         local f=N.find(path);if not f then return false end
@@ -50,7 +65,7 @@ function M.new(N,window,UI)
     function s:install()
         -- Ordinary Shadow Arm activations share this base. The pursuit
         -- execution is on a separate inheritance chain.
-        local gate=hook(CAN,function(context,actorInfo)
+        local function gateInput(context,actorInfo,selector)
             local ownsPrompt=s.visible or s.window and s.window.buffered
             if not ownsPrompt and not s.queued and not N.pursuit.pending then return end
             local c=N.context();if not c then return end
@@ -59,25 +74,33 @@ function M.new(N,window,UI)
             if not owns then return end
             local a=N.object(context)
             if not N.valid(a)then return end
+            if selector then
+                local channel=a.Channel
+                if not channel or N.text(channel)~='ShachiWeapon' then return end
+            end
             local read,avatar=pcall(function()return N.object(N.unwrap(actorInfo).AvatarActor)end)
             if not read then avatar=nil end
             if not N.valid(avatar)then avatar=a:GetAvatarActorFromActorInfo()end
             if not same(avatar,c.pawn)then return end
+            local component=N.resolve(s.inputComponent)
+            if s.visible and s.scope==c.scope and N.valid(component) and readPress(component) then
+                receive(c,'native Shadow Arm activation check')
+            end
             if s.gatedWindow~=s.window then
                 s.gatedWindow=s.window
-                N.log('QTE blocked ordinary Shadow Arm for the local pursuit')
+                N.log('QTE rejected native Shadow Arm eligibility for the local pursuit')
             end
             return false
-        end,nil,false)
-        local path='/Script/SGameInputSystem.AbilityInputUtils:TryActivateAbilitiesByTagAndInput'
-        hook(path,function(_,asc,input)
-            if window.armed and s.visible then
-                local c=N.context();local action=N.object(input)
-                if c and not s.down and same(N.object(asc),c.asc)and N.path(action)==INPUT and s:active(c)then
-                    s.claimScope=c.scope;s:choose(c,'native action event')
-                end
-            end
-        end,function()end,true)
+        end
+        local gate=hook(CAN,gateInput,nil,false)
+        hook(EXECUTION_CAN,function(context,actorInfo) return gateInput(context,actorInfo,true) end,nil,false)
+        for _,name in ipairs(INPUT_EVENTS) do
+            hook(INPUT_UTILS..name,function(_,asc,input)
+                if not s.visible or s.down or N.path(N.object(input))~=INPUT then return end
+                local c=N.context()
+                if c and same(N.object(asc),c.asc)then receive(c,'native action '..name) end
+            end,function()end,true)
+        end
         return gate
     end
     function s:update(c)
@@ -94,7 +117,8 @@ function M.new(N,window,UI)
             UI:remove();self.visible=false;self.window=nil;self.down=false;return
         end
         if self.scope~=c.scope then
-            self.scope=c.scope;self.input=nil;self.heldInput=nil;self.window=nil;self.down=false;self.claimScope=nil
+            self.scope=c.scope;self.input=nil;self.heldInput=nil;self.inputComponent=nil
+            self.window=nil;self.down=false;self.claimScope=nil
         end
         self.paused=assert(N.find('/Script/Engine.Default__GameplayStatics')):IsGamePaused(c.pawn)
         local w=self:active(c)
@@ -115,15 +139,13 @@ function M.new(N,window,UI)
         if not heldInput then heldInput=resolveAction(HOLD);self.heldInput=N.ref(heldInput)end
         local component=assert(N.find('/Script/SGameInputSystem.Default__SGameInputUtils')):GetSGameInputComponent(c.pawn)
         assert(N.valid(component),'native input component unavailable')
-        local down=component:IsHolding(heldInput)==true
+        self.inputComponent=N.ref(component)
+        local down=readPress(component)
         -- A press held before the choice window opens is not a new choice.
         local fresh=self.window~=w
         if fresh then self.window=w;self.down=down;self.claimScope=c.scope;self.gatedWindow=nil end
         self.visible=UI:update(c,w,input,self.paused)==true
-        -- Known-action getter fallback also covers native C++ input dispatch
-        -- that bypasses reflection. The companion action remains triggered
-        -- for the key's lifetime, while the press action can last one frame.
-        if not fresh and down and not self.down then self:choose(c,'native action rising edge')end
+        if not fresh and down then receive(c,'native action rising edge') end
         self.down=down
     end
     function s:fail(c,why)
