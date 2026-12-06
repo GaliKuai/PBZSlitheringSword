@@ -7,7 +7,7 @@
   "noEdgeCounterMultiplier": 2.0,
   "choiceSeconds": 1.0,
   "pursuitSeconds": 1.0,
-  "pendingSeconds": 1.0,
+  "pendingSeconds": 2.0,
   "bluePendingSeconds": 2.0,
   "goldChargeSeconds": 0.6,
   "goldRecedeSeconds": 0.2,
