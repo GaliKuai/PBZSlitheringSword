@@ -195,8 +195,25 @@ function M.new(N,live,window,blue)
         row.plan=plan
         return row
     end
-    local function readChannel(data,tag)
-        if data:Contains(tag) then return N.unwrap(data:Find(tag)) end
+    local function forEachDamageChannel(data,visit)
+        data=N.unwrap(data)
+        local function collect(key,value)
+            key=N.unwrap(key)
+            local name=type(key)=='string' and key or key and key.TagName and N.text(key.TagName)
+            if name then visit(name,N.unwrap(value)) end
+        end
+        if type(data.ForEach)=='function' then
+            data:ForEach(collect)
+        else
+            for key,value in pairs(data) do collect(key,value) end
+        end
+    end
+    local function channels(data)
+        local values={}
+        forEachDamageChannel(data,function(name,value)
+            if s.attackChannel[name] then values[name]=value end
+        end)
+        return values
     end
     local function equalValue(actual,expected)
         return type(actual)=='number' and math.abs(actual-expected)<=math.max(.001,math.abs(expected)*.00001)
@@ -208,22 +225,25 @@ function M.new(N,live,window,blue)
             return
         end
         row.attempt=nil
-        local data=payload:GetModifiedAttackData()
+        local data=channels(payload:GetModifiedAttackData())
         local edits={}
-        for i,tag in ipairs(s.damageKeys) do
-            local value=readChannel(data,tag)
+        for i,name in ipairs(damageTags) do
+            local value=data[name]
             if type(value)=='number' and value>0 and value<math.huge then
                 local multiplier=i==3 and row.plan.shachi or row.plan.hp
-                edits[#edits+1]={tag=tag,multiplier=multiplier,expected=value*multiplier}
+                edits[#edits+1]={name=name,tag=s.damageKeys[i],multiplier=multiplier,expected=value*multiplier}
             end
         end
-        if #edits==0 then return end
+        if #edits==0 then
+            report('noChannels','native attack calculation returned no positive supported channel move='..tostring(row.move))
+            return
+        end
         for _,edit in ipairs(edits) do payload:ApplyModify(edit.tag,1,edit.multiplier,false,false) end
-        local modified=payload:GetModifiedAttackData()
+        local modified=channels(payload:GetModifiedAttackData())
         for _,edit in ipairs(edits) do
-            if not equalValue(readChannel(modified,edit.tag),edit.expected) then
-                report('calculationReadback',('native attack calculation readback differs move=%s channel=%s expected=%g'):format(
-                    tostring(row.move),N.text(edit.tag.TagName),edit.expected))
+            if not equalValue(modified[edit.name],edit.expected) then
+                report('calculationReadback',('native attack calculation readback differs move=%s channel=%s expected=%g actual=%s'):format(
+                    tostring(row.move),edit.name,edit.expected,tostring(modified[edit.name])))
                 return
             end
         end
@@ -290,12 +310,12 @@ function M.new(N,live,window,blue)
         if not N.sameRef(row.ability,ability) or ability.ActivationCount~=row.activation then return end
         local attempt=row.attempt
         if not attempt or not N.sameRef(attempt.target,target) or attempt.cause~=N.text(payload.DamageCause.TagName) then return end
-        local attackData=payload:GetAttackData()
+        local attackData=channels(payload:GetAttackData())
         for _,edit in ipairs(attempt.edits) do
-            local actual=readChannel(attackData,edit.tag)
+            local actual=attackData[edit.name]
             if not equalValue(actual,edit.expected) then
                 report('settlementReadback',('settled attack data differs move=%s channel=%s expected=%g actual=%s'):format(
-                    tostring(row.move),N.text(edit.tag.TagName),edit.expected,tostring(actual)))
+                    tostring(row.move),edit.name,edit.expected,tostring(actual)))
                 return
             end
         end
@@ -303,9 +323,7 @@ function M.new(N,live,window,blue)
         s.pending[row]=nil
         if row.plan.committed then return end
         local hp,shachi=0,0
-        for key,value in pairs(payload:GetDamageData()) do
-            local name=N.text(key:get().TagName)
-            local amount=value:get()
+        forEachDamageChannel(payload:GetDamageData(),function(name,amount)
             if type(amount)=='number' and amount>0 and amount<math.huge then
                 if name==generalDamage or name:sub(1,#generalDamage+1)==generalDamage..'.'
                     or name=='Damage.Damage.Target.TrueDamage' then
@@ -314,7 +332,7 @@ function M.new(N,live,window,blue)
                     shachi=shachi+amount
                 end
             end
-        end
+        end)
         if hp>0 or shachi>0 then
             confirm(row,hp,shachi,c)
         else
@@ -364,6 +382,9 @@ function M.new(N,live,window,blue)
         self.receiverMethod=self.receiverMethod or FName('OnSelfGameplayEvent')
         self.calculationTag=self.calculationTag or readTag(CALCULATE)
         self.damageKeys=self.damageKeys or {readTag(damageTags[1]),readTag(damageTags[2]),readTag(damageTags[3])}
+        self.attackChannel=self.attackChannel or {
+            [damageTags[1]]=true,[damageTags[2]]=true,[damageTags[3]]=true,
+        }
         self.exclusions=self.exclusions or {readTag(excludedTags[1]),readTag(excludedTags[2])}
         local function safe(path,fn)
             return function(...)

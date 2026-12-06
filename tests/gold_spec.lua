@@ -8,7 +8,7 @@ return function(Gold,Core,cfg)
         local ok,err=pcall(fn)
         rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err) or nil}
     end
-    local function setup(mode)
+    local function setup(mode,mapStyle)
         local hooks={}
         local modulePath='/Script/SGameCombatSystem.BulletModuleBase:'
         local passive='/PBZCombatAsset/Prototypes/Abilities/GA_CommonUtilitiesPassive.GA_CommonUtilitiesPassive_C'
@@ -91,9 +91,17 @@ return function(Gold,Core,cfg)
             gold:update(c)
         end
         local function map(values)
-            local function key(tag)return tag.TagName:match('([^.]+)$')end
-            return {Contains=function(_,tag)return values[key(tag)]~=nil end,
-                Find=function(_,tag)return {get=function()return values[key(tag)] end}end}
+            if mapStyle=='ForEach' then
+                return {ForEach=function(_,visit)
+                    for name,value in pairs(values) do
+                        visit({get=function()return {TagName='Damage.Attack.Target.'..name}end},
+                            {get=function()return value end})
+                    end
+                end}
+            end
+            local result={}
+            for name,value in pairs(values) do result['Damage.Attack.Target.'..name]=value end
+            return result
         end
         function h:scale(enemy,shachiOnly,cause)
             local values={PhysicalDamage=shachiOnly and 0 or 10,ElementDamage=0,AngerDamage=5}
@@ -282,6 +290,12 @@ return function(Gold,Core,cfg)
         eq(h.state.mode,'red_pending')
         h:charge();h:guard(false)
         eq(h.state.mode,'gold')
+    end)
+    test('原生 ForEach 的包装键值走完预计算和受击扣费',function()
+        local h=setup('red_pending','ForEach')
+        h:charge();h:guard(false)
+        local hp,shachi=h:hit(h.target(),true)
+        eq(hp,30);eq(shachi,15);eq(h.state.energy,200)
     end)
     return rows,count
 end
