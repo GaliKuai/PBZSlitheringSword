@@ -1,10 +1,10 @@
 {
   "date": "2026-12-06",
-  "version": "0.2.68-pursuit-observed-end",
+  "version": "0.2.69-pursuit-cleanup",
   "core": {
     "passed": true,
     "scenarios": 187,
-    "assertions": 2669,
+    "assertions": 2656,
     "config_checks": 6,
     "syntax_count": 23
   },
@@ -15,6 +15,6 @@
     "live_window_review": false,
     "note": "沿用0.2.61构建及验证，本轮未修改配置工具"
   },
-  "native_new_boundaries": "0.2.67复测仍失败且未登记结束记录；0.2.68修补原生取消结束和组件句柄采集时机，连续实战待复核",
+  "native_new_boundaries": "0.2.68连续追击玩家验收通过；0.2.69清理调试代码，未重做实机战斗",
   "installation": "见本轮交付回执"
 }

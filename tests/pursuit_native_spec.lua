@@ -320,7 +320,7 @@ return function(Native,P,cfg)
         h['/MagCombatAbilities/Abilities/BP_ActionAbilityBase.BP_ActionAbilityBase_C:K2_OnEndAbility'](param(a),param(false))
         eq(results[2][1],true);eq(n.completedPair,nil)
     end)
-    test('配对演出拒绝只增加精确诊断，所有拒绝分支仍不取消或派发',function()
+    test('配对演出拒绝仅输出分支与序号且不取消或派发',function()
         for _,reason in ipairs({'player_is_target','invalid_execution_handle','execution_ability_unresolved','execution_ability_avatar_mismatch'})do
             local n,c,t,w,d,calls,ec,h,make=setup();local edge=n.profile(c)
             local output={};n.log=function(s)output[#output+1]=s end
@@ -340,9 +340,6 @@ return function(Native,P,cfg)
             eq(#calls,0);eq(cancelled,0);eq(c.pawn.AttributeSetBase.SpiritShadow.CurrentValue,8)
             eq(#output,1);eq(output[1]:find('reason='..reason,1,true)~=nil,true)
             eq(output[1]:find('serial=42',1,true)~=nil,true)
-            eq(output[1]:find('start_time=-1',1,true)~=nil,true)
-            eq(output[1]:find('record_executor=',1,true)~=nil,true)
-            eq(output[1]:find('montage_ability=',1,true)~=nil,true)
         end
     end)
     test('配对诊断不读取失效能力或蒙太奇对象的成员',function()
@@ -365,10 +362,8 @@ return function(Native,P,cfg)
         eq(ok,false);eq(why,'active execution pair has no local executor ability')
         eq(unsafeReads,0);eq(#calls,0);eq(#output,1)
         eq(output[1]:find('reason=execution_ability_unresolved',1,true)~=nil,true)
-        eq(output[1]:find('resolved_class=<invalid>',1,true)~=nil,true)
-        eq(output[1]:find('montage_class=<invalid>',1,true)~=nil,true)
     end)
-    test('诊断字段读取异常不能改变原拒绝或中断其他动作',function()
+    test('拒绝路径不再读取蒙太奇类且不取消其他动作',function()
         local n,c,t,w,d,calls,ec,h,make=setup();local edge=n.profile(c)
         local output={};n.log=function(s)output[#output+1]=s end
         c.asc.GetGameplayTagCount=function(_,tag)return tag.TagName:ToString()=='CharacterState.AbilityState.InSpecialPerform' and 1 or 0 end
@@ -379,13 +374,13 @@ return function(Native,P,cfg)
         c.asc.LocalAnimMontageInfo={AnimatingAbility=a}
         local ok,why=pcall(n.dispatch,c,t,edge,{serial=43,token={interruptCurrent=true}})
         eq(ok,false);eq(why,'active execution pair has no local executor ability');eq(#calls,0)
-        eq(output[1]:find('fixture diagnostic read error',1,true)~=nil,true)
+        eq(#output,1);eq(output[1]:find('reason=invalid_execution_handle',1,true)~=nil,true)
     end)
-    test('正常派发不产生配对拒绝详情日志',function()
-        local n,c,t,w,d,calls=setup();local edge=n.profile(c)
-        local diagnostic=0;n.log=function(s)if s:find('PURSUIT pair failure',1,true) then diagnostic=diagnostic+1 end end
-        n.dispatch(c,t,edge,{serial=44,token={interruptCurrent=true}})
-        eq(#calls,1);eq(diagnostic,0)
+    test('正常派发不产生追击调试日志',function()
+        local n,c,t,edge,calls=completedSetup()
+        local diagnostic=0;n.log=function()diagnostic=diagnostic+1 end
+        n.dispatch(c,t,edge,{serial=44,target=n.ref(t),token={interruptCurrent=true}})
+        eq(#calls,2);eq(diagnostic,0)
     end)
     return results,count
 end

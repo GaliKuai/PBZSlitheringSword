@@ -14,11 +14,6 @@ function M.new(write)
             or message:find('RED input rejected',1,true)
             or message:find('WINDOW pursuit rejected',1,true)
             or message:find('WINDOW pursuit handoff rejected',1,true)
-            or message:find('PURSUIT completed pair recorded',1,true)
-            or message:find('PURSUIT stale pair matched',1,true)
-            or message:find('PURSUIT native start',1,true)
-            or message:find('PURSUIT native end',1,true)
-            or message:find('PURSUIT pair snapshot',1,true)
         if message:match(' loaded$') or failure then
             write('[PBZSlitheringSword] '..message..'\n')
         end

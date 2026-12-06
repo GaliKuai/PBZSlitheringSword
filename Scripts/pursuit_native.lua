@@ -201,7 +201,6 @@ function M.new(cfg,PursuitModule)
         record.ability=r.ability
         N.completedPair=record
         r.pairRemembered=true
-        N.log('PURSUIT completed pair recorded serial='..r.serial..' handle='..record.handle..' cancelled='..tostring(r.nativeEndCancelled))
     end
     local function completedPair(c,ec,info,executor,target,handle)
         local previous=N.completedPair
@@ -227,89 +226,31 @@ function M.new(cfg,PursuitModule)
             return ability.bIsActive~=false,ability
         end
         if not N.valid(ability) and completedPair(c,ec,info,executor,target,handle.Handle) then
-            N.log('PURSUIT stale pair matched confirmed completion handle='..handle.Handle)
             return false
         end
-        return true,nil,N.valid(ability) and 'execution_ability_avatar_mismatch' or 'execution_ability_unresolved',ability
+        return true,nil,N.valid(ability) and 'execution_ability_avatar_mismatch' or 'execution_ability_unresolved'
     end
-    -- Read only the already identified execution record and local montage.
-    -- Diagnostic errors cannot change the original refusal or cancel anything.
-    local function pairFailure(c,ec,reason,ability,r,intendedTarget,edge)
-        local fields={}
-        local function field(key,read)
-            local ok,value=pcall(read)
-            local text=ok and tostring(value) or ('<read_error:'..tostring(value)..'>')
-            fields[#fields+1]=key..'='..text:gsub('[\r\n]+',' '):sub(1,512)
-        end
-        local function object(prefix,read)
-            field(prefix,function()
-                local value=N.object(read())
-                if not N.valid(value) then return '<invalid>' end
-                return tostring(N.path(value))..'@'..tostring(value:GetAddress())
-            end)
-        end
-        local info=N.unwrap(ec.CurrentExecutionInfo)
-        field('serial',function()return r and r.serial end)
-        field('reason',function()return reason end)
-        field('game_time',function()return c.now end)
-        field('scope',function()return c.scope end)
-        field('special_perform_count',function()return c.asc:GetGameplayTagCount(tag('CharacterState.AbilityState.InSpecialPerform'))end)
-        object('player',function()return c.pawn end)
-        object('asc',function()return c.asc end)
-        object('component',function()return ec end)
-        object('requested_target',function()return intendedTarget end)
-        field('weapon',function()return edge and edge.id end)
-        field('is_target',function()return info.IsTarget end)
-        field('start_time',function()return info.StartTime end)
-        field('execution_handle',function()local h=N.unwrap(info.ExecutionHandle);return h and h.Handle end)
-        field('completed_handle',function()return N.completedPair and N.completedPair.handle end)
-        object('record_executor',function()return info.Executor end)
-        object('record_target',function()return info.Target end)
-        field('lookup',function()
-            if reason=='player_is_target' or reason=='invalid_execution_handle' then return 'not_attempted' end
-            return N.valid(ability) and 'returned_object' or 'no_local_ability_resolved'
-        end)
-        object('resolved_ability',function()return ability end)
-        -- An invalid UObject wrapper can enter native code and crash before
-        -- pcall can catch an error. Validate before every derived member read.
-        object('resolved_class',function()if N.valid(ability)then return ability:GetClass()end end)
-        field('resolved_active',function()if N.valid(ability)then return ability.bIsActive end end)
-        field('resolved_activation',function()if N.valid(ability)then return ability.ActivationCount end end)
-        object('resolved_avatar',function()if N.valid(ability)then return ability:GetAvatarActorFromActorInfo()end end)
-        local montage=c.asc.LocalAnimMontageInfo
-        local current=montage and N.object(montage.AnimatingAbility)
-        object('montage_ability',function()return current end)
-        object('montage_class',function()if N.valid(current)then return current:GetClass()end end)
-        object('montage_asset',function()return montage and montage.AnimMontage end)
-        field('montage_active',function()if N.valid(current)then return current.bIsActive end end)
-        field('montage_activation',function()if N.valid(current)then return current.ActivationCount end end)
-        object('montage_avatar',function()if N.valid(current)then return current:GetAvatarActorFromActorInfo()end end)
-        N.log('PURSUIT pair failure '..table.concat(fields,' | '))
-    end
-    local function interruptCurrent(c,ec,r,target,edge)
-        local paired,owner,reason,observed
-        if N.executionBusy(c) then paired,owner,reason,observed=executionPair(c,ec) end
+    local function interruptCurrent(c,ec,r)
+        local paired,owner,reason
+        if N.executionBusy(c) then paired,owner,reason=executionPair(c,ec) end
         if paired and not owner then
             -- A montage owner is not enough to identify who owns a paired execution.
-            local ok,why=pcall(pairFailure,c,ec,reason,observed,r,target,edge)
-            if not ok then N.log('PURSUIT pair diagnostic failed: '..tostring(why))end
+            N.log('PURSUIT pair failure serial='..tostring(r and r.serial)..' reason='..tostring(reason))
             error('active execution pair has no local executor ability',0)
         end
         local montage=c.asc.LocalAnimMontageInfo
         local current=owner and owner.bIsActive and owner or montage and N.object(montage.AnimatingAbility)
         if N.valid(current) and current.bIsActive and same(current:GetAvatarActorFromActorInfo(),c.pawn) then
             assert(N.forceCancelAction(c,current),'current local action did not cancel: '..tostring(N.path(current)))
-            N.log('DISPATCH interrupted local action: '..tostring(N.path(current)))
         end
         if N.executionBusy(c) then
             assert(not executionPair(c,ec),'paired execution is still active after interruption')
-            N.log('DISPATCH special-perform tag remains without an active execution pair')
         end
     end
     function N.dispatch(c,target,edge,r)
         local ec,data=dispatchInputs(c,target,edge)
         if r.token and r.token.interruptCurrent then
-            interruptCurrent(c,ec,r,target,edge)
+            interruptCurrent(c,ec,r)
             ec,data=dispatchInputs(c,target,edge)
         else assert(not N.executionBusy(c),'another execution is active') end
         r.component=N.ref(ec);r.spiritBefore=c.pawn.AttributeSetBase.SpiritShadow.CurrentValue
@@ -319,7 +260,6 @@ function M.new(cfg,PursuitModule)
         ec:PlayExactExecution(data,target,0)
         local after=c.pawn.AttributeSetBase.SpiritShadow.CurrentValue
         local observed=ec.CurrentExecutionInfo
-        N.log('DISPATCH returned_void serial='..r.serial..' distance='..c.pawn:GetDistanceTo(target)..' spirit_before='..r.spiritBefore..' spirit_after='..after..' component_target='..tostring(N.path(N.object(observed.Target)))..' component_executor='..tostring(N.path(N.object(observed.Executor)))..'; not activation proof')
         local captured,why=pcall(function()
             local handle=N.unwrap(observed.ExecutionHandle)
             if observed.IsTarget==false and same(N.object(observed.Executor),c.pawn)
@@ -327,11 +267,10 @@ function M.new(cfg,PursuitModule)
                 and handle.Handle>=0 and type(observed.StartTime)=='number' then
                 r.executionRecord={scope=c.scope,component=r.component,executor=N.ref(c.pawn),target=r.target,
                     handle=handle.Handle,startTime=observed.StartTime}
-                N.log('PURSUIT pair snapshot serial='..r.serial..' handle='..handle.Handle..' stage=dispatch_return')
                 rememberEnded(r)
-            else N.log('PURSUIT pair snapshot unavailable serial='..r.serial..' stage=dispatch_return')end
+            else N.log('PURSUIT execution record unavailable serial='..r.serial)end
         end)
-        if not captured then N.log('PURSUIT pair snapshot failed serial='..r.serial..': '..tostring(why))end
+        if not captured then N.log('PURSUIT execution record failed serial='..r.serial..': '..tostring(why))end
         assert(after>=r.spiritBefore,'native pursuit unexpectedly spent SpiritShadow; module must remain gated')
     end
     function N.matches(c,a,info,r)
@@ -346,22 +285,17 @@ function M.new(cfg,PursuitModule)
     end
     function N.release(r)
         r.released=true -- no global or shared-resource leases
-        N.log('RELEASE serial='..r.serial..' hooks='..tostring(r.hookCount or 0)..' callbacks='..tostring(r.callbackCount or 0)..' last_reject='..tostring(r.lastReject))
     end
     function N.completed(c,r)
         local after=c.pawn.AttributeSetBase.SpiritShadow.CurrentValue
-        N.log('COMPLETE target='..tostring(r.target.path)..' spirit_before='..tostring(r.spiritBefore)..' spirit_after='..tostring(after))
         if type(r.spiritBefore)~='number'or after<r.spiritBefore then
             N.log('completion audit failed: native SpiritShadow decreased; no energy fee settled')
             return false
         end
         return true
     end
-    function N.ended(c,r,cancelled)
+    function N.ended(c,r)
         r.nativeEndedAt=c.now
-        r.nativeEndCancelled=cancelled
-        N.log('PURSUIT native end serial='..r.serial..' activation='..r.activation..' cancelled='..tostring(cancelled)
-            ..' record_handle='..tostring(r.executionRecord and r.executionRecord.handle))
         rememberEnded(r)
     end
     function N.cancelOwned(c,r)
@@ -376,28 +310,15 @@ function M.new(cfg,PursuitModule)
     local function abilityEvent(event,context,cancelled)
         local r=pursuit.pending;if not r then return end
         local ok,err=pcall(function()
-            r.hookCount=(r.hookCount or 0)+1
             local a=N.unwrap(context)
             if not N.valid(a)then return end
-            if not N.sameRef(r.edge.execution,a:GetClass())then
-                if r.hookCount<=8 then
-                    local c=N.context()
-                    if c and same(a:GetAvatarActorFromActorInfo(),c.pawn)then N.log('EVENT '..event..' other_local_class='..tostring(N.path(a:GetClass()))..' expected='..r.edge.execution.path)end
-                end
-                return
-            end
+            if not N.sameRef(r.edge.execution,a:GetClass())then return end
             local c=N.context();if not c then return end
-            r.callbackCount=(r.callbackCount or 0)+1
             if event=='end'then
-                N.log('EVENT end activation='..tostring(a.ActivationCount)..' cancelled='..tostring(N.unwrap(cancelled)))
                 pursuit:ended(c,a,{activation=a.ActivationCount},N.unwrap(cancelled)==true)
             else
                 local value=info(a)
-                local accepted,why=N.matches(c,a,value,r)
-                if r.callbackCount<=8 then N.log('EVENT '..event..' activation='..tostring(value.activation)..' accepted='..tostring(accepted)..' reason='..tostring(why)..' source='..tostring(N.path(a['Weapon Config']))..' target='..tostring(N.path(value.target))..' executor='..tostring(N.path(value.executor))..' target_side='..tostring(value.isTarget))end
-                if pursuit:activated(c,a,value)then
-                    N.log('PURSUIT native start serial='..r.serial..' activation='..value.activation)
-                end
+                pursuit:activated(c,a,value)
             end
         end)
         if not ok then N.log('callback failure: '..tostring(err));pursuit:cancel(nil,'native read failure')end
@@ -419,7 +340,6 @@ function M.new(cfg,PursuitModule)
                         local config=N.unwrap(configArg)
                         N.equipmentEvents[index]={scope=c.scope,component=N.ref(component),config=N.ref(config)}
                         N.profiles={}
-                        N.log('EQUIPMENT EVENT index='..index..' config='..tostring(N.path(config)))
                     end)
                     if not ok then N.log('equipment event failure: '..tostring(err))end
                 end

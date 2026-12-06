@@ -1,4 +1,4 @@
--- 0.2.68-pursuit-observed-end
+-- 0.2.69-pursuit-cleanup
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -172,4 +172,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.68-pursuit-observed-end loaded')
+Native.log('0.2.69-pursuit-cleanup loaded')
