@@ -45,6 +45,8 @@ rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in st
 dodge,dodge_count=module('tests/elegant_dodge_spec.lua')(module('Scripts/elegant_dodge.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in dodge.values());count+=dodge_count
 syntax=[]
+recovery,recovery_count=module('tests/ui_recovery_spec.lua')(module('Scripts/ui_recovery.lua'))
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in recovery.values());count+=recovery_count
 for p in (ROOT/'Scripts').glob('*.lua'):
     lua.execute('assert(load(...))',p.read_text('utf-8'));syntax.append(p.name)
 for text in ['[]','null','{"x":1,"x":2}','{"gainPerfectGuard":1,}','{"gainPerfectGuard":true}','{"gainPerfectGuard":1e999}']:

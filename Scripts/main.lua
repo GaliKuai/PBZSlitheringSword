@@ -26,6 +26,8 @@ local qte=dofile(dir..'pursuit_qte.lua').new(Native,window,qteUI,function(callba
     else ExecuteInGameThread(callback) end
 end)
 local hud=dofile(dir..'hud.lua').new(Native,cfg)
+local Recovery=dofile(dir..'ui_recovery.lua')
+local hudRecovery,promptRecovery=Recovery.new(Native.log),Recovery.new(Native.log)
 RegisterKeyBind(Key.F8,function()
     ExecuteInGameThread(function()
         local ok,why=pcall(function()qte:preview(Native.context())end)
@@ -118,19 +120,13 @@ LoopInGameThreadWithDelay(50,function()
     end
     local qteOK,qteWhy=pcall(function()qte:update(c)end)
     if not qteOK then pcall(function()qte:fail(c,qteWhy)end)end
-    if not prompt.failed then
-        local shown,why=pcall(function()prompt:update(c,window:prompt(c),window.core and window.core.window~=nil)end)
-        if not shown then prompt.failed=true;Native.log('WINDOW prompt failed; event logic retained: '..tostring(why));pcall(function()prompt:remove()end)end
-    end
-    if not hud.failed then
-        local drawn,why=pcall(function()
+    promptRecovery:update(c,prompt,function()prompt:update(c,window:prompt(c),window.core and window.core.window~=nil)end)
+    hudRecovery:update(c,hud,function()
             local state=gold:activeState() or blue:activeState() or window.testTier and window.core or validation.active and validation.last
                 and c and validation.last.scope==c.scope and validation.last.core or core
             state.testMeter=state~=core
             hud:update(c,state,blue.binding)
-        end)
-        if not drawn then hud.failed=true;Native.log('HUD failed; event logic retained: '..tostring(why));pcall(function()hud:remove()end)end
-    end
+    end)
 end)
 local startupOK,startupWhy=pcall(Native.install) -- bind equipment before the first player loads
 if not startupOK then Native.log('Startup hooks deferred: '..tostring(startupWhy))end
