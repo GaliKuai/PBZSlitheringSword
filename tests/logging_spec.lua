@@ -11,6 +11,9 @@ return function(M)
         'PURSUIT pair failure serial=42 reason=invalid_execution_handle',
         'PURSUIT completed pair recorded serial=1 handle=206',
         'PURSUIT stale pair matched confirmed completion handle=206',
+        'PURSUIT native start serial=1 activation=2',
+        'PURSUIT native end serial=1 cancelled=true',
+        'PURSUIT pair snapshot serial=1 handle=197 stage=dispatch_return',
         'QTE closed without fee: native input component unavailable'})do
         local before=#output;log(s);eq(#output,before+1)
     end

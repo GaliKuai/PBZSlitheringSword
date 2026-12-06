@@ -42,6 +42,10 @@ function M.new(N)
             or info.activation~=r.activation then return false end
         -- Activation already authenticated class, source, executor and target.
         -- Blueprint cleanup may clear those fields before this post callback.
+        if N.ended then
+            local recorded,why=pcall(N.ended,c,r,cancelled)
+            if not recorded and N.log then N.log('PURSUIT ended record failed: '..tostring(why))end
+        end
         if r.cancelReason then finish(self,false,r.cancelReason)
         elseif cancelled then finish(self,false,'native cancelled after verified start',true)
         elseif N.completed and not N.completed(c,r)then finish(self,false,'native completion audit failed')

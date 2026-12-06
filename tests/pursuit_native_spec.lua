@@ -229,7 +229,8 @@ return function(Native,P,cfg)
             play(self,data,target,start)
             self.CurrentExecutionInfo={Executor=c.pawn,Target=target,IsTarget=false,StartTime=0,ExecutionHandle={Handle=206}}
         end
-        n.activate(c,{kind='pursuit',target=n.ref(t),interruptCurrent=true},edge,function()end)
+        local results={}
+        n.activate(c,{kind='pursuit',target=n.ref(t),interruptCurrent=true},edge,function(...)results[#results+1]={...}end)
         local a=make();a.bIsActive=true
         a['Execution Info'].ExecutionHandle={Handle=206};a['Execution Info'].StartTime=0
         h['/Script/LegoAbility.LegoAbility:PlayTimeline'](param(a))
@@ -240,7 +241,7 @@ return function(Native,P,cfg)
         c.asc.GetGameplayTagCount=function(_,tag)return tag.TagName:ToString()=='CharacterState.AbilityState.InSpecialPerform' and 1 or 0 end
         local gas=n.find('/Script/GameplayAbilities.Default__AbilitySystemBlueprintLibrary')
         gas.GetGameplayAbilityFromSpecHandle=function()return nil end
-        return n,c,t,edge,calls,ec,a
+        return n,c,t,edge,calls,ec,a,results
     end
     test('正常结束的同一演出记录在句柄移除后允许再次追击',function()
         local n,c,t,edge,calls,ec,a=completedSetup()
@@ -264,27 +265,34 @@ return function(Native,P,cfg)
             eq(ok,false);eq(why,'active execution pair has no local executor ability');eq(#calls,1)
         end
     end)
-    test('起手元数据延后到时间线出现时仍能绑定已确认的施放',function()
+    test('原生结束早于派发返回且句柄随后写入时仍记录同一施放',function()
         local n,c,t,w,d,calls,ec,h,make,param=setup();local edge=n.profile(c)
-        n.activate(c,{kind='pursuit',target=n.ref(t)},edge,function()end)
         local a=make();a.bIsActive=true
         setmetatable(a['Execution Info'],{__index=function(_,key)
-            if key=='ExecutionHandle'then error('optional handle temporarily unreadable')end
+            if key=='ExecutionHandle'then error('ability never receives the component handle')end
         end})
         local root='/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C:'
-        h[root..'K2_ActivateAbility'](param(a))
-        eq(n.pursuit.pending.started,true);eq(n.pursuit.pending.executionRecord,nil)
-        a['Execution Info'].ExecutionHandle={Handle=206};a['Execution Info'].StartTime=0
-        h['/Script/LegoAbility.LegoAbility:PlayTimeline'](param(a))
-        eq(n.pursuit.pending.executionRecord.handle,206)
-        a.bIsActive=false
-        h[root..'K2_OnEndAbility'](param(a),param(false))
+        local play=ec.PlayExactExecution
+        ec.PlayExactExecution=function(self,data,target,start)
+            play(self,data,target,start)
+            h[root..'K2_ActivateAbility'](param(a))
+            eq(n.pursuit.pending.started,true)
+            a.bIsActive=false
+            h[root..'K2_OnEndAbility'](param(a),param(true))
+            eq(n.pursuit.pending,nil);eq(n.completedPair,nil)
+            self.CurrentExecutionInfo={Executor=c.pawn,Target=target,IsTarget=false,StartTime=0,ExecutionHandle={Handle=206}}
+        end
+        n.activate(c,{kind='pursuit',target=n.ref(t)},edge,function()end)
         eq(n.completedPair.handle,206)
     end)
-    test('取消结束和生命周期清理不授予旧记录放行资格',function()
-        local n,c,t,edge,calls=completedSetup(true)
-        eq(n.completedPair,nil)
-        eq(pcall(n.dispatch,c,t,edge,{serial=2,token={interruptCurrent=true}}),false);eq(#calls,1)
+    test('已确认起手的原生取消结束也可识别其旧记录并保留原结算',function()
+        local n,c,t,edge,calls,ec,a,results=completedSetup(true)
+        eq(results[1][1],'started');eq(results[2][1],false);eq(results[2][4],true)
+        n.dispatch(c,t,edge,{serial=2,token={interruptCurrent=true}})
+        eq(#calls,2);eq(n.completedPair,nil)
+    end)
+    test('生命周期清理移除已确认的旧记录资格',function()
+        local n,c,t,edge,calls
         for _,change in ipairs({'unbound','scope','clock','restore'})do
             n,c,t,edge,calls=completedSetup()
             if change=='unbound'then n.update(nil)
@@ -293,6 +301,24 @@ return function(Native,P,cfg)
             else n.restore(c)end
             eq(n.completedPair,nil)
         end
+    end)
+    test('执行组件记录读取失败不取消已发出的追击或冒充原生结束',function()
+        local n,c,t,w,d,calls,ec,h,make,param=setup();local edge=n.profile(c)
+        local play=ec.PlayExactExecution
+        ec.PlayExactExecution=function(self,data,target,start)
+            play(self,data,target,start)
+            self.CurrentExecutionInfo=setmetatable({Executor=c.pawn,Target=target,IsTarget=false},
+                {__index=function(_,key)if key=='ExecutionHandle'then error('optional component record unreadable')end end})
+        end
+        local results={}
+        eq(n.activate(c,{kind='pursuit',target=n.ref(t)},edge,function(...)results[#results+1]={...}end),'pending')
+        eq(#calls,1);eq(n.completedPair,nil)
+        local a=make();a.bIsActive=true
+        h['/Script/LegoAbility.LegoAbility:PlayTimeline'](param(a))
+        eq(n.pursuit.pending.started,true);eq(n.completedPair,nil)
+        a.bIsActive=false
+        h['/MagCombatAbilities/Abilities/BP_ActionAbilityBase.BP_ActionAbilityBase_C:K2_OnEndAbility'](param(a),param(false))
+        eq(results[2][1],true);eq(n.completedPair,nil)
     end)
     test('配对演出拒绝只增加精确诊断，所有拒绝分支仍不取消或派发',function()
         for _,reason in ipairs({'player_is_target','invalid_execution_handle','execution_ability_unresolved','execution_ability_avatar_mismatch'})do

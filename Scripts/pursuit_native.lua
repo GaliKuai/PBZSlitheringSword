@@ -194,6 +194,15 @@ function M.new(cfg,PursuitModule)
         assert(ok,reason)
         return true
     end
+    local function rememberEnded(r)
+        if not r.nativeEndedAt or not r.executionRecord or r.pairRemembered then return end
+        local record=r.executionRecord
+        record.endedAt=r.nativeEndedAt
+        record.ability=r.ability
+        N.completedPair=record
+        r.pairRemembered=true
+        N.log('PURSUIT completed pair recorded serial='..r.serial..' handle='..record.handle..' cancelled='..tostring(r.nativeEndCancelled))
+    end
     local function completedPair(c,ec,info,executor,target,handle)
         local previous=N.completedPair
         if not previous or previous.scope~=c.scope or c.now<previous.endedAt
@@ -253,6 +262,7 @@ function M.new(cfg,PursuitModule)
         field('is_target',function()return info.IsTarget end)
         field('start_time',function()return info.StartTime end)
         field('execution_handle',function()local h=N.unwrap(info.ExecutionHandle);return h and h.Handle end)
+        field('completed_handle',function()return N.completedPair and N.completedPair.handle end)
         object('record_executor',function()return info.Executor end)
         object('record_target',function()return info.Target end)
         field('lookup',function()
@@ -310,6 +320,18 @@ function M.new(cfg,PursuitModule)
         local after=c.pawn.AttributeSetBase.SpiritShadow.CurrentValue
         local observed=ec.CurrentExecutionInfo
         N.log('DISPATCH returned_void serial='..r.serial..' distance='..c.pawn:GetDistanceTo(target)..' spirit_before='..r.spiritBefore..' spirit_after='..after..' component_target='..tostring(N.path(N.object(observed.Target)))..' component_executor='..tostring(N.path(N.object(observed.Executor)))..'; not activation proof')
+        local captured,why=pcall(function()
+            local handle=N.unwrap(observed.ExecutionHandle)
+            if observed.IsTarget==false and same(N.object(observed.Executor),c.pawn)
+                and N.sameRef(r.target,N.object(observed.Target)) and handle and type(handle.Handle)=='number'
+                and handle.Handle>=0 and type(observed.StartTime)=='number' then
+                r.executionRecord={scope=c.scope,component=r.component,executor=N.ref(c.pawn),target=r.target,
+                    handle=handle.Handle,startTime=observed.StartTime}
+                N.log('PURSUIT pair snapshot serial='..r.serial..' handle='..handle.Handle..' stage=dispatch_return')
+                rememberEnded(r)
+            else N.log('PURSUIT pair snapshot unavailable serial='..r.serial..' stage=dispatch_return')end
+        end)
+        if not captured then N.log('PURSUIT pair snapshot failed serial='..r.serial..': '..tostring(why))end
         assert(after>=r.spiritBefore,'native pursuit unexpectedly spent SpiritShadow; module must remain gated')
     end
     function N.matches(c,a,info,r)
@@ -333,13 +355,14 @@ function M.new(cfg,PursuitModule)
             N.log('completion audit failed: native SpiritShadow decreased; no energy fee settled')
             return false
         end
-        local record=r.executionRecord
-        if record then
-            record.endedAt=c.now
-            N.completedPair=record
-            N.log('PURSUIT completed pair recorded serial='..r.serial..' handle='..record.handle)
-        end
         return true
+    end
+    function N.ended(c,r,cancelled)
+        r.nativeEndedAt=c.now
+        r.nativeEndCancelled=cancelled
+        N.log('PURSUIT native end serial='..r.serial..' activation='..r.activation..' cancelled='..tostring(cancelled)
+            ..' record_handle='..tostring(r.executionRecord and r.executionRecord.handle))
+        rememberEnded(r)
     end
     function N.cancelOwned(c,r)
         local a=N.resolve(r.ability)
@@ -372,17 +395,8 @@ function M.new(cfg,PursuitModule)
                 local value=info(a)
                 local accepted,why=N.matches(c,a,value,r)
                 if r.callbackCount<=8 then N.log('EVENT '..event..' activation='..tostring(value.activation)..' accepted='..tostring(accepted)..' reason='..tostring(why)..' source='..tostring(N.path(a['Weapon Config']))..' target='..tostring(N.path(value.target))..' executor='..tostring(N.path(value.executor))..' target_side='..tostring(value.isTarget))end
-                pursuit:activated(c,a,value)
-                if accepted and pursuit.pending==r and r.started and N.sameRef(r.ability,a) and r.activation==value.activation then
-                    local read,handle,startTime=pcall(function()
-                        local native=a['Execution Info']
-                        local handle=N.unwrap(native.ExecutionHandle)
-                        return handle and handle.Handle,native.StartTime
-                    end)
-                    if read and type(handle)=='number' and handle>=0 and type(startTime)=='number' then
-                        r.executionRecord={scope=c.scope,component=r.component,executor=N.ref(value.executor),target=N.ref(value.target),
-                            handle=handle,startTime=startTime,ability=N.ref(a)}
-                    elseif not read then N.log('PURSUIT completed pair tracking unavailable: '..tostring(handle))end
+                if pursuit:activated(c,a,value)then
+                    N.log('PURSUIT native start serial='..r.serial..' activation='..value.activation)
                 end
             end
         end)

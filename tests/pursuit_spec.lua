@@ -23,6 +23,18 @@ return function(P,C,B,cfg)
         p:activated(c,a,i);eq(p:ended(c,a,{target=t.target,activation=3},false),false);eq(#f,1)
         p:ended(c,a,i,true);eq(f[2][1],false);eq(f[2][4],true)
     end)
+    test('结束记录仅接收已确认实例代次，记录异常保留原取消结算',function()
+        local p,n,c,e,t,a,i,f,done=setup();local ends=0
+        n.ended=function(ctx,r,cancelled)
+            ends=ends+1;eq(ctx,c);eq(r.activation,2);eq(cancelled,true)
+            error('optional end record unavailable')
+        end
+        p:request(c,t,e,done);p:activated(c,a,i)
+        eq(p:ended(c,{},i,true),false)
+        eq(p:ended(c,a,{activation=3},true),false);eq(ends,0)
+        eq(p:ended(c,a,i,true),true);eq(ends,1)
+        eq(f[2][1],false);eq(f[2][4],true);eq(p.pending,nil)
+    end)
     test('激活前目标死亡无敌超距、装备变化均不提交',function()
         for _,reason in ipairs({'dead','invulnerable','range','equipment'})do
             local p,n,c,e,t,a,i,f,done=setup()
