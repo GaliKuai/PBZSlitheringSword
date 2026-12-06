@@ -371,7 +371,10 @@ function M.new(N,protection)
             if not owner(c,ability) or c.scope~=window.scope or not N.softSword(c) then return end
             state:advance(c.now)
             local id=ability:GetAddress()..'/'..tostring(ability.ActivationCount)
-            if state:execution(id,true) then N.log('RED execution restored energy='..state.energy) end
+            local before=state.energy
+            if state:execution(id,true) then
+                N.log(('RED execution restored energy=%g gained=%g'):format(state.energy,state.energy-before))
+            end
         end)
         self.ready=flowerStart and danceStart and timeline and phase and endHeavy and endAction and groundCost
         if self.ready and not self.announced then self.announced=true;N.log('RED native dance and attack hooks ready') end

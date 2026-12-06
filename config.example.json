@@ -16,7 +16,7 @@
   "redSpeedMultiplier": 1.5,
   "redShachiCostMultiplier": 0.0,
   "redDrainSeconds": 12.0,
-  "executionRestorePercent": 10.0,
+  "executionRestorePercent": 16.666666666666668,
   "blueHealthMultiplier": 1.5,
   "blueShachiMultiplier": 1.5,
   "blueDrainSeconds": 12.0,
