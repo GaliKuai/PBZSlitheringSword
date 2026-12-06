@@ -11,7 +11,6 @@ local HEAVY=ATTACK_ROOT..'BP_HeavyAttack_Base.BP_HeavyAttack_Base_C'
 local AIR=ATTACK_ROOT..'BP_HeavyAttack_Air_Base.BP_HeavyAttack_Air_Base_C'
 local ACTION='/MagCombatAbilities/Abilities/BP_ActionAbilityBase.BP_ActionAbilityBase_C'
 local EXEC='/SGameExecution/GA/GA_ExecutionAbilityBase.GA_ExecutionAbilityBase_C'
-local COMBAT_EXEC='/SGameCombatSystem/Weapon/Abilities/BP_CombatExecutionAbilityBase.BP_CombatExecutionAbilityBase_C'
 local SHACHI_EXEC=ATTACK_ROOT..'PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C'
 local TIMELINE='/Script/LegoAbility.LegoAbility:PlayTimeline'
 local ATTACK_PHASE='/MagCombatAbilities/Actions/GAAction_ActionPhase.GAAction_ActionPhase_C:Received_ActionBegin'
@@ -365,11 +364,11 @@ function M.new(N,protection)
         end
         local groundCost=hook(HEAVY..':Get Shachi Cost',false,cost)
         hook(AIR..':Get Shachi Cost',false,cost)
-        local function executionEnded(context,cancelled)
-            if N.unwrap(cancelled)~=false then return end
+        local function executionStarted(context)
             local c=N.context()
             local ability=N.object(context)
-            if not owner(c,ability) or not N.softSword(c) or type(ability.ActivationCount)~='number' then return end
+            if not owner(c,ability) or not ability.bIsActive or not N.softSword(c)
+                or type(ability.ActivationCount)~='number' then return end
             local state=window.scope==c.scope and window.core or live
             if not state or state.scope~=c.scope or c.now<state.now then return end
             if state.mode~='purple' and state.mode~='red_active' then return end
@@ -386,13 +385,13 @@ function M.new(N,protection)
             local id=path..'@'..ability:GetAddress()..'/'..ability.ActivationCount
             local before=state.energy
             if state:execution(id,true) then
-                N.log(('MOMENTUM execution completed move=%s mode=%s energy=%g->%g gained=%g'):format(
+                N.log(('MOMENTUM execution started move=%s mode=%s energy=%g->%g gained=%g'):format(
                     path,state.mode,before,state.energy,state.energy-before))
             end
         end
-        local execution=hook(EXEC..':K2_OnEndAbility',false,executionEnded)
-        local combatExecution=hook(COMBAT_EXEC..':K2_OnEndAbility',false,executionEnded)
-        self.executionReady=execution and combatExecution
+        local execution=hook(EXEC..':Play Execution',false,executionStarted)
+        local shachiExecution=hook(SHACHI_EXEC..':Play Execution',false,executionStarted)
+        self.executionReady=execution and shachiExecution
         self.ready=flowerStart and danceStart and timeline and phase and endHeavy and endAction and groundCost
         if self.ready and not self.announced then self.announced=true;N.log('RED native dance and attack hooks ready') end
     end

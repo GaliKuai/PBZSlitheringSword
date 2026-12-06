@@ -7,9 +7,10 @@ return function(Core,Red,Bridge,cfg)
     local ATTACK_PHASE='/MagCombatAbilities/Actions/GAAction_ActionPhase.GAAction_ActionPhase_C:Received_ActionBegin'
     local INPUT_EVENT='/Script/SGameInputSystem.AbilityInputUtils:TryActivateAbilitiesByTagAndInput'
     local INPUT='/PBZInput/InputActions/IA_Execution.IA_Execution'
-    local EXEC='/SGameExecution/GA/GA_ExecutionAbilityBase.GA_ExecutionAbilityBase_C:K2_OnEndAbility'
-    local COMBAT_EXEC='/SGameCombatSystem/Weapon/Abilities/BP_CombatExecutionAbilityBase.BP_CombatExecutionAbilityBase_C:K2_OnEndAbility'
+    local EXEC='/SGameExecution/GA/GA_ExecutionAbilityBase.GA_ExecutionAbilityBase_C'
     local SHACHI_EXEC='/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C'
+    local EXEC_START=EXEC..':Play Execution'
+    local SHACHI_EXEC_START=SHACHI_EXEC..':Play Execution'
     local function path(move)
         local name='GA_Hun_SlitheringSword_'..move
         return ROOT..name..'.'..name..'_C'
@@ -96,25 +97,28 @@ return function(Core,Red,Bridge,cfg)
         c.now=11;state:advance(c.now)
         eq(state.energy,300-300*(11-5.25)/cfg.redDrainSeconds)
         local before=state.energy
-        hooks[EXEC](execution,true);eq(state.energy,before)
-        hooks[COMBAT_EXEC](execution,false);eq(state.energy,before+50)
-        hooks[EXEC](execution,false);eq(state.energy,before+50)
+        execution.shadow=true
+        hooks[SHACHI_EXEC_START](execution,0);eq(state.energy,before+50)
+        hooks[EXEC_START](execution,0);eq(state.energy,before+50)
         c.now=20;state:advance(c.now);red:update(c,window)
         eq(state.mode,'purple');eq(state.energy,0);eq(task.rate,1.1);eq(task.writes,2)
     end)
-    test('普通处决在紫色且防反窗口未绑定时发放势能，排除取消、受方和武装追击',function()
+    test('普通处决起手立即发放势能，排除未激活、受方和武装追击',function()
         local _,state,_,hooks,_,_,_,_,red,window,_,_,execution=setup()
         eq(red.executionReady,true);window.core=nil;state.energy=50
-        hooks[COMBAT_EXEC](execution,true);eq(state.energy,50)
+        eq(hooks[EXEC..':K2_OnEndAbility'],nil)
+        execution.bIsActive=false
+        hooks[EXEC_START](execution,0);eq(state.energy,50)
+        execution.bIsActive=true
         execution['Execution Info'].IsTarget=true
-        hooks[COMBAT_EXEC](execution,false);eq(state.energy,50)
+        hooks[EXEC_START](execution,0);eq(state.energy,50)
         execution['Execution Info'].IsTarget=false;execution.shadow=true
-        hooks[COMBAT_EXEC](execution,false);eq(state.energy,50)
+        hooks[SHACHI_EXEC_START](execution,0);eq(state.energy,50)
         execution.shadow=false
-        hooks[COMBAT_EXEC](execution,false);eq(state.energy,100)
-        hooks[EXEC](execution,false);eq(state.energy,100)
+        hooks[EXEC_START](execution,0);eq(state.energy,100)
+        hooks[EXEC_START](execution,0);eq(state.energy,100)
         execution.ActivationCount=2
-        hooks[EXEC](execution,false);eq(state.energy,150)
+        hooks[EXEC_START](execution,0);eq(state.energy,150)
     end)
     test('五连已起手但无第五斩记录，取消后保留红色和充能进度',function()
         local c,state,bridge,hooks,dance,attack,phase,task,red,window=setup()
