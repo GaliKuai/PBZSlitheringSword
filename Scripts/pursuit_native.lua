@@ -199,22 +199,75 @@ function M.new(cfg,PursuitModule)
         if not info then return end
         local executor,target=N.object(info.Executor),N.object(info.Target)
         if not N.valid(executor) or not N.valid(target) then return end
-        if info.IsTarget==true and same(target,c.pawn) then return true end
+        if info.IsTarget==true and same(target,c.pawn) then return true,nil,'player_is_target' end
         if info.IsTarget~=false or not same(executor,c.pawn) then return end
         local handle=N.unwrap(info.ExecutionHandle)
-        if not handle or type(handle.Handle)~='number' or handle.Handle<0 then return true end
+        if not handle or type(handle.Handle)~='number' or handle.Handle<0 then return true,nil,'invalid_execution_handle' end
         local ability=N.object(lib('GameplayAbilities.Default__AbilitySystemBlueprintLibrary')
             :GetGameplayAbilityFromSpecHandle(c.asc,{Handle=handle.Handle},{}))
         if N.valid(ability) and same(ability:GetAvatarActorFromActorInfo(),c.pawn) then
             return ability.bIsActive~=false,ability
         end
-        return true
+        return true,nil,N.valid(ability) and 'execution_ability_avatar_mismatch' or 'execution_ability_unresolved',ability
     end
-    local function interruptCurrent(c,ec)
-        local paired,owner
-        if N.executionBusy(c) then paired,owner=executionPair(c,ec) end
+    -- Read only the already identified execution record and local montage.
+    -- Diagnostic errors cannot change the original refusal or cancel anything.
+    local function pairFailure(c,ec,reason,ability,r,intendedTarget,edge)
+        local fields={}
+        local function field(key,read)
+            local ok,value=pcall(read)
+            local text=ok and tostring(value) or ('<read_error:'..tostring(value)..'>')
+            fields[#fields+1]=key..'='..text:gsub('[\r\n]+',' '):sub(1,512)
+        end
+        local function object(prefix,read)
+            field(prefix,function()
+                local value=N.object(read())
+                if not N.valid(value) then return '<invalid>' end
+                return tostring(N.path(value))..'@'..tostring(value:GetAddress())
+            end)
+        end
+        local info=N.unwrap(ec.CurrentExecutionInfo)
+        field('serial',function()return r and r.serial end)
+        field('reason',function()return reason end)
+        field('game_time',function()return c.now end)
+        field('scope',function()return c.scope end)
+        field('special_perform_count',function()return c.asc:GetGameplayTagCount(tag('CharacterState.AbilityState.InSpecialPerform'))end)
+        object('player',function()return c.pawn end)
+        object('asc',function()return c.asc end)
+        object('component',function()return ec end)
+        object('requested_target',function()return intendedTarget end)
+        field('weapon',function()return edge and edge.id end)
+        field('is_target',function()return info.IsTarget end)
+        field('start_time',function()return info.StartTime end)
+        field('execution_handle',function()local h=N.unwrap(info.ExecutionHandle);return h and h.Handle end)
+        object('record_executor',function()return info.Executor end)
+        object('record_target',function()return info.Target end)
+        field('lookup',function()
+            if reason=='player_is_target' or reason=='invalid_execution_handle' then return 'not_attempted' end
+            return N.valid(ability) and 'returned_object' or 'no_local_ability_resolved'
+        end)
+        object('resolved_ability',function()return ability end)
+        object('resolved_class',function()return ability:GetClass()end)
+        field('resolved_active',function()return ability.bIsActive end)
+        field('resolved_activation',function()return ability.ActivationCount end)
+        object('resolved_avatar',function()return ability:GetAvatarActorFromActorInfo()end)
+        local montage=c.asc.LocalAnimMontageInfo
+        local current=montage and N.object(montage.AnimatingAbility)
+        object('montage_ability',function()return current end)
+        object('montage_class',function()return current:GetClass()end)
+        object('montage_asset',function()return montage and montage.AnimMontage end)
+        field('montage_active',function()return current.bIsActive end)
+        field('montage_activation',function()return current.ActivationCount end)
+        object('montage_avatar',function()return current:GetAvatarActorFromActorInfo()end)
+        N.log('PURSUIT pair failure '..table.concat(fields,' | '))
+    end
+    local function interruptCurrent(c,ec,r,target,edge)
+        local paired,owner,reason,observed
+        if N.executionBusy(c) then paired,owner,reason,observed=executionPair(c,ec) end
         if paired and not owner then
             -- A montage owner is not enough to identify who owns a paired execution.
+            local ok,why=pcall(pairFailure,c,ec,reason,observed,r,target,edge)
+            if not ok then N.log('PURSUIT pair diagnostic failed: '..tostring(why))end
             error('active execution pair has no local executor ability',0)
         end
         local montage=c.asc.LocalAnimMontageInfo
@@ -231,7 +284,7 @@ function M.new(cfg,PursuitModule)
     function N.dispatch(c,target,edge,r)
         local ec,data=dispatchInputs(c,target,edge)
         if r.token and r.token.interruptCurrent then
-            interruptCurrent(c,ec)
+            interruptCurrent(c,ec,r,target,edge)
             ec,data=dispatchInputs(c,target,edge)
         else assert(not N.executionBusy(c),'another execution is active') end
         r.component=N.ref(ec);r.spiritBefore=c.pawn.AttributeSetBase.SpiritShadow.CurrentValue

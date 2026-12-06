@@ -222,5 +222,49 @@ return function(Native,P,cfg)
         h[root..'K2_OnEndAbility'](param(a),param(false));eq(got[2][1],true);eq(n.pursuit.pending,nil)
         eq(n.object(param(weak(t))),t);eq(n.object(weak(nil)),nil)
     end)
+    test('配对演出拒绝只增加精确诊断，所有拒绝分支仍不取消或派发',function()
+        for _,reason in ipairs({'player_is_target','invalid_execution_handle','execution_ability_unresolved','execution_ability_avatar_mismatch'})do
+            local n,c,t,w,d,calls,ec,h,make=setup();local edge=n.profile(c)
+            local output={};n.log=function(s)output[#output+1]=s end
+            c.asc.GetGameplayTagCount=function(_,tag)return tag.TagName:ToString()=='CharacterState.AbilityState.InSpecialPerform' and 1 or 0 end
+            local a=make();a.bIsActive=true
+            a.GetAvatarActorFromActorInfo=function()return t end
+            local gas=n.find('/Script/GameplayAbilities.Default__AbilitySystemBlueprintLibrary')
+            gas.GetGameplayAbilityFromSpecHandle=function()if reason~='execution_ability_unresolved' then return a end end
+            ec.CurrentExecutionInfo={Executor=c.pawn,Target=t,IsTarget=false,StartTime=-1,
+                ExecutionHandle={Handle=reason=='invalid_execution_handle' and -1 or 7}}
+            if reason=='player_is_target' then ec.CurrentExecutionInfo={Executor=t,Target=c.pawn,IsTarget=true,StartTime=-1,ExecutionHandle={Handle=7}}end
+            local cancelled=0
+            c.asc.LocalAnimMontageInfo={AnimatingAbility=a}
+            a.K2_CancelAbility=function()cancelled=cancelled+1 end
+            local ok,why=pcall(n.dispatch,c,t,edge,{serial=42,token={interruptCurrent=true}})
+            eq(ok,false);eq(tostring(why):find('active execution pair has no local executor ability',1,true)~=nil,true)
+            eq(#calls,0);eq(cancelled,0);eq(c.pawn.AttributeSetBase.SpiritShadow.CurrentValue,8)
+            eq(#output,1);eq(output[1]:find('reason='..reason,1,true)~=nil,true)
+            eq(output[1]:find('serial=42',1,true)~=nil,true)
+            eq(output[1]:find('start_time=-1',1,true)~=nil,true)
+            eq(output[1]:find('record_executor=',1,true)~=nil,true)
+            eq(output[1]:find('montage_ability=',1,true)~=nil,true)
+        end
+    end)
+    test('诊断字段读取异常不能改变原拒绝或中断其他动作',function()
+        local n,c,t,w,d,calls,ec,h,make=setup();local edge=n.profile(c)
+        local output={};n.log=function(s)output[#output+1]=s end
+        c.asc.GetGameplayTagCount=function(_,tag)return tag.TagName:ToString()=='CharacterState.AbilityState.InSpecialPerform' and 1 or 0 end
+        ec.CurrentExecutionInfo={Executor=c.pawn,Target=t,IsTarget=false,ExecutionHandle={Handle=-1}}
+        local a=make();a.bIsActive=true
+        a.GetClass=function()error('fixture diagnostic read error')end
+        a.K2_CancelAbility=function()error('must not cancel')end
+        c.asc.LocalAnimMontageInfo={AnimatingAbility=a}
+        local ok,why=pcall(n.dispatch,c,t,edge,{serial=43,token={interruptCurrent=true}})
+        eq(ok,false);eq(why,'active execution pair has no local executor ability');eq(#calls,0)
+        eq(output[1]:find('fixture diagnostic read error',1,true)~=nil,true)
+    end)
+    test('正常派发不产生配对拒绝详情日志',function()
+        local n,c,t,w,d,calls=setup();local edge=n.profile(c)
+        local diagnostic=0;n.log=function(s)if s:find('PURSUIT pair failure',1,true) then diagnostic=diagnostic+1 end end
+        n.dispatch(c,t,edge,{serial=44,token={interruptCurrent=true}})
+        eq(#calls,1);eq(diagnostic,0)
+    end)
     return results,count
 end

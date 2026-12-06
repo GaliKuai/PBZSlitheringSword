@@ -8,6 +8,7 @@ return function(M)
     for _,s in ipairs({'0.2.63 loaded','RED activation rejected ability lookup: native exception',
         'GOLD native attack calculation readback differs','PROTECTION cleanup failed',
         'BLUE hook failed native exception','Startup hooks deferred: not ready',
+        'PURSUIT pair failure serial=42 reason=invalid_execution_handle',
         'QTE closed without fee: native input component unavailable'})do
         local before=#output;log(s);eq(#output,before+1)
     end
