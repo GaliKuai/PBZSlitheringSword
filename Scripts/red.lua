@@ -160,26 +160,54 @@ function M.new(N,protection)
         self.execution=nil
     end
     function s:activate(c,state,_,done)
-        local cls=N.resolve(self.danceClass)
-        local utils=N.find('/Script/SGameUtils.Default__AbilityUtils')
-        if not self.ready or not cls or not utils or self.dance then return false end
-        local handle=utils:FindAbilityByClass(c.asc,cls)
+        self.lastActivationFailure=nil
+        local stage='preflight'
+        local function reject(reason)
+            self.lastActivationFailure=stage..': '..tostring(reason)
+            N.log('RED activation rejected '..self.lastActivationFailure)
+            return false
+        end
+        if not self.ready then return reject('hooks not ready') end
+        if self.dance then return reject('another owned five-hit is pending') end
+        if not c or not c.alive or state.scope~=c.scope then return reject('player scope changed') end
+        -- A Lua reference table does not keep the Unreal class alive. Reacquire
+        -- only this exact asset on an invalid cache or a new player/world scope.
+        local ok,cls,utils,handle=pcall(function()
+            stage='class resolve'
+            local class=N.resolve(self.danceClass)
+            if not class or self.danceClassScope~=c.scope then
+                class=loaded(DANCE)
+                assert(class,'five-hit class unavailable')
+                assert(N.path(class)==DANCE,'unexpected five-hit class identity')
+                self.danceClass=N.ref(class)
+                self.danceClassScope=c.scope
+                N.log('RED five-hit class reacquired for current scope')
+            end
+            stage='ability utilities'
+            local library=assert(N.find('/Script/SGameUtils.Default__AbilityUtils'),'AbilityUtils unavailable')
+            stage='ability lookup'
+            local found=library:FindAbilityByClass(c.asc,class)
+            return class,library,found
+        end)
+        if not ok then return reject(cls) end
         local entry={state=state,done=done,scope=c.scope,deadline=c.now+1}
         self.dance=entry
-        local ok,accepted=pcall(function()
+        local activated,accepted=pcall(function()
+            stage='flower handoff'
             local flower=N.resolve(self.flower)
             self.flower=nil
             if owner(c,flower) and flower.bIsActive and not N.forceCancelAction(c,flower) then return false end
             if handle and type(handle.Handle)=='number' and handle.Handle>=0 then
+                stage='activate existing ability'
                 return c.asc:TryActivateAbilityByClass(cls,false)
             end
+            stage='grant and activate once'
             local granted=c.asc:K2_GiveAbilityAndActivateOnce(cls,1,-1)
             return granted and type(granted.Handle)=='number' and granted.Handle>=0
         end)
-        if not ok or not accepted then
+        if not activated or not accepted then
             if self.dance==entry then self.dance=nil;protection:endDance(entry,'five-hit activation rejected') end
-            N.log('RED dance rejected: '..tostring(accepted))
-            return false
+            return reject(accepted)
         end
         return 'pending'
     end
@@ -290,7 +318,7 @@ function M.new(N,protection)
                 offer.input=offer.input or 'native Sword Blossom'
             end
         end)
-        if not self.danceClass then self.danceClass=N.ref(loaded(DANCE)) end
+        if not N.resolve(self.danceClass) then self.danceClass=N.ref(loaded(DANCE)) end
         local danceStart=hook(DANCE..':K2_ActivateAbility',false,function(context)
             local entry=self.dance
             if not entry or entry.ability or entry.state~=window.core then return end

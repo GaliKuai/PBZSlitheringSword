@@ -1,10 +1,10 @@
 {
   "date": "2026-12-06",
-  "version": "0.2.61-review-fixes-dev",
+  "version": "0.2.62-red-class-recovery-dev",
   "core": {
     "passed": true,
-    "scenarios": 171,
-    "assertions": 2391,
+    "scenarios": 175,
+    "assertions": 2427,
     "config_checks": 6,
     "syntax_count": 24
   },
@@ -12,7 +12,8 @@
     "passed": true,
     "fields": 26,
     "checks": 156,
-    "live_window_review": false
+    "live_window_review": false,
+    "note": "沿用0.2.61构建及验证，本轮未修改配置工具"
   },
   "native_new_boundaries": "待实机验收",
   "installation": "见本轮交付回执"

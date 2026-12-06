@@ -82,8 +82,16 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         end
         offer.input=nil
         N.log('RED input received source='..source)
+        red.lastActivationFailure=nil
         local accepted=self.bridge:choice(c,'red')
-        if not accepted then N.log('RED input rejected: five-hit activation was not accepted') end
+        if not accepted then
+            local w=self.core.window
+            N.log('RED input rejected: '..tostring(red.lastActivationFailure or 'choice reservation or activation failed')
+                ..' mode='..tostring(self.core.mode)..' energy='..tostring(self.core.energy)
+                ..' selection='..tostring(self.core.selection~=nil)..' window='..tostring(w~=nil)
+                ..' tier='..tostring(w and w.tier)..' now='..tostring(self.core.now)
+                ..' deadline='..tostring(w and w.untilTime))
+        end
         return accepted
     end
     function s:touch(c)

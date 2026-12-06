@@ -77,7 +77,7 @@ return function(Core,Red,Bridge,cfg)
             return bridge:choice(c,'red')
         end
         red:install(window,state);eq(red.ready,true)
-        return c,state,bridge,hooks,dance,attack,phase,task,red,window,held,armor,execution
+        return c,state,bridge,hooks,dance,attack,phase,task,red,window,held,armor,execution,native
     end
     local function test(name,f)
         local ok,err=pcall(f);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err) or nil}
@@ -235,6 +235,45 @@ return function(Core,Red,Bridge,cfg)
         state.goldRuntimeReady=true;state:setGoldInput(true)
         eq(state:attack('SlitheringSword',false,true),false)
         eq(hooks[HEAVY..':Get Shachi Cost'](attack),nil)
+    end)
+    test('五连缓存失效后只重取精确类，保留取消收招的转红资格',function()
+        local c,state,bridge,_,_,_,_,_,red,_,_,_,_,n=setup()
+        local cached=red.danceClass
+        local resolve=n.resolve;local find=n.find;local reads=0
+        n.resolve=function(o)if o~=cached then return resolve(o)end end
+        n.find=function(p)if p==path('Potential') then reads=reads+1 end;return find(p)end
+        state.window.redOnly=true
+        eq(bridge:choice(c,'red'),true);eq(state.mode,'red_dance');eq(state.energy,300)
+        eq(reads,1);eq(red.danceClassScope,c.scope);eq(red.lastActivationFailure,nil)
+    end)
+    test('死亡或换世界后第一次转红重新核对类，不依赖旧ready状态',function()
+        local c,state,bridge,_,_,_,_,_,red,_,_,_,_,n=setup()
+        red.danceClassScope='previous-world'
+        local find=n.find;local reads=0
+        n.find=function(p)if p==path('Potential') then reads=reads+1 end;return find(p)end
+        eq(bridge:choice(c,'red'),true);eq(reads,1);eq(state.energy,300)
+    end)
+    test('能力查询异常保留势能及选择期限，记录阶段且下次可恢复',function()
+        local c,state,bridge,_,_,_,_,_,red,_,_,_,_,n=setup()
+        local find=n.find;local deadline=state.window.untilTime
+        n.find=function(p)
+            if p=='/Script/SGameUtils.Default__AbilityUtils' then
+                return {FindAbilityByClass=function()error('lookup fixture failure')end}
+            end
+            return find(p)
+        end
+        eq(bridge:choice(c,'red'),false);eq(state.energy,300);eq(state.mode,'purple')
+        eq(state.window.untilTime,deadline);eq(state.selection,nil);eq(red.dance,nil)
+        eq(red.lastActivationFailure:find('ability lookup',1,true)~=nil,true)
+        n.find=find;eq(bridge:choice(c,'red'),true);eq(red.lastActivationFailure,nil)
+    end)
+    test('精确类无法取得时安全拒绝，不派发其他能力',function()
+        local c,state,bridge,_,_,_,_,_,red,_,_,_,_,n=setup()
+        local find=n.find;local resolve=n.resolve;local cached=red.danceClass
+        n.resolve=function(o)if o~=cached then return resolve(o)end end
+        n.find=function(p)if p~=path('Potential') then return find(p)end end
+        eq(bridge:choice(c,'red'),false);eq(state.energy,300);eq(state.selection,nil)
+        eq(red.dance,nil);eq(red.lastActivationFailure:find('class resolve',1,true)~=nil,true)
     end)
     return rows,count
 end
