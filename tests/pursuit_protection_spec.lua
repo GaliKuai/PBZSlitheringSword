@@ -29,6 +29,7 @@ return function(P)
         function c.asc:RemoveActiveGameplayEffect(handle,stacks)
             eq(stacks,-1);local effect=effects[handle.Handle]
             if not effect then return false end
+            if state.rejectRemoval then return false end
             if effect.attribute then effect.attribute.CurrentValue=effect.previous end
             if effect.invulnerable then state.invulnerable=state.invulnerable-1 end
             effects[handle.Handle]=nil
@@ -42,6 +43,7 @@ return function(P)
         end
         function c.asc:BP_ApplyGameplayEffectToSelf(effect,level,context)
             eq(effect,invulnerability);eq(level,1);eq(context,c.pawn)
+            if state.invalidHandle then return {Handle=-1}end
             local handle=create(-1)
             if not state.dropTag then
                 state.invulnerable=(state.invulnerable or 0)+1
@@ -132,6 +134,15 @@ return function(P)
         p:update({alive=true,scope='another',now=c.now});eq(next(effects),nil);eq(p.dance,nil);eq(state.invulnerable,1)
         state.dropTag=true
         eq(p:grantDance(c,entry),false);eq(p.dance,nil);eq(next(effects),nil);eq(state.invulnerable,1)
+    end)
+    test('无效保护句柄拒绝成功，清理失败保留租约等待实际移除后再释放',function()
+        local p,c,state,effects=setup();local entry={activation=9}
+        state.invalidHandle=true;eq(p:grantDance(c,entry),false);eq(p.dance,nil);eq(next(effects),nil)
+        state.invalidHandle=false;eq(p:grantDance(c,entry),true)
+        state.rejectRemoval=true;p:endDance(entry,'test failure')
+        eq(p.dance.releaseRequested,true);eq(next(effects)~=nil,true)
+        eq(p:grantDance(c,{activation=10}),false)
+        state.rejectRemoval=false;p:update(c);eq(p.dance,nil);eq(next(effects),nil)
     end)
     return rows,count
 end
