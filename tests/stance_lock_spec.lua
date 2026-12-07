@@ -19,7 +19,7 @@ return function(Stance,Core,cfg)
         local movement=obj('move',{v={X=0,Y=0},GetCurrentMoveInputRaw=function(self)return self.v end})
         local execution=obj('execution',{CanPerformExecution=function(_,channel)eq(channel=='Execution'or channel=='ShachiWeapon',true);return c.qte==channel end})
         local component=obj('input component',{AbilitySystem=c.asc})
-        function component:IsHolding(action)return c.physical and c.physical[action.name]==true or false end
+        function component:IsHolding(action)c.holdingReads=(c.holdingReads or 0)+1;return c.physical and c.physical[action.name]==true or false end
         c.pawn=obj('pawn',{GetLocomotionDriverComponent=function()return movement end,
             GetComponentByClass=function(_,cls)return cls.name:find('ExecutionComponent',1,true)and execution or component end})
         c.pc={IsMoveInputIgnored=function()return c.ignored==true end,
@@ -47,7 +47,7 @@ return function(Stance,Core,cfg)
         local n={valid=function(o)return type(o)=='table'and o.name~=nil and not o.invalid end,
             object=function(o)return o end,unwrap=function(o)return o end,ref=function(o)return o end,
             resolve=function(o)return o and not o.invalid and o or nil end,sameRef=function(a,b)return a==b end,
-            path=function(o)return o.name end,text=function(x)return x end,context=function()return c end,
+            path=function(o)return o.name end,text=function(x)return x end,context=function()c.contextReads=(c.contextReads or 0)+1;return c end,
             softSword=function()return not c.otherWeapon end,log=function(x)logs[#logs+1]=x end}
         local game={IsGamePaused=function()return c.paused==true end}
         n.find=function(path)
@@ -252,18 +252,31 @@ return function(Stance,Core,cfg)
         c.asc.LocalAnimMontageInfo.AnimatingAbility=other;s:update(c);eq(core.locked,false)
         other.bIsActive=false;c.now=c.now+1;s:update(c);eq(core.locked,false)
     end)
-    test('物理B和防御诊断只观察，不切换架势、不取消原生动作、不生成费用或输入',function()
+    test('退役逐帧物理诊断，未派发的物理按键不自动切架势或准备动画',function()
         local s,core,c,h,a,p,d,press,flush,toggle,tags,m,logs=setup()
         c.physical={[B]=true,[GUARD]=true}
         s:pollDodge(c);flush()
         eq(core.locked,false);eq(c.asc.resumes,nil);eq(a.exited,nil);eq(c.preloads,nil)
         local found=false
         for _,line in ipairs(logs)do if line:find('physical_B_down',1,true)then found=true end end
-        eq(found,true)
+        eq(found,false)
         c.physical={};c.now=c.now+.3;s:pollDodge(c);flush()
         eq(core.locked,false);eq(core.rawLB,false)
         for i=1,120 do c.physical={[B]=i%2==0};c.now=c.now+.01;s:pollDodge(c)end
-        eq(s.traceCount<=96,true);eq(core.locked,false);eq(c.asc.resumes,nil)
+        eq((s.traceCount or 0)<=96,true);eq(core.locked,false);eq(c.asc.resumes,nil)
+    end)
+    test('非软剑空闲逐帧兜底休眠，首次B原生输入与装备恢复后的兜底均可用',function()
+        local s,core,c,h,a,p,d,press,flush,toggle=setup();c.otherWeapon=true;s:update(c)
+        c.contextReads=0;c.holdingReads=0
+        for i=1,120 do s:pollDodge()end
+        eq(c.contextReads,0);eq(c.holdingReads,0);eq(s:watchDodge(),false)
+        c.otherWeapon=false
+        -- Native dispatch handles the very first B before periodic discovery.
+        toggle();eq(core.locked,true);eq(a.bIsActive,true)
+        toggle();eq(core.locked,false)
+        c.scope='loaded';s:update(c);eq(s:watchDodge(),true)
+        s:pollDodge(c);eq(core.locked,false)
+        toggle();eq(core.locked,true)
     end)
     test('输入时钟偏移不延迟B接管剑花，闪避用接收时间排队，松手残留不补触发',function()
         for _,offset in ipairs({4.770604,-7.25})do

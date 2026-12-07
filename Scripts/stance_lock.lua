@@ -144,8 +144,7 @@ function M.new(N,core,onGuard)
         self.seen={};self.claim=nil;self.toggleQueued=nil;self.nativeDodgeQueued=nil
         self.manualRequest=nil
         self.returnToLoop=nil;self.returnQueued=nil
-        self.tracePhysical=nil;self.traceFollowup=nil;self.traceInputComponent=nil;self.traceInputRetry=nil
-        self.traceGuardInput=nil;self.traceGuardRetry=nil
+        self.pollSword=nil
         core:resetStanceInput()
     end
     function s:trackScope(c)
@@ -196,56 +195,6 @@ function M.new(N,core,onGuard)
         local pi=c.pc.PlayerInput;if not N.valid(pi)then return end
         if not pi.ActionInstanceData:Contains(action)then return end
         return action,N.unwrap(pi.ActionInstanceData:Find(action))
-    end
-    local function snapshot(c,event)
-        local allowed,reason=s:canToggle(c)
-        local _,instance=readAction(c,B)
-        local info=c.asc.LocalAnimMontageInfo;local current=info and N.object(info.AnimatingAbility)
-        local a=activeStance()
-        local passive=N.resolve(s.passive)
-        trace(event,('time=%s allowed=%s reason=%s locked=%s guard=%s stance=%s current=%s current_active=%s holding_tag=%s passive_down=%s B_map=%s stamp=%s trigger=%s elapsed=%s'):format(
-            tostring(c.now),tostring(allowed),tostring(reason),tostring(core.locked),tostring(s.rawGuard),tostring(a~=nil),
-            tostring(N.valid(current)and class(current)or 'none'),tostring(N.valid(current)and current.bIsActive==true),
-            tostring(has(c,'CharacterState.AbilityState.Stance.HoldingStanceKey')),tostring(passive and passive['Stance Key Down']),tostring(instance~=nil),
-            tostring(instance and instance.LastTriggeredWorldTime),tostring(instance and instance.TriggerEvent),
-            tostring(instance and instance.ElapsedTriggeredTime)))
-    end
-    local function observePhysical(c)
-        if (s.traceCount or 0)>=96 then return end
-        local component=N.resolve(s.traceInputComponent)
-        if not component then
-            if s.traceInputRetry and c.now<s.traceInputRetry then return end
-            s.traceInputRetry=c.now+1
-            local utils=N.find('/Script/SGameInputSystem.Default__SGameInputUtils')
-            component=utils and utils:GetSGameInputComponent(c.pawn)
-            if not N.valid(component)or not same(N.object(component.AbilitySystem),c.asc)then
-                trace('physical_observer_unavailable','known input component');return
-            end
-            s.traceInputComponent=N.ref(component)
-        end
-        readAction(c,B)
-        local bAction=N.resolve(s.inputs and s.inputs[B])
-        local guardAction=N.resolve(s.traceGuardInput)
-        if not guardAction and(not s.traceGuardRetry or c.now>=s.traceGuardRetry)then
-            guardAction=N.find(DEFLECT_INPUT);s.traceGuardInput=N.ref(guardAction);s.traceGuardRetry=c.now+1
-        end
-        if not bAction or not N.valid(guardAction)then return end
-        local bDown=component:IsHolding(bAction)==true
-        local guardDown=component:IsHolding(guardAction)==true
-        local previous=s.tracePhysical
-        if not previous then snapshot(c,'observer_ready')end
-        if previous and previous.bDown~=bDown or not previous and bDown then
-            snapshot(c,bDown and 'physical_B_down'or'physical_B_up')
-            s.traceFollowup={at=c.now+.25,last=c.now+.85}
-        end
-        if previous and previous.guardDown~=guardDown or not previous and guardDown then
-            snapshot(c,guardDown and 'physical_guard_down'or'physical_guard_up')
-            s.traceFollowup={at=c.now+.25,last=c.now+.85}
-        end
-        s.tracePhysical={bDown=bDown,guardDown=guardDown}
-        local follow=s.traceFollowup
-        if follow and follow.at and c.now>=follow.at then snapshot(c,'after_input_025');follow.at=nil end
-        if follow and c.now>=follow.last then snapshot(c,'after_input_085');s.traceFollowup=nil end
     end
     local function fresh(c,path)
         local action,instance=readAction(c,path);if not instance then return end
@@ -473,7 +422,7 @@ function M.new(N,core,onGuard)
         local flower=hook(ACTION..'K2_CanActivateAbility',function(context)
             local a=N.object(context);if class(a)~=FLOWER then return end
             local c=N.context();if not owns(c,a)or not s:trackScope(c)then return end
-            snapshot(c,'flower_eligibility_hook')
+            trace('flower_eligibility_hook','native flower check')
             if gameBlocked(c)or selectionBlocked(c)then return end
             if s.claim and s.claim.scope==c.scope and c.now-s.claim.stamp<=.2 then return false end
             if s:canToggle(c)then
@@ -504,18 +453,22 @@ function M.new(N,core,onGuard)
         end
         return self.ready
     end
-    function s:watchDodge()return self.ready==true end
+    function s:watchDodge()
+        return self.ready==true and(self.pollSword==true or core.locked or self.guardHandoff~=nil)
+    end
     function s:pollDodge(c)
-        c=c or N.context();if not self:trackScope(c)or not self.ready then return end
-        local ok,why=pcall(observePhysical,c)
-        if not ok and self.traceObserverError~=tostring(why)then
-            self.traceObserverError=tostring(why);trace('observer_failed',self.traceObserverError)
-        end
+        -- Input hooks remain available even while this fallback sleeps. The
+        -- existing state-update cadence refreshes weapon eligibility on load,
+        -- first equipment and missed events; no new runtime scan is needed.
+        if not self:watchDodge()then return end
+        c=c or N.context();if not self:trackScope(c)then return end
+        if not N.softSword(c)then self.pollSword=false;return end
         input(c,B)
         if self:retains(c)then input(c,DODGE)end
     end
     function s:update(c)
         if not self:trackScope(c)or not self.ready then return end
+        self.pollSword=N.softSword(c)==true
         if self.nativeDodge then self.nativeDodge:update(c)end
         if self.guardHandoff and not inDodge(c)and not selectionBlocked(c)then self:restoreGuard(c)end
         if not core.locked and not(self.holdDodge and self.rawGuard)then
