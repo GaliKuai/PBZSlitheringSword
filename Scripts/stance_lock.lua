@@ -22,6 +22,16 @@ function M.new(N,core,onGuard)
     local function class(a)return N.valid(a)and N.valid(a:GetClass())and N.path(a:GetClass())end
     local function has(c,name)return c.asc:GetGameplayTagCount({TagName=FName(name)})>0 end
     local function log(what)N.log('STANCE '..what)end
+    -- Temporary, bounded diagnostics for the player-reported input failure.
+    -- Prefix passes the production logger; observing never dispatches input.
+    local function trace(event,detail)
+        if (s.traceCount or 0)>=96 then return end
+        s.traceEvents=s.traceEvents or{}
+        if (s.traceEvents[event]or 0)>=12 then return end
+        s.traceEvents[event]=(s.traceEvents[event]or 0)+1
+        s.traceCount=(s.traceCount or 0)+1
+        N.log('AUTO SIDESTEP INPUT '..event..' '..tostring(detail or ''))
+    end
     local function activeStance()
         local a=N.resolve(s.stance);return a and a.bIsActive and a or nil
     end
@@ -40,23 +50,29 @@ function M.new(N,core,onGuard)
             or has(c,'CharacterState.Hitreact.Phase.Combo')
     end
     local function selectionBlocked(c)
-        if s.selectionBusy and s.selectionBusy(c)then return true end
+        if s.selectionBusy and s.selectionBusy(c)then return true,'selection_busy' end
         -- Exact known component and two named channels: do not enumerate QTE widgets.
         local cls=N.find('/Script/PBZCombatAsset.PBZExecutionComponent')
         local ec=cls and c.pawn:GetComponentByClass(cls)
-        if not N.valid(ec)then return true end
-        return ec:CanPerformExecution(FName('Execution'),{})==true
-            or ec:CanPerformExecution(FName('ShachiWeapon'),{})==true
+        if not N.valid(ec)then return true,'execution_component_unavailable' end
+        if ec:CanPerformExecution(FName('Execution'),{})==true then return true,'execution_qte' end
+        if ec:CanPerformExecution(FName('ShachiWeapon'),{})==true then return true,'shachi_qte' end
+        return false
     end
     function s:canToggle(c)
-        if not self.ready or not self.nativeDodge or not self.nativeDodge.ready
-            or not c or c.scope~=self.scope or not N.softSword(c)or gameBlocked(c)
-            or not has(c,'CharacterState.Space.Ground')or selectionBlocked(c)or inDodge(c)then return false end
+        if not self.ready then return false,'input_hooks_not_ready' end
+        if not self.nativeDodge or not self.nativeDodge.ready then return false,'dodge_hooks_not_ready' end
+        if not c or c.scope~=self.scope then return false,'player_scope' end
+        if not N.softSword(c)then return false,'not_slithering_sword' end
+        if gameBlocked(c)then return false,'pause_ignore_perform_hitreact_or_dead' end
+        if not has(c,'CharacterState.Space.Ground')then return false,'not_ground' end
+        local blocked,reason=selectionBlocked(c);if blocked then return false,reason end
+        if inDodge(c)then return false,'dodge_in_progress' end
         local a=activeStance()
-        if a and(a['In Deflect']==true or a['In Impact']==true)then return false end
+        if a and(a['In Deflect']==true or a['In Impact']==true)then return false,'deflect_settling' end
         local info=c.asc.LocalAnimMontageInfo;local current=info and N.object(info.AnimatingAbility)
-        if owns(c,current)and current.bIsActive and current~=a and class(current)~=FLOWER then return false end
-        return true
+        if owns(c,current)and current.bIsActive and current~=a and class(current)~=FLOWER then return false,'other_active_ability' end
+        return true,'ready'
     end
     function s:unlock(reason,release,playExit)
         if not core.locked then return end
@@ -70,12 +86,15 @@ function M.new(N,core,onGuard)
             if playExit and not held and a.bIsActive then a['Go To Stance Or End'](a,false,true)end
         end
         log('exit reason='..tostring(reason))
+        trace('B_exit',reason)
     end
     function s:clearScope(reason)
         if self.scope then self:unlock(reason,true,false)end
         self.scope=nil;self.stance=nil;self.passive=nil;self.rawGuard=false
         self.dodgeAction=nil;self.dodgePending=nil;self.dodgeActivation=nil
         self.seen={};self.claim=nil;self.toggleQueued=nil;self.nativeDodgeQueued=nil
+        self.tracePhysical=nil;self.traceFollowup=nil;self.traceInputComponent=nil;self.traceInputRetry=nil
+        self.traceGuardInput=nil;self.traceGuardRetry=nil
         core:resetStanceInput()
     end
     function s:trackScope(c)
@@ -87,7 +106,8 @@ function M.new(N,core,onGuard)
         return self.scope~=nil
     end
     function s:toggle(c)
-        if not self:canToggle(c)then return false end
+        local allowed,reason=self:canToggle(c)
+        if not allowed then trace('B_toggle_rejected',reason);return false end
         if core.locked then self:unlock('B_toggle',true,true);return true end
         local a=activeStance()
         local info=c.asc.LocalAnimMontageInfo;local current=info and N.object(info.AnimatingAbility)
@@ -100,17 +120,21 @@ function M.new(N,core,onGuard)
         self.nextResume=c.now
         if a then a['Stance Key Down']=true end
         log('enter B toggle')
+        trace('B_enter','locked=true')
         return true
     end
     local function scheduleToggle(c,stamp)
-        if s.toggleQueued or not s:canToggle(c)then return false end
+        if s.toggleQueued then return false end
+        local allowed,reason=s:canToggle(c)
+        if not allowed then trace('B_schedule_rejected',reason);return false end
         local request={scope=c.scope,stamp=stamp};s.claim=request;s.toggleQueued=request
         ExecuteInGameThread(function()
             if s.toggleQueued~=request then return end
             s.toggleQueued=nil
             local current=N.context()
             if current and current.scope==request.scope and current.now>=request.stamp
-                and current.now-request.stamp<=.12 then s:toggle(current)end
+                and current.now-request.stamp<=.12 then s:toggle(current)
+            else trace('B_queue_expired','scope_or_age')end
         end)
         return true
     end
@@ -121,6 +145,56 @@ function M.new(N,core,onGuard)
         local pi=c.pc.PlayerInput;if not N.valid(pi)then return end
         if not pi.ActionInstanceData:Contains(action)then return end
         return action,N.unwrap(pi.ActionInstanceData:Find(action))
+    end
+    local function snapshot(c,event)
+        local allowed,reason=s:canToggle(c)
+        local _,instance=readAction(c,B)
+        local info=c.asc.LocalAnimMontageInfo;local current=info and N.object(info.AnimatingAbility)
+        local a=activeStance()
+        local passive=N.resolve(s.passive)
+        trace(event,('time=%s allowed=%s reason=%s locked=%s guard=%s stance=%s current=%s current_active=%s holding_tag=%s passive_down=%s B_map=%s stamp=%s trigger=%s elapsed=%s'):format(
+            tostring(c.now),tostring(allowed),tostring(reason),tostring(core.locked),tostring(s.rawGuard),tostring(a~=nil),
+            tostring(N.valid(current)and class(current)or 'none'),tostring(N.valid(current)and current.bIsActive==true),
+            tostring(has(c,'CharacterState.AbilityState.Stance.HoldingStanceKey')),tostring(passive and passive['Stance Key Down']),tostring(instance~=nil),
+            tostring(instance and instance.LastTriggeredWorldTime),tostring(instance and instance.TriggerEvent),
+            tostring(instance and instance.ElapsedTriggeredTime)))
+    end
+    local function observePhysical(c)
+        if (s.traceCount or 0)>=96 then return end
+        local component=N.resolve(s.traceInputComponent)
+        if not component then
+            if s.traceInputRetry and c.now<s.traceInputRetry then return end
+            s.traceInputRetry=c.now+1
+            local utils=N.find('/Script/SGameInputSystem.Default__SGameInputUtils')
+            component=utils and utils:GetSGameInputComponent(c.pawn)
+            if not N.valid(component)or not same(N.object(component.AbilitySystem),c.asc)then
+                trace('physical_observer_unavailable','known input component');return
+            end
+            s.traceInputComponent=N.ref(component)
+        end
+        readAction(c,B)
+        local bAction=N.resolve(s.inputs and s.inputs[B])
+        local guardAction=N.resolve(s.traceGuardInput)
+        if not guardAction and(not s.traceGuardRetry or c.now>=s.traceGuardRetry)then
+            guardAction=N.find(DEFLECT_INPUT);s.traceGuardInput=N.ref(guardAction);s.traceGuardRetry=c.now+1
+        end
+        if not bAction or not N.valid(guardAction)then return end
+        local bDown=component:IsHolding(bAction)==true
+        local guardDown=component:IsHolding(guardAction)==true
+        local previous=s.tracePhysical
+        if not previous then snapshot(c,'observer_ready')end
+        if previous and previous.bDown~=bDown or not previous and bDown then
+            snapshot(c,bDown and 'physical_B_down'or'physical_B_up')
+            s.traceFollowup={at=c.now+.25,last=c.now+.85}
+        end
+        if previous and previous.guardDown~=guardDown or not previous and guardDown then
+            snapshot(c,guardDown and 'physical_guard_down'or'physical_guard_up')
+            s.traceFollowup={at=c.now+.25,last=c.now+.85}
+        end
+        s.tracePhysical={bDown=bDown,guardDown=guardDown}
+        local follow=s.traceFollowup
+        if follow and follow.at and c.now>=follow.at then snapshot(c,'after_input_025');follow.at=nil end
+        if follow and c.now>=follow.last then snapshot(c,'after_input_085');s.traceFollowup=nil end
     end
     local function fresh(c,path)
         local action,instance=readAction(c,path);if not instance then return end
@@ -175,7 +249,7 @@ function M.new(N,core,onGuard)
         if not s:trackScope(c)then return end
         if path==B then
             local _,stamp=fresh(c,B)
-            if stamp then scheduleToggle(c,stamp)end
+            if stamp then trace('B_fresh','stamp='..tostring(stamp));scheduleToggle(c,stamp)end
         elseif path==DODGE then
             local action=fresh(c,DODGE)
             if action then scheduleDodge(c,action)end
@@ -194,6 +268,7 @@ function M.new(N,core,onGuard)
         if not owns(c,a)or not s:trackScope(c)then return end
         s.passive=N.ref(a)
         local changed=s.rawGuard~=down;s.rawGuard=down;core:setLB(down)
+        if changed then trace('native_guard_event',tostring(down))end
         if onGuard and changed then onGuard(c,down)end
     end
     local function parryOpen(c)
@@ -229,12 +304,14 @@ function M.new(N,core,onGuard)
             local a=N.object(context);local c=N.context()
             if class(a)~=SWORD or not owns(c,a)or not s:trackScope(c)then return end
             s.stance=N.ref(a)
+            trace('native_stance_started','activation='..tostring(a.ActivationCount))
             if core.locked then a['Stance Key Down']=true end
         end)
         local ended=hook(STANCE..'K2_OnEndAbility',function(context)
             local a=N.object(context);local c=N.context()
             if not c or c.scope~=s.scope or not N.sameRef(s.stance,a)then return end
             s.stance=nil
+            trace('native_stance_ended','locked='..tostring(core.locked))
             if core.locked then s.nextResume=c.now+.10 end
         end)
         local release=hook(STANCE..'On Stance Key Up',function(context)
@@ -251,6 +328,7 @@ function M.new(N,core,onGuard)
         local flower=hook(ACTION..'K2_CanActivateAbility',function(context)
             local a=N.object(context);if class(a)~=FLOWER then return end
             local c=N.context();if not owns(c,a)or not s:trackScope(c)then return end
+            snapshot(c,'flower_eligibility_hook')
             if gameBlocked(c)or selectionBlocked(c)then return end
             if s.claim and s.claim.scope==c.scope and c.now-s.claim.stamp<=.2 then return false end
             if s:canToggle(c)then
@@ -263,7 +341,11 @@ function M.new(N,core,onGuard)
             'TryActivateAbilityByTagAndInput','TryActivateAbilityByClassAndInputWithEvent'})do
             local ok=hook(INPUT_UTILS..name,function(_,asc,rawInput)
                 local c=N.context()
-                if c and same(N.object(asc),c.asc)then input(c,N.path(N.object(rawInput)))end
+                if c and same(N.object(asc),c.asc)then
+                    local path=N.path(N.object(rawInput))
+                    if path==B or path==DEFLECT_INPUT or path==STANCE_INPUT then trace('native_input_dispatch',path)end
+                    input(c,path)
+                end
             end,true)
             if name=='TryActivateAbilitiesByTagAndInput'then inputHooks=ok end
         end
@@ -279,6 +361,10 @@ function M.new(N,core,onGuard)
     function s:watchDodge()return self.ready==true end
     function s:pollDodge(c)
         c=c or N.context();if not self:trackScope(c)or not self.ready then return end
+        local ok,why=pcall(observePhysical,c)
+        if not ok and self.traceObserverError~=tostring(why)then
+            self.traceObserverError=tostring(why);trace('observer_failed',self.traceObserverError)
+        end
         input(c,B)
         if core.locked then input(c,DODGE)end
     end
@@ -317,7 +403,10 @@ function M.new(N,core,onGuard)
         if (self.resumeAttempts or 0)>=5 then self:unlock('stance_resume_rejected',false);return end
         self.resumeAttempts=(self.resumeAttempts or 0)+1;self.nextResume=c.now+.20
         local cls=N.find(SWORD)or LoadAsset(SWORD)
-        if N.valid(cls)then c.asc:TryActivateAbilityByClass(cls,false)end
+        if N.valid(cls)then
+            local accepted=c.asc:TryActivateAbilityByClass(cls,false)
+            trace('stance_activate_return','accepted='..tostring(accepted)..' attempt='..self.resumeAttempts)
+        else trace('stance_class_unavailable',SWORD)end
     end
     return s
 end

@@ -17,6 +17,7 @@ return function(Stance,Core,cfg)
         local movement=obj('move',{v={X=0,Y=0},GetCurrentMoveInputRaw=function(self)return self.v end})
         local execution=obj('execution',{CanPerformExecution=function(_,channel)eq(channel=='Execution'or channel=='ShachiWeapon',true);return c.qte==channel end})
         local component=obj('input component',{AbilitySystem=c.asc})
+        function component:IsHolding(action)return c.physical and c.physical[action.name]==true or false end
         c.pawn=obj('pawn',{GetLocomotionDriverComponent=function()return movement end,
             GetComponentByClass=function(_,cls)return cls.name:find('ExecutionComponent',1,true)and execution or component end})
         c.pc={IsMoveInputIgnored=function()return c.ignored==true end,
@@ -36,6 +37,9 @@ return function(Stance,Core,cfg)
         local game={IsGamePaused=function()return c.paused==true end}
         n.find=function(path)
             if path=='/Script/Engine.Default__GameplayStatics'then return game end
+            if path=='/Script/SGameInputSystem.Default__SGameInputUtils'then
+                return obj(path,{GetSGameInputComponent=function()return component end})
+            end
             if path:find('/IA_',1,true)then return inputs[path]end
             return obj(path,{GetFunctionFlags=function()return path:find('/Script/',1,true)==1 and 0x400 or 0 end})
         end
@@ -188,6 +192,19 @@ return function(Stance,Core,cfg)
             IsA=function()return false end}
         c.asc.LocalAnimMontageInfo.AnimatingAbility=other;s:update(c);eq(core.locked,false)
         other.bIsActive=false;c.now=c.now+1;s:update(c);eq(core.locked,false)
+    end)
+    test('物理B和防御诊断只观察，不切换架势、不取消原生动作、不生成费用或输入',function()
+        local s,core,c,h,a,p,d,press,flush,toggle,tags,m,logs=setup()
+        c.physical={[B]=true,[GUARD]=true}
+        s:pollDodge(c);flush()
+        eq(core.locked,false);eq(c.asc.resumes,nil);eq(a.exited,nil);eq(c.preloads,nil)
+        local found=false
+        for _,line in ipairs(logs)do if line:find('physical_B_down',1,true)then found=true end end
+        eq(found,true)
+        c.physical={};c.now=c.now+.3;s:pollDodge(c);flush()
+        eq(core.locked,false);eq(core.rawLB,false)
+        for i=1,120 do c.physical={[B]=i%2==0};c.now=c.now+.01;s:pollDodge(c)end
+        eq(s.traceCount<=96,true);eq(core.locked,false);eq(c.asc.resumes,nil)
     end)
     return rows,count
 end

@@ -1,10 +1,10 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.93-native-hold-stance",
+  "version": "0.2.94-stance-input-trace",
   "core": {
     "passed": true,
-    "scenarios": 206,
-    "assertions": 3459,
+    "scenarios": 207,
+    "assertions": 3735,
     "config_checks": 6,
     "syntax_count": 27
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "0.2.91实机B/闪身失败的N引用已于0.2.92修复，尚未收到新版实机验收。0.2.93保留原版长按防御松手退出且不上锁，B解锁时若仍按防御则交回原生长按，离线覆盖；原生长按/B交接、新版B开关/交替闪身/5%费用仍待实机",
+  "native_new_boundaries": "0.2.93玩家确认B和长按防御均无法进入架势。0.2.94只增加有条数上限的物理输入/原生派发/B拒绝/剑花资格/架势激活诊断，未确认共同根因，等待玩家复测输入后读日志；尚未修复或验收架势、交替闪身及5%费用",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
