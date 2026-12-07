@@ -25,8 +25,12 @@ return function(Dodge)
         local anim=object('anim',{current=stock,
             GetCurrentActiveMontage=function(self)return self.current end,
             Montage_GetEffectivePlayRate=function()return 1 end,Montage_GetPosition=function()return .2 end,
-            PlaySlotAnimationAsDynamicMontage=function(instance,animation,slot,_,_,rate,loops)
+            PlaySlotAnimationAsDynamicMontage=function(instance,animation,slot,blendIn,blendOut,rate,loops,trigger,start)
                 eq(slot,instance.autoMode and 'FullBody'or'DefaultSlot');eq(loops,1);eq(#animation.Notifies,0)
+                if instance.autoMode then
+                    eq(blendIn,.035);eq(blendOut,.18);eq(trigger,.18);eq(start,0)
+                    eq(trigger<animation:GetPlayLength(),true)
+                end
                 eq(animation.bEnableRootMotion,instance.autoMode==true)
                 eq(animation.bForceRootLock,instance.autoMode~=true)
                 eq(instance.autoMode and rate==1 or rate>2 and rate<3,true)

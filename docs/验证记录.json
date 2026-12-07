@@ -1,10 +1,10 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.89-animation-soft-load",
+  "version": "0.2.90-dodge-return-blend",
   "core": {
     "passed": true,
     "scenarios": 207,
-    "assertions": 3541,
+    "assertions": 3571,
     "config_checks": 6,
     "syntax_count": 27
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "0.2.88实机按键收到但动画准备失败；原生软引用加载/玩家网格骨架核对及分步诊断已离线通过，实际游戏加载和显示待测试。F8右闪避开F7冲突",
+  "native_new_boundaries": "用户确认0.2.89闪身动画没问题但回正没有过渡；0.2.90淡出0.06→0.18秒，结束前0.18秒启动混合，实际平滑度及连续闪身/架势恢复待测",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
