@@ -28,12 +28,12 @@ return function(Dodge)
             PlaySlotAnimationAsDynamicMontage=function(instance,animation,slot,blendIn,blendOut,rate,loops,trigger,start)
                 eq(slot,instance.autoMode and 'FullBody'or'DefaultSlot');eq(loops,1);eq(#animation.Notifies,0)
                 if instance.autoMode then
-                    eq(blendIn,.035);eq(blendOut,.18);eq(trigger,.18);eq(start,0)
+                    eq(blendIn,.035);eq(blendOut,.18/.7);eq(trigger,.18);eq(start,0)
                     eq(trigger<animation:GetPlayLength(),true)
                 end
                 eq(animation.bEnableRootMotion,instance.autoMode==true)
                 eq(animation.bForceRootLock,instance.autoMode~=true)
-                eq(instance.autoMode and rate==.9 or rate>2 and rate<3,true)
+                eq(instance.autoMode and rate==.9*.7 or rate>2 and rate<3,true)
                 played[#played+1]=animation.name
                 return object('replacement')
             end})
@@ -80,7 +80,7 @@ return function(Dodge)
             if path:find('KismetSystemLibrary',1,true)then return loader end
             if path=='/Script/Engine.Default__AnimMontage'then
                 return object('montage factory',{CreateSlotAnimationAsDynamicMontage_WithBlendSettings=function(_,asset,slot,bi,bo,rate,loops,trigger)
-                    eq(slot,'FullBody');eq(rate,.9);eq(loops,1);eq(bo.Blend.BlendTime,.18);eq(trigger,.18)
+                    eq(slot,'FullBody');eq(rate,.9);eq(loops,1);eq(bo.Blend.BlendTime,.18/.7);eq(trigger,.18)
                     eq(asset.bEnableRootMotion,true);eq(asset.bForceRootLock,false);eq(#asset.Notifies,0)
                     return object('unplayed native montage')
                 end})

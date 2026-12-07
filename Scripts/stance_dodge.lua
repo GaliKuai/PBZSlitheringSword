@@ -3,6 +3,10 @@
 local M={}
 local ROOT='/PBZCombatAsset/ActorData/Players/Hun/Abilities/'
 local BASE='/PBZDeflectSystem/Abilities/BP_PlayerDodge_Base.BP_PlayerDodge_Base_C:'
+local SLOW=.7
+local PERFECT='/PBZDeflectSystem/GameplayEffects/GE_PerfectDash.GE_PerfectDash_C'
+local APPLY='/Script/GameplayAbilities.GameplayAbility:BP_ApplyGameplayEffectToOwner'
+local function finite(x)return type(x)=='number'and x==x and math.abs(x)<math.huge end
 local CLASSES={}
 for _,p in ipairs({'SlitheringSword/GA_Hun_AdvancedDash_SlitheringSword',
     'Common/GA_Hun_AdvancedDash_Continuous_02_Common','Common/GA_Hun_AdvancedDash_Continuous_03_Common'})do
@@ -22,7 +26,14 @@ function M.new(N,stance,dodge)
     end
     function s:isOrdinary(a)return N.valid(a)and N.valid(a:GetClass())and CLASSES[N.path(a:GetClass())]==true end
     local function restore(r)
-        if not r or not r.patch then return end
+        if not r then return end
+        local ability=N.resolve(r.ability)
+        if ability and r.invulnerable and finite(ability['Invulnerable Duration'])
+            and math.abs(ability['Invulnerable Duration']-r.invulnerable.applied)<.00001 then
+            ability['Invulnerable Duration']=r.invulnerable.original
+        end
+        r.invulnerable=nil
+        if not r.patch then return end
         local p=r.patch;local action=N.resolve(p.action)
         if action and N.sameRef(p.replacement,N.object(action.MontageToPlay))then
             local original=assert(N.resolve(p.original),'original dodge montage expired during restore')
@@ -64,7 +75,7 @@ function M.new(N,stance,dodge)
         end
         return true
     end
-    local function timeline(context,rawTimeline)
+    local function timeline(context,rawTimeline,rawRate)
         local ability=N.object(context)
         if not s:isOrdinary(ability)then return end
         local c=N.context();local t=N.object(rawTimeline)
@@ -77,10 +88,14 @@ function M.new(N,stance,dodge)
             if not s:started(ability,'timeline_pre')then return end
             r=s.cast
         end
-        if not r or r.patch or r.failed then return end
+        if not r or r.failed then return end
         if not c or not c.alive or c.scope~=r.scope or not owns(c,ability)
             or not N.sameRef(r.ability,ability)or ability.ActivationCount~=r.activation
             or not N.valid(t)or not N.sameRef(N.ref(ability),t:GetOuter())then return end
+        if r.patch then
+            if r.rate and N.sameRef(r.rate.timeline,t)then rawRate:set(r.rate.applied)end
+            return
+        end
         local name=N.text(t:GetFName());local index=ROWS[name]
         assert(index and #t.Actions>=index,'ordinary dodge timeline layout differs')
         local row=N.unwrap(t.Actions[index]);local action=N.object(row.Action)
@@ -93,7 +108,7 @@ function M.new(N,stance,dodge)
         local expected=STOCK[name]
         if expected then
             assert(N.path(original)=='/PBZCombatAsset/ActorData/Players/Hun/Montage/TangBlade/Dash/'..expected..'.'..expected,
-                'ordinary dodge montage source differs')
+                'ordinary dodge montage source differs: '..N.path(original))
         else
             assert(N.path(original):find('/HuaShira/Characters/EliteBoss/HorseCart/Hun/Dodge/',1,true)==1,
                 'short ordinary dodge montage source differs')
@@ -104,8 +119,17 @@ function M.new(N,stance,dodge)
         r.patch={action=N.ref(action),original=N.ref(original),replacement=N.ref(replacement)}
         action.MontageToPlay=replacement
         assert(N.sameRef(r.patch.replacement,N.object(action.MontageToPlay)),'stance dodge montage write rejected')
-        -- All native timeline row times, tags, phases, cooldown, hit-dodge
-        -- listener and ability/montage action rates remain untouched.
+        local rate=N.unwrap(rawRate)
+        assert(finite(rate)and rate>0,'native dodge timeline rate unavailable')
+        local duration=ability['Invulnerable Duration']
+        assert(finite(duration)and duration>0 and duration<=2,'native dodge invulnerable duration differs')
+        r.invulnerable={original=duration,applied=duration/SLOW}
+        ability['Invulnerable Duration']=r.invulnerable.applied
+        assert(math.abs(ability['Invulnerable Duration']-r.invulnerable.applied)<.00001,'dodge invulnerable duration write differs')
+        -- Keep row coordinates intact and stretch their execution once. Native
+        -- montage actions inherit this timeline rate; do not slow their asset twice.
+        rawRate:set(rate*SLOW)
+        r.rate={timeline=N.ref(t),applied=rate*SLOW}
         s.nextSide=r.side=='left'and'right'or'left'
         s.announced=(s.announced or 0)+1
         if s.announced<=12 then
@@ -113,6 +137,33 @@ function M.new(N,stance,dodge)
         end
     end
     function s:install()
+        if not self.hooks[APPLY]then
+            local f=N.find(APPLY);if not f or(f:GetFunctionFlags()&0x400)==0 then return false end
+            RegisterHook(APPLY,function()end,function(context,result,rawClass)
+                local r=s.cast;if not r or not r.patch or r.failed or r.perfect then return end
+                local a=N.object(context);local cls=N.object(rawClass)
+                if not N.sameRef(r.ability,a)or not owns(N.context(),a)or a.ActivationCount~=r.activation
+                    or not N.valid(cls)or N.path(cls)~=PERFECT then return end
+                local ok,why=pcall(function()
+                    local c=N.context();assert(c and c.scope==r.scope,'perfect dodge scope differs')
+                    local handle=N.unwrap(result)
+                    assert(type(handle.Handle)=='number'and handle.Handle>=0,'perfect dodge effect handle unavailable')
+                    local gas=assert(N.find('/Script/GameplayAbilities.Default__AbilitySystemBlueprintLibrary'))
+                    local duration=gas:GetActiveGameplayEffectTotalDuration(handle)
+                    local remaining=gas:GetActiveGameplayEffectRemainingDuration(c.pawn,handle)
+                    assert(finite(duration)and duration>0 and duration<=2 and finite(remaining)and remaining>0,
+                        'perfect dodge effect duration differs')
+                    r.perfect={handle=handle.Handle,original=duration,extra=duration*(1/SLOW-1)}
+                    local utils=assert(N.find('/Script/SGameUtils.Default__AbilityUtils'))
+                    utils:ModifyActiveEffectStartTime(c.asc,handle,r.perfect.extra)
+                    local after=gas:GetActiveGameplayEffectRemainingDuration(c.pawn,handle)
+                    assert(math.abs(after-remaining-r.perfect.extra)<.01,'perfect dodge extension readback differs')
+                    N.log(('MANUAL SIDESTEP windows invulnerable=%g perfect=%g'):format(r.invulnerable.applied,duration/SLOW))
+                end)
+                if not ok then N.log('STANCE perfect dodge extension failed: '..tostring(why))end
+            end)
+            self.hooks[APPLY]=true
+        end
         local path='/Script/LegoAbility.LegoAbility:PlayTimeline'
         if not self.hooks[path]then
             local f=N.find(path);if not f or(f:GetFunctionFlags()&0x400)==0 then return false end

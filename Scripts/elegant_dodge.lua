@@ -89,7 +89,7 @@ function M.new(N)
             if not instance or not asset then return false end
             -- Begin handing weight back to the live stance/locomotion pose
             -- before the truncated dodge clip ends; trigger=0 waits to the end.
-            return N.valid(instance:PlaySlotAnimationAsDynamicMontage(asset,FName('FullBody'),.035,.18,.9,1,.18,0))
+            return N.valid(instance:PlaySlotAnimationAsDynamicMontage(asset,FName('FullBody'),.035,.18/.7,.9*.7,1,.18,0))
         end
     end
 
@@ -105,7 +105,7 @@ function M.new(N)
         end
         assert(N.valid(factory),'dynamic montage factory unavailable')
         local blendIn={Blend={BlendTime=.035,BlendOption=0},BlendMode=0}
-        local blendOut={Blend={BlendTime=.18,BlendOption=0},BlendMode=0}
+        local blendOut={Blend={BlendTime=.18/.7,BlendOption=0},BlendMode=0}
         local montage=factory:CreateSlotAnimationAsDynamicMontage_WithBlendSettings(
             animation,FName('FullBody'),blendIn,blendOut,.9,1,.18)
         assert(N.valid(montage),'native stance dodge montage creation failed')
