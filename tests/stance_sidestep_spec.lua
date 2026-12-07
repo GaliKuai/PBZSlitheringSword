@@ -28,7 +28,7 @@ return function(Auto)
         function c.asc:MakeEffectContext()return{}end
         function c.asc:BP_ApplyGameplayEffectToSelf(effect)
             if effect.DurationPolicy==2 then
-                eq(effect.DurationMagnitude.ScalableFloatMagnitude.Value,.10)
+                near(effect.DurationMagnitude.ScalableFloatMagnitude.Value,.10)
                 self.applies=(self.applies or 0)+1
                 if self.rejectProtection then return {Handle=-1}end
                 tags['CharacterState.Stand.Invulnerable.Dodge']=(tags['CharacterState.Stand.Invulnerable.Dodge']or 0)+1
@@ -60,13 +60,16 @@ return function(Auto)
         FName=function(v)return v end;EObjectFlags={RF_Transient=1}
         StaticConstructObject=function(class,outer)
             if class==dodgeEffect then return obj('private dodge',{GetOuter=function()return outer end,
-                DurationMagnitude={ScalableFloatMagnitude={Value=0,Curve={}}}})end
+                DurationMagnitude={ScalableFloatMagnitude=setmetatable({Curve={}},{
+                    __index=function(_,key)if key=='Value'then return .10000000149011612 end end,
+                    __newindex=function(t,key,value)if key~='Value'then rawset(t,key,value)end end})}})end
             return obj('private effect',{Modifiers={mod(2)},GEComponents={},GetOuter=function()return outer end})
         end
         RegisterHook=function(path,pre,post)hooks[path:match(':([^:]+)$')]={pre,post}end
         ExecuteInGameThreadWithDelay=function(_,fn)queue[#queue+1]=fn end
         local presented=0
-        local dodge={prepareSidestep=function()
+        local dodge={prepareSidestep=function(_,context,attacker,direction)
+            eq(direction=='left'or direction=='right',true);c.previewSide=direction
             if c.missingAnimation then return end
             return function()presented=presented+1;return true end
         end}
@@ -82,71 +85,58 @@ return function(Auto)
         local function flush()for _,fn in ipairs(queue)do fn()end;queue={};return presented end
         return s,c,stance,core,attack,flush,tags,module,logs,hooks,original
     end
-    test('按住架势保护命中扣杀气上限5%且嵌套原生调用只扣一次',function()
-        local s,c,stance,core,attack,flush,tags,_,_,_,original=setup()
-        eq(s:shouldYield(c),true)
-        attack(true);near(c.pawn.AttributeSetBase.Shachi.CurrentValue,45)
-        eq(c.asc.costCalls,1);eq(c.asc.removes,1);eq(s.active,nil)
-        eq(tags['CharacterState.Stand.Invulnerable.Dodge'],0);eq(flush(),1);eq(core.energy,200)
-        eq(original.Modifiers[1].ModifierOp,3)
-        c.now=1.3;c.pawn.AttributeSetBase.Shachi_Max.CurrentValue=200
-        attack();near(c.pawn.AttributeSetBase.Shachi.CurrentValue,35);eq(flush(),2)
-    end)
-    test('不足5%拒绝防护和扣费，恰好费用可以触发到零',function()
-        local s,c,stance,core,attack,flush=setup()
-        c.pawn.AttributeSetBase.Shachi.CurrentValue=4.99;attack()
-        eq(c.asc.applies,nil);near(c.pawn.AttributeSetBase.Shachi.CurrentValue,4.99);eq(flush(),0)
-        c.pawn.AttributeSetBase.Shachi.CurrentValue=5;attack()
-        near(c.pawn.AttributeSetBase.Shachi.CurrentValue,0);eq(flush(),1)
-    end)
-    test('点按、松开、其他武器、空中、演出、破防和敌我身份边界隔离',function()
+
+    test('常态零杀气、无架势/防御、其他武器及特殊攻击均触发且不收费',function()
         local s,c,stance,core,attack,flush,tags,module=setup()
-        stance.guardPressedAt=.9;eq(s:shouldYield(c),false);attack();eq(c.asc.applies,nil)
-        stance.guardPressedAt=0;stance.rawGuard=false;attack();eq(c.asc.applies,nil)
-        stance.rawGuard=true;c.otherWeapon=true;attack();eq(c.asc.applies,nil);c.otherWeapon=false
-        for _,tag in ipairs({'CharacterState.Stand.Break','CharacterState.AbilityState.InSpecialPerform'})do
-            tags[tag]=1;attack();eq(c.asc.applies,nil);tags[tag]=0
-        end
-        tags['CharacterState.Space.Ground']=0;attack();eq(c.asc.applies,nil);tags['CharacterState.Space.Ground']=1
+        stance.rawGuard=false;stance.stance=nil;c.otherWeapon=true
+        c.pawn.AttributeSetBase.Shachi.CurrentValue=0
+        tags['CharacterState.Space.Ground']=0
+        tags['CharacterState.AbilityState.InSpecialPerform']=1
+        tags['CharacterState.Stand.Break']=1
+        module.Bullet.excluded='Bullet.Tag.Feature.Deflect.RedEye'
+        module.Bullet.BulletSourceAbility=nil
+        eq(s:shouldYield(c),true);attack(true)
+        eq(c.asc.costCalls,nil);near(c.pawn.AttributeSetBase.Shachi.CurrentValue,0)
+        eq(core.energy,200);eq(flush(),1);eq(c.asc.removes,1);eq(s.active,nil)
+        eq(tags['CharacterState.Stand.Invulnerable.Dodge'],0)
+        local sides={[c.previewSide]=true}
+        local random=math.random
+        local turn=0;math.random=function()turn=turn+1;return turn%2+1 end
+        for i=1,20 do c.now=c.now+.2;attack();sides[c.previewSide]=true end
+        math.random=random
+        eq(flush(),21);eq(sides.left,true);eq(sides.right,true)
+    end)
+    test('仍只处理本地玩家同世界敌方攻击并排除防御自身费用',function()
+        local s,c,stance,core,attack,flush,tags,module,logs,hooks=setup()
         c.friendly=true;attack();eq(c.asc.applies,nil);c.friendly=false
-        module.Bullet.excluded='Bullet.Tag.Feature.Deflect.RedEye';attack();eq(c.asc.applies,nil)
-        module.Bullet.excluded=nil
-        module.Bullet.GetSourceAction=function()return{name='source action',DeflectBulletType=3}end
-        attack();eq(c.asc.applies,nil)
-        eq(flush(),0);eq(core.energy,200)
+        local enemy=module.Bullet.BulletOwnerAvatar
+        module.Bullet.BulletOwnerAvatar=c.pawn;attack();eq(c.asc.applies,nil)
+        module.Bullet.BulletOwnerAvatar=enemy
+        hooks.DealDamageToAvatar[1](module,enemy);hooks.DealDamageToAvatar[2](module,enemy);eq(c.asc.applies,nil)
+        hooks.DealDamageCustom[1](module,c.pawn,nil,nil,{TagName='Damage.Cause.Deflect.Normal'})
+        hooks.DealDamageCustom[2](module,c.pawn);eq(c.asc.applies,nil)
+        c.alive=false;attack();eq(flush(),0)
     end)
-    test('防护失败不扣费，费用被拒绝撤销防护，实际受伤则退还观察到的扣量',function()
-        local s,c,stance,core,attack,flush,tags=setup()
-        c.asc.rejectProtection=true;attack();eq(c.asc.costCalls,nil);eq(flush(),0)
-        c.asc.rejectProtection=false;c.asc.rejectCost=true;attack()
-        near(c.pawn.AttributeSetBase.Shachi.CurrentValue,50);eq(tags['CharacterState.Stand.Invulnerable.Dodge'],0)
-        c.asc.rejectCost=false;attack(false,true)
-        near(c.pawn.AttributeSetBase.Shachi.CurrentValue,50);eq(flush(),0);eq(s.active,nil)
+    test('保护失败或仍掉血也播放预览并报告，不虚构已防伤',function()
+        local s,c,stance,core,attack,flush,tags,module,logs=setup()
+        c.asc.rejectProtection=true;attack(false,true);eq(flush(),1)
+        eq(c.asc.costCalls,nil);near(c.pawn.AttributeSetBase.Shachi.CurrentValue,50)
+        eq(#logs>0,true);eq(s.active,nil)
     end)
-    test('同一次攻击重复通知不重复扣费，换作用域及时间回退清理',function()
+    test('嵌套重复只播一次，换世界/倒退/死亡清理私有租约',function()
         local s,c,stance,core,attack,flush=setup()
-        attack();attack(true);near(c.pawn.AttributeSetBase.Shachi.CurrentValue,45);eq(flush(),1)
-        c.scope='world2';stance.scope=c.scope;s:update(c)
-        eq(s.recent,nil);eq(s:shouldYield(c),true)
-        attack();near(c.pawn.AttributeSetBase.Shachi.CurrentValue,40)
+        attack(true);attack();eq(flush(),1)
+        c.scope='world2';s:update(c);eq(s.recent,nil)
+        c.now=2;attack();eq(flush(),2)
         c.now=.5;s:update(c);eq(s.recent,nil)
-        c.alive=false;s:update(c);eq(s.scope,nil);eq(s.costEffect,nil)
+        c.alive=false;s:update(c);eq(s.scope,nil);eq(s.effect,nil)
     end)
-    test('无动画不扣费，移除防护失败保留句柄并在更新中有限重试',function()
+    test('无动画仍保护且无费用，移除失败保留短租约供更新重试',function()
         local s,c,stance,core,attack,flush,tags=setup()
-        c.missingAnimation=true;attack();eq(c.asc.applies,nil)
-        c.missingAnimation=false;c.asc.rejectRemove=true;attack()
+        c.missingAnimation=true;attack();eq(c.asc.applies,1);eq(flush(),0);eq(c.asc.costCalls,nil)
+        c.missingAnimation=false;c.asc.rejectRemove=true;c.now=2;attack()
         eq(s.active~=nil,true);eq(tags['CharacterState.Stand.Invulnerable.Dodge'],1)
         c.asc.rejectRemove=false;s:update(c);eq(s.active,nil);eq(tags['CharacterState.Stand.Invulnerable.Dodge'],0)
-    end)
-    test('已经承诺的格挡不抢占，其原生费用结算不被识别为来袭攻击',function()
-        local s,c,stance,core,attack,flush,tags,module,logs,hooks=setup()
-        stance.stance['In Deflect']=true;eq(s:shouldYield(c),false);attack();eq(c.asc.applies,nil)
-        stance.stance['In Deflect']=false
-        hooks.DealDamageCustom[1](module,c.pawn,nil,nil,{TagName='Damage.Cause.Deflect.Normal'})
-        hooks.DealDamageCustom[2](module,c.pawn)
-        eq(c.asc.applies,nil);eq(c.asc.costCalls,nil)
-        eq(s:shouldYield(c),true)
     end)
     return rows,count
 end

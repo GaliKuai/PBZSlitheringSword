@@ -128,5 +128,13 @@ return function(Dodge)
         eq(dodge:prepareSidestep(c,b.owner)(),true);eq(played[1],'native_L')
         anim.autoMode=false;activate();evade(true);flush();eq(played[2],'B')
     end)
+    test('强制预览绕过武器和输入方向但仍拒绝失效玩家作用域',function()
+        local c,a,b,driver,anim,played,activate,evade,flush,stage,dodge=setup()
+        c.soft=false;driver.move={X=1,Y=0};anim.autoMode=true
+        local present=dodge:prepareSidestep(c,b.owner,'right')
+        eq(type(present),'function');eq(present(),true);eq(played[1],'native_R')
+        c.alive=false;eq(present(),false);eq(#played,1)
+        c.alive=true;c.scope='different';eq(present(),false)
+    end)
     return rows,count
 end

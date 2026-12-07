@@ -139,9 +139,10 @@ function M.new(N,onDodgeStarted)
         return animation,length
     end
 
-    function self:prepareSidestep(c,attacker)
+    function self:prepareSidestep(c,attacker,previewDirection)
         updateScope(c)
-        local direction=inputDirection(c)
+        local preview=previewDirection=='left'or previewDirection=='right'
+        local direction=preview and previewDirection or inputDirection(c)
         if not direction then
             local here,there=c.pawn:K2_GetActorLocation(),attacker:K2_GetActorLocation()
             local right=c.pawn:GetActorRightVector()
@@ -156,7 +157,7 @@ function M.new(N,onDodgeStarted)
         local ownerScope=c.scope
         return function()
             local current=N.context()
-            if not current or not current.alive or current.scope~=ownerScope or not N.softSword(current)
+            if not current or not current.alive or current.scope~=ownerScope or (not preview and not N.softSword(current))
                 or not N.sameRef(actorRef,current.pawn)then return false end
             local instance,asset=N.resolve(animRef),N.resolve(assetRef)
             if not instance or not asset then return false end
