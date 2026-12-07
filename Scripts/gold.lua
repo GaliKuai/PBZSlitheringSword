@@ -250,7 +250,7 @@ function M.new(N,live,window,blue,Equipment,playCue)
     end
     local function scale(payload,row,target,cause)
         local ref=N.ref(payload)
-        local old=row.attempt
+        local old=row.calculation
         if old and N.sameRef(old.payload,payload) and N.sameRef(old.target,target) and old.cause==cause then
             return
         end
@@ -261,23 +261,62 @@ function M.new(N,live,window,blue,Equipment,playCue)
             local value=data[name]
             if type(value)=='number' and value>0 and value<math.huge then
                 local multiplier=i==3 and row.plan.shachi or row.plan.hp
-                edits[#edits+1]={name=name,tag=s.damageKeys[i],multiplier=multiplier,expected=value*multiplier}
+                edits[#edits+1]={name=name,tag=s.damageKeys[i],multiplier=multiplier,before=value,expected=value*multiplier}
             end
         end
         if #edits==0 then
             report('noChannels','native attack calculation returned no positive supported channel move='..tostring(row.move),row.blueBinding)
             return
         end
-        for _,edit in ipairs(edits) do payload:ApplyModify(edit.tag,1,edit.multiplier,false,false) end
-        local modified=channels(payload:GetModifiedAttackData())
-        for _,edit in ipairs(edits) do
-            if not equalValue(modified[edit.name],edit.expected) then
-                report('calculationReadback',('native attack calculation readback differs move=%s channel=%s expected=%g actual=%s'):format(
-                    tostring(row.move),edit.name,edit.expected,tostring(modified[edit.name])),row.blueBinding)
-                return
+        -- Register before the first native call: nested/repeated notifications
+        -- must never treat an already modified value as a fresh baseline.
+        local transaction={payload=ref,target=N.ref(target),cause=cause,edits=edits,processing=true}
+        row.calculation=transaction
+        local ok,why=pcall(function()
+            for _,edit in ipairs(edits) do
+                edit.touched=true
+                payload:ApplyModify(edit.tag,1,edit.multiplier,false,false)
             end
+            local modified=channels(payload:GetModifiedAttackData())
+            for _,edit in ipairs(edits)do assert(equalValue(modified[edit.name],edit.expected),
+                'native attack calculation readback differs channel='..edit.name)end
+        end)
+        transaction.processing=false
+        if not ok then
+            transaction.failed=true
+            -- EGenericValueModifyType.Override=3 (SDK), exact channels only.
+            -- Read back each restoration. Never claim rollback on a void call.
+            local restored,reason=pcall(function()
+                local modified=channels(payload:GetModifiedAttackData())
+                for _,edit in ipairs(edits)do
+                    if edit.touched and not equalValue(modified[edit.name],edit.before)then
+                        payload:ApplyModify(edit.tag,3,edit.before,false,false)
+                    end
+                end
+                modified=channels(payload:GetModifiedAttackData())
+                for _,edit in ipairs(edits)do assert(equalValue(modified[edit.name],edit.before),'damage rollback readback differs')end
+            end)
+            report('calculationReadback','native calculation failed: '..tostring(why),row.blueBinding)
+            if not restored then
+                -- Stop further scaling after a broken native write contract.
+                -- Retain the identity and observed residue for synchronous
+                -- settlement, so an effective partial gold boost is not free.
+                s.damageBlocked=true
+                report('calculationRollback','native damage rollback failed: '..tostring(reason),row.blueBinding)
+                local read,modified=pcall(function()return channels(payload:GetModifiedAttackData())end)
+                if read then
+                    local boost=false
+                    for _,edit in ipairs(edits)do
+                        edit.expected=modified[edit.name]
+                        if type(edit.expected)=='number'and edit.expected>edit.before+.001 then boost=true end
+                    end
+                    transaction.residual=boost
+                    if boost then row.attempt=transaction;if not row.blueBinding then s.pending[row]=true end end
+                end
+            end
+            return
         end
-        row.attempt={payload=ref,target=N.ref(target),cause=cause,edits=edits}
+        row.attempt=transaction
         if not row.blueBinding then
             s.pending[row]=true
             report('scaled',('native attack calculation modified segment=%d move=%s channels=%d'):format(
@@ -318,7 +357,7 @@ function M.new(N,live,window,blue,Equipment,playCue)
                 s.blueRows[address]=row
             end
         end
-        if row then scale(payload,row,target,N.text(cause.TagName)) end
+        if row and not s.damageBlocked then scale(payload,row,target,N.text(cause.TagName)) end
     end
     local function confirm(row,hpLoss,shachiLoss,c)
         if hpLoss<=0 and shachiLoss<=0 then return end

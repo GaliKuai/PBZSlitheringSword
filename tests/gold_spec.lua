@@ -123,13 +123,21 @@ return function(Gold,Core,cfg)
                         AngerDamage=values.AngerDamage})
                 end,
                 ApplyModify=function(_,tag,op,multiplier,add,children)
-                    assert(op==1 and not add and not children)
+                    assert((op==1 or op==3)and not add and not children)
                     local channel=tag.TagName:match('([^.]+)$')
-                    values[channel]=values[channel]*multiplier
+                    if c.reenter and op==1 then task.EventReceived:Broadcast({EventTag=eventTag,OptionalObject=h.payload})end
+                    if op==3 then
+                        if not c.rejectRollback then values[channel]=multiplier end
+                    else
+                        if c.rejectChannel==channel then return end
+                        values[channel]=values[channel]*multiplier
+                        if c.throwChannel==channel then error('native mutation then throw')end
+                    end
                 end,
             }
+            self.payload=payload
             local event={EventTag=eventTag,OptionalObject=payload}
-            task.EventReceived:Broadcast(event)
+            if not c.singleNotice then task.EventReceived:Broadcast(event)end
             task.EventReceived:Broadcast(event)
             self.attackData=values
             return values.PhysicalDamage,values.AngerDamage
@@ -164,6 +172,31 @@ return function(Gold,Core,cfg)
         end
         return h
     end
+    test('金蓝伤害单通道失败回滚全部自有修改，同payload重复与同步重入不叠乘',function()
+        for _,mode in ipairs({'red_dance','blue_active'})do
+            for _,channel in ipairs({'PhysicalDamage','AngerDamage'})do
+                for _,single in ipairs({true,false})do
+                    local h=setup(mode);if mode=='red_dance'then h:charge();h:guard(false)end
+                    h.c.rejectChannel=channel;h.c.singleNotice=single;h.c.reenter=true
+                    local enemy=h.target();local hp,shachi=h:scale(enemy)
+                    eq(hp,10);eq(shachi,5);h:settle(enemy,hp,shachi)
+                    eq(h.state.energy,300);eq(h.gold.damageBlocked,nil)
+                end
+            end
+        end
+    end)
+    test('写后异常可回滚，回滚被拒则封闭倍率入口并结算实际残留金色加成',function()
+        for _,rollbackRejected in ipairs({false,true})do
+            local h=setup('red_dance');h:charge();h:guard(false)
+            h.c.throwChannel='PhysicalDamage';h.c.rejectRollback=rollbackRejected
+            local enemy=h.target();local hp,shachi=h:scale(enemy)
+            eq(hp,rollbackRejected and 30 or 10);eq(shachi,5)
+            h:settle(enemy,hp,shachi);eq(h.state.energy,rollbackRejected and 200 or 300)
+            if rollbackRejected then
+                eq(h.gold.damageBlocked,true);eq(h:scale(h.target()),10)
+            end
+        end
+    end)
     test('跨武器按住原生防御充满后松开转金，架势锁定不替代实际输入',function()
         local h=setup()
         h.state:setLB(true)
