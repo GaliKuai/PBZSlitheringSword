@@ -25,22 +25,48 @@ function M.new(N,stance,dodge)
             and N.sameRef(N.ref(c.pawn),a:GetAvatarActorFromActorInfo())
     end
     function s:isOrdinary(a)return N.valid(a)and N.valid(a:GetClass())and CLASSES[N.path(a:GetClass())]==true end
+    local function restorePerfect(r)
+        local p=r and r.perfect
+        if not p or not p.restorePending then return end
+        local c=N.context();local gas=assert(N.find('/Script/GameplayAbilities.Default__AbilitySystemBlueprintLibrary'))
+        local handle={Handle=p.handle}
+        if not c or c.scope~=r.scope then return end
+        if gas:GetActiveGameplayEffectRemainingDuration(c.pawn,handle)<=0 then p.restorePending=nil;return end
+        local current=gas:GetActiveGameplayEffectStartTime(handle)
+        assert(finite(current),'perfect effect start unavailable during rollback')
+        if math.abs(current-p.start)>.0001 then
+            assert(N.find('/Script/SGameUtils.Default__AbilityUtils')):ModifyActiveEffectStartTime(c.asc,handle,p.start-current)
+        end
+        assert(math.abs(gas:GetActiveGameplayEffectStartTime(handle)-p.start)<.001,'perfect effect rollback readback differs')
+        p.restorePending=nil
+    end
     local function restore(r)
         if not r then return end
         local ability=N.resolve(r.ability)
-        if ability and r.invulnerable and finite(ability['Invulnerable Duration'])
-            and math.abs(ability['Invulnerable Duration']-r.invulnerable.applied)<.00001 then
-            ability['Invulnerable Duration']=r.invulnerable.original
-        end
-        r.invulnerable=nil
-        if not r.patch then return end
-        local p=r.patch;local action=N.resolve(p.action)
-        if action and N.sameRef(p.replacement,N.object(action.MontageToPlay))then
-            local original=assert(N.resolve(p.original),'original dodge montage expired during restore')
-            action.MontageToPlay=original
-            assert(N.sameRef(p.original,N.object(action.MontageToPlay)),'native dodge montage restore differs')
-        end
-        r.patch=nil
+        local failures={}
+        local function attempt(fn)local ok,why=pcall(fn);if not ok then failures[#failures+1]=tostring(why)end end
+        attempt(function()
+            if ability and r.invulnerable then
+                local duration=ability['Invulnerable Duration'];assert(finite(duration),'dodge duration restore unavailable')
+                if math.abs(duration-r.invulnerable.applied)<.00001 then
+                    ability['Invulnerable Duration']=r.invulnerable.original
+                    assert(math.abs(ability['Invulnerable Duration']-r.invulnerable.original)<.00001,'dodge duration restore readback differs')
+                end -- A foreign changed value is no longer ours to overwrite.
+            end
+            r.invulnerable=nil
+        end)
+        attempt(function()
+            if not r.patch then return end
+            local p=r.patch;local action=N.resolve(p.action)
+            if action and N.sameRef(p.replacement,N.object(action.MontageToPlay))then
+                local original=assert(N.resolve(p.original),'original dodge montage expired during restore')
+                action.MontageToPlay=original
+                assert(N.sameRef(p.original,N.object(action.MontageToPlay)),'native dodge montage restore differs')
+            end
+            r.patch=nil
+        end)
+        attempt(function()restorePerfect(r)end)
+        assert(#failures==0,table.concat(failures,' | '))
     end
     function s:reset()
         restore(self.cast);self.cast=nil;self.scope=nil;self.nextSide='left'
@@ -52,6 +78,7 @@ function M.new(N,stance,dodge)
         end
         self.time=c and c.now
         local r=self.cast;local a=r and N.resolve(r.ability)
+        if r and r.perfect and r.perfect.restorePending then restorePerfect(r)end
         if r and (not a or not a.bIsActive or a.ActivationCount~=r.activation)then restore(r);self.cast=nil end
     end
     function s:preload(c)
@@ -151,16 +178,23 @@ function M.new(N,stance,dodge)
                     local gas=assert(N.find('/Script/GameplayAbilities.Default__AbilitySystemBlueprintLibrary'))
                     local duration=gas:GetActiveGameplayEffectTotalDuration(handle)
                     local remaining=gas:GetActiveGameplayEffectRemainingDuration(c.pawn,handle)
+                    local start=gas:GetActiveGameplayEffectStartTime(handle)
                     assert(finite(duration)and duration>0 and duration<=2 and finite(remaining)and remaining>0,
                         'perfect dodge effect duration differs')
-                    r.perfect={handle=handle.Handle,original=duration,extra=duration*(1/SLOW-1)}
+                    assert(finite(start),'perfect dodge effect start unavailable')
+                    r.perfect={handle=handle.Handle,start=start,original=duration,extra=duration*(1/SLOW-1),restorePending=true}
                     local utils=assert(N.find('/Script/SGameUtils.Default__AbilityUtils'))
                     utils:ModifyActiveEffectStartTime(c.asc,handle,r.perfect.extra)
                     local after=gas:GetActiveGameplayEffectRemainingDuration(c.pawn,handle)
                     assert(math.abs(after-remaining-r.perfect.extra)<.01,'perfect dodge extension readback differs')
+                    r.perfect.restorePending=nil
                     N.log(('MANUAL SIDESTEP windows invulnerable=%g perfect=%g'):format(r.invulnerable.applied,duration/SLOW))
                 end)
-                if not ok then N.log('STANCE perfect dodge extension failed: '..tostring(why))end
+                if not ok then
+                    local restored,reason=pcall(restorePerfect,r)
+                    N.log('STANCE perfect dodge extension failed: '..tostring(why))
+                    if not restored then N.log('STANCE perfect dodge rollback failed: '..tostring(reason))end
+                end
             end)
             self.hooks[APPLY]=true
         end

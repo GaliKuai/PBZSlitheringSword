@@ -24,10 +24,18 @@ return function(NativeDodge)
             assert(not path:find('MakeSpecHandle',1,true)and not path:find('GE_Cost_',1,true),'cost API must be removed')
             if path=='/Script/GameplayAbilities.Default__AbilitySystemBlueprintLibrary'then
                 return {GetActiveGameplayEffectTotalDuration=function(_,h)return c.effectDuration or .15 end,
-                    GetActiveGameplayEffectRemainingDuration=function(_,p,h)return(c.effectDuration or .15)+(c.extra or 0)end}
+                    GetActiveGameplayEffectStartTime=function()return c.extra or 0 end,
+                    GetActiveGameplayEffectRemainingDuration=function(_,p,h)
+                        if c.expired then return 0 end
+                        return(c.effectDuration or .15)+(c.extra or 0)*(c.badReadback and 2 or 1)
+                    end}
             end
             if path=='/Script/SGameUtils.Default__AbilityUtils'then
-                return {ModifyActiveEffectStartTime=function(_,asc,h,extra)eq(asc,c.asc);eq(h.Handle,9);c.extra=(c.extra or 0)+extra end}
+                return {ModifyActiveEffectStartTime=function(_,asc,h,extra)
+                    eq(asc,c.asc);eq(h.Handle,9)
+                    if extra<0 and c.rejectPerfectRestore then return end
+                    c.extra=(c.extra or 0)+extra
+                end}
             end
             return o('fn',{GetFunctionFlags=function()return path:find('/Script/',1,true)==1 and 0x400 or 0 end})
         end
@@ -52,6 +60,44 @@ return function(NativeDodge)
         local function finish()hooks.K2_OnEndAbility[1](a);a.bIsActive=false end
         return s,c,a,t,action,stock,run,finish,created,logs,nil,hooks
     end
+    test('恢复静默拒绝和抛错保留租约，不以残留值扩大下一代；恢复后读回才释放',function()
+        for _,kind in ipairs({'silent','throw','foreign','invalid'})do
+            local s,c,a,t,action,stock,run,finish=setup()
+            local duration=a['Invulnerable Duration'];a['Invulnerable Duration']=nil
+            setmetatable(a,{__index=function(_,k)if k=='Invulnerable Duration'then return duration end end,
+                __newindex=function(o,k,v)
+                    if k=='Invulnerable Duration'then
+                        if c.rejectRestore and math.abs(v-.25)<.00001 then
+                            if kind=='throw'then error('native restore threw')end;return
+                        end
+                        duration=v
+                    else rawset(o,k,v)end
+                end})
+            run();c.rejectRestore=true
+            if kind=='foreign'then duration=.8 elseif kind=='invalid'then a.invalid=true end
+            finish();eq(action.MontageToPlay,stock)
+            if kind=='silent'or kind=='throw'then
+                eq(s.cast.invulnerable.original,.25)
+                a.bIsActive=true;a.ActivationCount=2;run();eq(math.abs(duration-.25/.7)<.00001,true)
+                eq(action.MontageToPlay,stock)
+                c.rejectRestore=false;a.bIsActive=false;s:update(c);eq(duration,.25);eq(s.cast,nil)
+            else eq(s.cast,nil);if kind=='foreign'then eq(duration,.8)end end
+        end
+    end)
+    test('完闪扩窗读回失败回到原始起始时间，恢复被拒保留记录并重试到成功或自然过期',function()
+        for _,kind in ipairs({'normal','retry','expired'})do
+            local s,c,a,t,action,stock,run,finish,created,logs,_,hooks=setup();run()
+            c.badReadback=true;c.rejectPerfectRestore=kind~='normal'
+            local cls={name='/PBZDeflectSystem/GameplayEffects/GE_PerfectDash.GE_PerfectDash_C'}
+            hooks.BP_ApplyGameplayEffectToOwner[2](a,{Handle=9},cls)
+            if kind=='normal'then eq(c.extra,0);eq(s.cast.perfect.restorePending,nil)
+            else
+                eq(s.cast.perfect.restorePending,true)
+                c.rejectPerfectRestore=false;c.expired=kind=='expired';s:update(c)
+                eq(s.cast.perfect.restorePending,nil);if kind=='retry'then eq(c.extra,0)end
+            end
+        end
+    end)
     test('手动闪身原生行不变，时间线放慢30%且独立无敌计时同步延长，无费用',function()
         local s,c,a,t,action,stock,run,finish,created=setup()
         local nativeRows={};for i,r in ipairs(t.Actions)do nativeRows[i]={r.StartTime,r.duration,r.Action}end
