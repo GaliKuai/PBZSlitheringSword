@@ -1,21 +1,21 @@
 {
-  "date": "2026-12-07",
-  "version": "0.2.101-slow-stance-return",
+  "date": "2026-12-08",
+  "version": "0.2.102-review-remediation",
   "core": {
     "passed": true,
-    "scenarios": 221,
-    "assertions": 4281,
+    "scenarios": 233,
+    "assertions": 4370,
     "config_checks": 6,
     "syntax_count": 27
   },
   "gui": {
     "passed": true,
     "fields": 24,
-    "checks": 146,
+    "checks": 152,
     "live_window_review": false,
-    "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
+    "note": "本轮并发提交/回滚与跨线程互斥新增6项自检，重建GUI；界面布局未改"
   },
-  "native_new_boundaries": "玩家反馈0.2.100自制闪身已播放。本版闪身/回正速度再乘0.7，无敌/完闪独立窗口同步延长；原生结束后直接回架势循环并去掉额外等待。新速率传递、效果原生ABI/时长、实战判定和放剑画面待玩家复测。另一个BUG暂不处理。",
+  "native_new_boundaries": "复审8项整改离线通过；保护失败清理、金蓝伤害精确回滚、持键安全归还、无敌/完闪恢复租约均待新实机。未测实际帧耗，未把潜在剑舞早到Failed当事实。",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
@@ -31,5 +31,12 @@
     "compression_max_component_position_error_cm": 0.0013462728309202553,
     "acl_version": 10,
     "io_readback": true
+  },
+  "installer": {
+    "passed": true,
+    "scenarios": 16,
+    "powershell_51": true,
+    "powershell_7": true,
+    "real_game_modified_by_test": false
   }
 }
