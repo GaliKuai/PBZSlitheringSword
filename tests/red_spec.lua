@@ -1,4 +1,4 @@
-return function(Core,Red,Bridge,cfg)
+return function(Core,Red,Bridge,cfg,Protection)
     local rows,count={},0
     local function eq(a,b) count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b)) end
     local ROOT='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/Attack/'
@@ -60,13 +60,24 @@ return function(Core,Red,Bridge,cfg)
             hooks[path('Potential')..':K2_ActivateAbility'](dance)
             return true
         end
+        native.forceCancelAction=function(_,a)
+            if c.cancelRejected then return false end
+            a.bIsActive=false
+            hooks[HEAVY..':K2_OnEndAbility'](a,true)
+            return true
+        end
         local state=Core.new(cfg);state.scope=c.scope;state.now=c.now;state.energy=300;state.goldRuntimeReady=false
         state.window={tier=3,untilTime=2,showAt=1,redChoice={untilTime=2,showAt=1}}
         state:setLB(true)
         local window={core=state,scope=c.scope}
         local armor={}
         local red=Red.new(native,{
-            grantDance=function(_,ctx,entry) eq(ctx,c);eq(entry.activation,dance.ActivationCount);armor.entry=entry end,
+            grantDance=function(_,ctx,entry)
+                eq(ctx,c);eq(entry.activation,dance.ActivationCount)
+                if c.protectionThrow then error('protection exception')end
+                if c.protectionRejected then return false end
+                armor.entry=entry;return true
+            end,
             endDance=function(_,entry) if armor.entry then eq(entry,armor.entry);armor.entry=nil end end
         },playFilledSegments)
         local bridge=Bridge.new(state,{activate=function(ctx,token,_,done)return red:activate(ctx,state,token,done)end})
@@ -82,6 +93,39 @@ return function(Core,Red,Bridge,cfg)
     local function test(name,f)
         local ok,err=pcall(f);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err) or nil}
     end
+    test('保护失败不确认剑舞，同步取消与迟到结束均不转红，取消失败有限重试',function()
+        for _,failure in ipairs({'protectionRejected','protectionThrow','cancelRejected'})do
+            local c,state,b,h,dance,attack,phase,task,r,w=setup()
+            c.protectionRejected=true;c[failure]=true
+            eq(b:choice(c,'red'),false);eq(state.mode,'purple');eq(state.selection,nil);eq(state.energy,300)
+            if failure=='cancelRejected'then
+                eq(r.dance.protectionFailed,true);eq(r.dance.settled,true)
+                for i=1,5 do c.now=c.now+.21;r:update(c,w)end
+                eq(r.dance.cancelAttempts,3)
+                c.cancelRejected=false;dance.bIsActive=false;r:update(c,w)
+            end
+            eq(r.dance,nil)
+            h[HEAVY..':K2_OnEndAbility'](dance,false);eq(state.mode,'purple')
+        end
+    end)
+    test('真实红色桥接和保护模块组合：保护资源缺失同步取消并回滚选择',function()
+        local c,state,_,_,dance,_,_,_,_,w,_,_,_,n=setup()
+        local find=n.find;local oldLoad=LoadAsset
+        n.find=function(name)if name:find('GE_PBZSpecialMoveInvulnerable',1,true)then return nil end;return find(name)end
+        LoadAsset=function()end
+        local p=Protection.new(n,{new=function()return {}end})
+        local r=Red.new(n,p);local hooks={}
+        RegisterHook=function(name,pre)hooks[name]=pre end
+        n.forceCancelAction=function(_,a)a.bIsActive=false;hooks[HEAVY..':K2_OnEndAbility'](a,true);return true end
+        function c.asc:TryActivateAbilityByClass()hooks[path('Potential')..':K2_ActivateAbility'](dance);return true end
+        r:install(w,state)
+        local b=Bridge.new(state,{activate=function(ctx,t,_,done)return r:activate(ctx,state,t,done)end});b.scope=c.scope
+        local ok,why=pcall(function()
+            eq(b:choice(c,'red'),false);eq(state.mode,'purple');eq(state.selection,nil)
+            eq(dance.bIsActive,false);eq(p.dance,nil);eq(r.dance,nil)
+        end)
+        LoadAsset=oldLoad;assert(ok,why)
+    end)
     test('原生五连确认后保留三格，收招后开启待启动，首招加速且处决补充一次',function()
         local c,state,bridge,hooks,dance,attack,phase,task,red,window,_,armor,execution=setup()
         eq(bridge:choice(c,'red'),true);eq(state.mode,'red_dance');eq(state.energy,300)

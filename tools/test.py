@@ -20,7 +20,7 @@ validation,validation_count=module('tests/pursuit_validation_spec.lua')(module('
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in validation.values());count+=validation_count
 window,window_count=module('tests/counter_window_spec.lua')(module('Scripts/counter_window.lua'),module('Scripts/core.lua'),module('Scripts/bridge.lua'),values,module('tests/support/counter_window_harness.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in window.values());count+=window_count
-red,red_count=module('tests/red_spec.lua')(module('Scripts/core.lua'),module('Scripts/red.lua'),module('Scripts/bridge.lua'),values)
+red,red_count=module('tests/red_spec.lua')(module('Scripts/core.lua'),module('Scripts/red.lua'),module('Scripts/bridge.lua'),values,module('Scripts/pursuit_protection.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in red.values());count+=red_count
 blue,blue_count=module('tests/blue_spec.lua')(module('Scripts/blue.lua'),module('Scripts/core.lua'),values)
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in blue.values());count+=blue_count

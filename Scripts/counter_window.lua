@@ -109,7 +109,10 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         if tier<1 then return false end
         local edge,known,why
         if tier>=2 then edge,known,why=N.profile(c) end
-        if not self.core:counterSuccess(cast.id,targetRef,edge~=nil)then return false end
+        if protection:grantCounter(c,cast.id,cfg.counterTakenMultiplier)~=true then
+            N.log('COUNTER protection failed; enhanced result rejected');return false
+        end
+        if not self.core:counterSuccess(cast.id,targetRef,edge~=nil)then protection:endCounter(cast.id);return false end
         cast.success=true;cast.edge=edge;cast.target=targetRef;cast.bullet=bulletRef
         cast.unknownLoadout=tier>=2 and known~=true
         cast.damageMultiplier=not cast.unknownLoadout and self.core:counterDamageMultiplier(cast.id) or 1
@@ -122,7 +125,6 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
             N.log('RED choice opened at perfect guard activation='..count)
         end
         self.note='完美反击中'
-        protection:grantCounter(c,cast.id,cfg.counterTakenMultiplier)
         if cast.unknownLoadout then
             N.log('WINDOW weapon eligibility unresolved: '..tostring(why))
         end
@@ -187,7 +189,12 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
             self.note=pursuitWindow.buffered and '正在接出追击' or '追击窗口'
             N.log('WINDOW opened tier='..pursuitWindow.tier..' target='..pursuitWindow.target.path
                 ..' seconds='..(pursuitWindow.untilTime-c.now))
-            if canPursue then protection:grant(c) end
+            if canPursue and protection:grant(c)~=true then
+                self.core:settlePursuitPayment(pursuitWindow,false)
+                pursuitWindow.buffered=nil;pursuitWindow.pursuitUnavailable=true
+                if not pursuitWindow.blueChoice and not cast.redChoice then self.core.window=nil;pursuitWindow=nil end
+                N.log('WINDOW protection failed; pursuit unavailable')
+            end
         elseif result and cast.success then
             self.note='反击完成，消耗一格'
             N.log('WINDOW counter spent one segment activation='..count..' energy='..self.core.energy)

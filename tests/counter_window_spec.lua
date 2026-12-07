@@ -10,9 +10,10 @@ return function(W,C,B,cfg,Harness)
             equipped=function()return true end,restore=function()end}
         n.activate=function(_,t,e,done)n.done=done;n.token=t;return 'pending'end
         n.restoreCounterFrame=function(id)n.restoredFrame=id end
-        local protection={grant=function(_,context)eq(context,c);n.grants=(n.grants or 0)+1 end}
+        local protection={grant=function(_,context)eq(context,c);n.grants=(n.grants or 0)+1;return not n.rejectWindowProtection end}
         function protection:grantCounter(context,id,multiplier)
             eq(context,c);eq(multiplier,cfg.counterTakenMultiplier);n.protected=id
+            return not n.rejectCounterProtection
         end
         function protection:endCounter(id)
             if n.protected==id then n.protected=nil end
@@ -24,6 +25,14 @@ return function(W,C,B,cfg,Harness)
     local function success(s,c,a,t,b)
         s:begin(c,a,1);s:perfect(c,a,1,t,b);c.now=c.now+.2;s:ended(c,a,1,false)
     end
+    test('反击与追击保护失败不发布增强成功或可追击窗口',function()
+        local s,n,c,a,t,b=setup();s:arm(c);n.rejectCounterProtection=true
+        s:begin(c,a,1);eq(s:perfect(c,a,1,t,b),false)
+        eq(s.cast.success,nil);eq(s.core.counter.success,false);eq(s.core.protected,false)
+        n.rejectCounterProtection=false;eq(s:perfect(c,a,1,t,b),true)
+        n.rejectWindowProtection=true;c.now=2;s:ended(c,a,1,false)
+        eq(s.core.window,nil);eq(s.core.energy,200)
+    end)
     test('实战获取直接供借力打力消费，切刀和测试档保留实战余额',function()
         local live=C.new(cfg)
         local s,n,c,a,target,bullet=setup(live)

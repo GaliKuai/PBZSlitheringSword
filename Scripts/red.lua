@@ -52,8 +52,24 @@ function M.new(N,protection,playFilledSegments)
         s.dance=nil
         protection:endDance(entry,'five-hit ended: '..reason)
         s.followup=completed and entry.followup or nil
-        entry.done(completed,completed)
+        if not entry.settled then entry.settled=true;entry.done(completed,completed)end
         N.log('RED dance ended completed='..tostring(completed)..' mode='..entry.state.mode..' reason='..reason)
+    end
+    local function abortDance(c,entry)
+        if s.dance~=entry then return end
+        entry.protectionFailed=true
+        if not entry.settled then entry.settled=true;entry.done(false,false)end
+        protection:endDance(entry,'five-hit protection rejected')
+        local a=N.resolve(entry.ability)
+        if not a or not a.bIsActive or a.ActivationCount~=entry.activation then
+            finish(false,'protection rejected');return
+        end
+        if not owner(c,a)or c.scope~=entry.scope or (entry.cancelAttempts or 0)>=3
+            or entry.cancelAfter and c.now<entry.cancelAfter then return end
+        entry.cancelAttempts=(entry.cancelAttempts or 0)+1;entry.cancelAfter=c.now+.2
+        local ok,cancelled=pcall(N.forceCancelAction,c,a)
+        if ok and cancelled and s.dance==entry then finish(false,'protection rejected and cancelled')end
+        if not ok or not cancelled then N.log('RED protection failure cancellation failed attempt='..entry.cancelAttempts)end
     end
     local function timelineRate(task)
         local ok,rate=pcall(function() return task.SwapTimelinePlayRate end)
@@ -205,6 +221,7 @@ function M.new(N,protection,playFilledSegments)
             local granted=c.asc:K2_GiveAbilityAndActivateOnce(cls,1,-1)
             return granted and type(granted.Handle)=='number' and granted.Handle>=0
         end)
+        if entry.protectionFailed then return reject('five-hit protection failed')end
         if not activated or not accepted then
             if self.dance==entry then self.dance=nil;protection:endDance(entry,'five-hit activation rejected') end
             return reject(accepted)
@@ -215,7 +232,9 @@ function M.new(N,protection,playFilledSegments)
         local active=self.dance
         if active then
             local ability=N.resolve(active.ability)
-            if not c or not c.alive or c.scope~=active.scope or not N.softSword(c) then
+            if active.protectionFailed then
+                abortDance(c,active)
+            elseif not c or not c.alive or c.scope~=active.scope or not N.softSword(c) then
                 finish(false,'player or weapon changed')
             elseif active.ability and (not ability or not ability.bIsActive or ability.ActivationCount~=active.activation) then
                 finish(false,'native ability ended without a completion callback')
@@ -329,7 +348,12 @@ function M.new(N,protection,playFilledSegments)
             entry.ability=N.ref(ability)
             entry.activation=ability.ActivationCount
             entry.state:advance(c.now)
-            protection:grantDance(c,entry)
+            local protected,granted=pcall(protection.grantDance,protection,c,entry)
+            if not protected or granted~=true then
+                N.log('RED five-hit protection failed; activation rejected')
+                abortDance(c,entry);return
+            end
+            if self.dance~=entry then return end
             entry.done('started',true)
             N.log('RED native five-hit activated energy='..entry.state.energy..' activation='..entry.activation)
         end)
@@ -374,7 +398,7 @@ function M.new(N,protection,playFilledSegments)
             local valid=owner(c,ability) and c.scope==entry.scope and N.softSword(c)
             if valid then entry.state:advance(c.now) end
             local wasCancelled=N.unwrap(cancelled)
-            finish(valid and type(wasCancelled)=='boolean' and not entry.failed,
+            finish(not entry.protectionFailed and valid and type(wasCancelled)=='boolean' and not entry.failed,
                 'native end activation='..entry.activation..' cancelled='..tostring(wasCancelled)..
                 ' fifth_slash='..tostring(entry.lastSlash==true)..' failed_timeline='..tostring(entry.failed==true))
         end
