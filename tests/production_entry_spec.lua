@@ -2,7 +2,7 @@ return function(source,Logging,Recovery)
     local count=0
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
     local c={alive=true,scope='player',now=1}
-    local loaded,calls,loops,output,keys,gameQueue={},{},{},{},{},{}
+    local loaded,calls,loops,output,keys,gameQueue,objects={},{},{},{},{},{},{}
     local function object(name)
         local s={scope=c.scope,now=1,mode='purple',energy=50,armed=name=='counter_window',
             ready=true,executionReady=true,breakHookReady=true,dodgeHooksReady=true}
@@ -18,6 +18,7 @@ return function(source,Logging,Recovery)
         end
         s.activeState=function()end;s.hasWork=function()return false end;s.watchDodge=function()return false end
         s.profile=function()error('production must not poll equipment only for diagnostics')end
+        objects[name]=s
         return s
     end
     local env=setmetatable({
@@ -36,6 +37,18 @@ return function(source,Logging,Recovery)
         EngineTickAvailable=false,
     },{__index=_G})
     assert(load(source,'@fixture/Scripts/main.lua','t',env))()
+    -- Invoke the production closure with all earlier branches clear. A stubbed
+    -- stance module alone cannot catch a misspelled native dependency here.
+    local busy=objects.stance_lock.selectionBusy
+    eq(busy(),false)
+    objects.pursuit_native.pursuit={};eq(busy(),false)
+    objects.pursuit_native.pursuit.pending={};eq(busy(),true)
+    objects.pursuit_native.pursuit.pending=nil;eq(busy(),false)
+    objects.counter_window.cast={};eq(busy(),true);objects.counter_window.cast=nil
+    objects.core.window={};eq(busy(),true);objects.core.window=nil
+    objects.core.selection={};eq(busy(),true);objects.core.selection=nil
+    objects.red.dance={};eq(busy(),true);objects.red.dance=nil
+    eq(busy(),false)
     loops[1000]();loops[50]();loops[16]()
     eq(loaded.pursuit_validation,nil);eq(loaded.counter_prompt,nil)
     for _,name in ipairs({'red','blue','gold','counter_window','pursuit_qte','stance_lock','hud'})do
@@ -51,5 +64,5 @@ return function(source,Logging,Recovery)
     c.alive=true;c.missingAnimation=true;keys.F7();gameQueue[4]();eq(calls.previewPlayed,2)
     eq(output[#output]:find('preparation failed',1,true)~=nil,true)
     c.missingAnimation=false;keys.F8();gameQueue[5]();eq(calls.previewDirection,'right');eq(calls.previewPlayed,3)
-    return {{name='预览入口F6/F7直接调度游戏线程，绕过受击钩子并保留错误诊断',passed=true}},count
+    return {{name='生产入口实际调用架势占用判断，隔离QTE及预览调度并保留错误诊断',passed=true}},count
 end

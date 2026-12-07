@@ -1,4 +1,4 @@
--- 0.2.91-B-toggle-stance
+-- 0.2.92-stance-input-fix
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -28,7 +28,7 @@ end)
 nativeStanceDodge=dofile(dir..'stance_dodge.lua').new(Native,stance,dodge)
 stance.nativeDodge=nativeStanceDodge
 stance.selectionBusy=function()
-    return window.cast~=nil or core.window~=nil or core.selection~=nil or N.pursuit and N.pursuit.pending~=nil
+    return window.cast~=nil or core.window~=nil or core.selection~=nil or Native.pursuit and Native.pursuit.pending~=nil
         or red.dance~=nil
 end
 -- Temporary direct animation preview, independent of combat hook readiness.
@@ -201,4 +201,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.91-B-toggle-stance B=toggle guard=tap dodge=alternating F6/F8=preview loaded')
+Native.log('0.2.92-stance-input-fix B=toggle guard=tap dodge=alternating F6/F8=preview loaded')

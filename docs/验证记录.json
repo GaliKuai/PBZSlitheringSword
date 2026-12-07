@@ -1,10 +1,10 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.91-B-toggle-stance",
+  "version": "0.2.92-stance-input-fix",
   "core": {
     "passed": true,
     "scenarios": 204,
-    "assertions": 3417,
+    "assertions": 3426,
     "config_checks": 6,
     "syntax_count": 27
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "B常驻开关、点按精防／原生普通闪避左右交替、5%杀气、其他动作退出、QTE转红互斥待实机；动画及0.18秒回正已由用户验收，0.9倍速度本轮新改",
+  "native_new_boundaries": "0.2.91实机B及交替闪身失败，日志确认main.lua:31未定义N；0.2.92修正Native引用并用生产闭包回归复现/验证。新版B开关、点按精防／普通闪避交替、5%费用、QTE互斥及恢复仍待实机；动画及0.18秒回正此前已验收",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
