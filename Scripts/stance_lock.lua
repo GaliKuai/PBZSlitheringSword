@@ -72,6 +72,23 @@ function M.new(N,core,onGuard)
         if gameBlocked(c)then return end
         local passive=N.resolve(handoff.passive)
         if not owns(c,passive)then self.guardHandoff=nil;return end
+        if passive['Stance Key Down']==true and has(c,'CharacterState.AbilityState.Stance.HoldingStanceKey')then
+            self.guardHandoff=nil;return -- Native repeated down already returned ownership.
+        end
+        if handoff.notBefore and c.now<handoff.notBefore then return end
+        if inDodge(c)or not has(c,'CharacterState.Space.Ground')then return end
+        local info=c.asc.LocalAnimMontageInfo;local current=info and N.object(info.AnimatingAbility)
+        if owns(c,current)and current.bIsActive and not same(current,activeStance())then return end
+        -- Physical ownership and stance continuation are independent. Verify
+        -- the two exact native guard actions, never synthesize a fresh press.
+        local utils=N.find('/Script/SGameInputSystem.Default__SGameInputUtils')
+        local component=utils and utils:GetSGameInputComponent(c.pawn)
+        if not N.valid(component)then return end
+        local deflect=N.find(DEFLECT_INPUT);local stanceInput=N.find(STANCE_INPUT)
+        if not(N.valid(deflect)and component:IsHolding(deflect)==true
+            or N.valid(stanceInput)and component:IsHolding(stanceInput)==true)then
+            self.guardHandoff=nil;return
+        end
         if handoff.nextAttempt and c.now<handoff.nextAttempt then return end
         if (handoff.attempts or 0)>=3 then return end
         handoff.attempts=(handoff.attempts or 0)+1;handoff.nextAttempt=c.now+.2
@@ -319,7 +336,8 @@ function M.new(N,core,onGuard)
             if action then scheduleDodge(c,action)end
         elseif path~=nil and path~=B_HOLD and path~=DEFLECT_INPUT and path~=STANCE_INPUT and(core.locked or s.holdDodge)then
             s:unlock('other_action_input',true,false)
-            s.holdDodge=nil;s.nextResume=nil;s.guardHandoff=nil
+            s.holdDodge=nil;s.nextResume=nil
+            if s.guardHandoff then s.guardHandoff.notBefore=c.now+.12 end
         end
     end
     function s:dodgeStarted(a)
@@ -355,6 +373,9 @@ function M.new(N,core,onGuard)
         if not owns(c,a)or not s:trackScope(c)then return end
         s.passive=N.ref(a)
         if s.syntheticGuard then return end
+        if down and a['Stance Key Down']==true and has(c,'CharacterState.AbilityState.Stance.HoldingStanceKey')then
+            s.guardHandoff=nil
+        end
         local changed=s.rawGuard~=down;s.rawGuard=down;core:setLB(down)
         if not down then
             s.guardHandoff=nil
@@ -496,8 +517,9 @@ function M.new(N,core,onGuard)
     function s:update(c)
         if not self:trackScope(c)or not self.ready then return end
         if self.nativeDodge then self.nativeDodge:update(c)end
+        if self.guardHandoff and not inDodge(c)and not selectionBlocked(c)then self:restoreGuard(c)end
         if not core.locked and not(self.holdDodge and self.rawGuard)then
-            self.returnToLoop=nil;self.returnQueued=nil;self.guardHandoff=nil;return
+            self.returnToLoop=nil;self.returnQueued=nil;return
         end
         if not N.softSword(c)then self:unlock('weapon_changed',true,false);self.holdDodge=nil;return end
         local game=N.find('/Script/Engine.Default__GameplayStatics')

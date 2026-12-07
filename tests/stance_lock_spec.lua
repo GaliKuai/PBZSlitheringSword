@@ -12,6 +12,7 @@ return function(Stance,Core,cfg)
     local function setup()
         local function obj(name,t)local o=t or{};o.name=name;return o end
         local hooks,queue,tags,inputs,instances,logs={},{},{['CharacterState.Space.Ground']=1},{},{},{}
+        local s
         for _,path in ipairs({B,DODGE,GUARD})do inputs[path]=obj(path);instances[inputs[path]]={LastTriggeredWorldTime=0,TriggerEvent=0,ElapsedTriggeredTime=0}end
         local c={scope='world',alive=true,now=1}
         c.world=obj('world');c.asc=obj('asc',{LocalAnimMontageInfo={}})
@@ -29,11 +30,15 @@ return function(Stance,Core,cfg)
         stance['Go To Stance Or End']=function(a,enter,exit)eq(enter,false);a.exited=exit;a.bIsActive=false end
         local passive=obj('passive',{['Perfect Window']=0,GetAvatarActorFromActorInfo=function()return c.pawn end})
         passive['On Stance Key Release']=function(a)
-            hooks['On Stance Key Release'](a);a['Stance Key Down']=false;tags[HOLD]=0
+            a['Stance Key Down']=false;tags[HOLD]=0
+            if not s or not s.syntheticGuard then c.physical=c.physical or{};c.physical[GUARD]=false end
+            hooks['On Stance Key Release'](a)
             c.nativeReleases=(c.nativeReleases or 0)+1
         end
         passive['On Stance Key Down']=function(a)
-            hooks['On Stance Key Down'](a);a['Stance Key Down']=true;tags[HOLD]=1
+            a['Stance Key Down']=true;tags[HOLD]=1
+            if not s or not s.syntheticGuard then c.physical=c.physical or{};c.physical[GUARD]=true end
+            hooks['On Stance Key Down'](a)
             c.nativePresses=(c.nativePresses or 0)+1
             if c.nativePressActivates then c.asc:TryActivateAbilityByClass(obj(SWORD),false)end
         end
@@ -81,7 +86,7 @@ return function(Stance,Core,cfg)
             hooks[key]=callback
         end
         local core=Core.new(cfg);local guards={}
-        local s=Stance.new(n,core,function(_,down)guards[#guards+1]=down end)
+        s=Stance.new(n,core,function(_,down)guards[#guards+1]=down end)
         s.nativeDodge={ready=true,isOrdinary=function(_,a)return a==ability end,
             preload=function()c.preloads=(c.preloads or 0)+1 end,
             update=function()end}
@@ -111,6 +116,29 @@ return function(Stance,Core,cfg)
         s:pollDodge(c);flush();eq(core.locked,true)
         press(B,.15);flush();eq(core.locked,true)
         toggle();eq(core.locked,false);eq(a.exited,true)
+    end)
+    test('取消续接不遗失持键归还，攻击活动时不抢动作，拒绝攻击和持续移动可归还',function()
+        for _,kind in ipairs({'attack','rejected','moving','native_down','released','scope','invalid'})do
+            local s,core,c,h,a,p,d,press,flush,toggle,tags,m=setup()
+            p['On Stance Key Down'](p);a.bIsActive=true;h.K2_ActivateAbility(a)
+            press(DODGE);flush();eq(tags[HOLD],0);eq(c.physical[GUARD],true)
+            h.TryActivateAbilitiesByTagAndInput(nil,c.asc,{name='/PBZInput/InputActions/IA_AttackL_Press.IA_AttackL_Press'})
+            eq(s.guardHandoff~=nil,true)
+            local attack={name='attack',bIsActive=true,GetAvatarActorFromActorInfo=function()return c.pawn end}
+            if kind=='attack'then c.asc.LocalAnimMontageInfo.AnimatingAbility=attack
+            elseif kind=='moving'then m.v.X=1
+            elseif kind=='native_down'then p['On Stance Key Down'](p)
+            elseif kind=='released'then p['On Stance Key Release'](p)
+            elseif kind=='scope'then c.scope='new'
+            elseif kind=='invalid'then p.invalid=true end
+            d.bIsActive=false;c.now=c.now+.5;s:update(c)
+            if kind=='attack'then
+                eq(tags[HOLD],0);eq(s.guardHandoff~=nil,true)
+                attack.bIsActive=false;c.now=c.now+.2;s:update(c)
+            end
+            eq(tags[HOLD],(kind=='released'or kind=='scope'or kind=='invalid')and 0 or 1)
+            eq(s.guardHandoff,nil);eq(core.locked,false)
+        end
     end)
     test('原版长按架势不生成B锁定，不接管原格挡，松手结束后不续接',function()
         local s,core,c,h,a,p,d,press,flush,toggle=setup()
