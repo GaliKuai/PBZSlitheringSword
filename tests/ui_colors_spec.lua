@@ -44,6 +44,17 @@ return function(Colors,Hud,cfg,Ink)
         near(palette.values.purple.R,((91/255+.055)/1.055)^2.4)
         near(palette.values.purple.B,((145/255+.055)/1.055)^2.4)
     end)
+    test('烟墨大小热读独立校验且兼容旧颜色文件和小数整数写法',function()
+        local text='InkSpread=5.0\nInkThickness=4\npurpleR=91'
+        local palette=Colors.new('fixture',function()end,function()return text end)
+        eq(palette.values.InkSpread,3);eq(palette.values.InkThickness,2)
+        palette:update(0);eq(palette.values.InkSpread,5);eq(palette.values.InkThickness,4)
+        for i,bad in ipairs({'InkSpread=0','InkSpread=6','InkThickness=0','InkThickness=5','InkSpread=1.5','InkThickness=2.1','InkSpread=2\nInkSpread=3'})do
+            text=bad;palette:update(i);eq(palette.values.InkSpread,5);eq(palette.values.InkThickness,4)
+        end
+        text='ColorFormat=1\npurpleR=70';palette:update(20)
+        eq(palette.values.InkSpread,3);eq(palette.values.InkThickness,2);eq(palette.values.purple.R,.7)
+    end)
     test('固定位置不接受旧动态键且颜色热更保持控件填充与显隐',function()
         local oldConstruct,oldFName,oldFlags,oldText=StaticConstructObject,FName,EObjectFlags,FText
         local ok,why=pcall(function()
@@ -169,6 +180,14 @@ return function(Colors,Hud,cfg,Ink)
             s.mode='purple';c.now=20;h:update(c,s)
             c.now=1;h:update(c,s);eq(h.readyAt,1)
             eq(h.shadow.text,h.label.text)
+            live.values.InkSpread=4;live.values.InkThickness=3
+            for index=1,16 do h:update(c,s)end
+            eq(h.inkEffect.currentKey,'4x3')
+            eq(h.segments[1].base.slot.position.X,152)
+            eq(h.segments[1].ink.slot.position.X,152-28)
+            eq(h.segments[1].ink.slot.size.Y,cfg.hudHeight+56)
+            live.values.InkSpread=3;live.values.InkThickness=2
+            for index=1,16 do h:update(c,s)end
             visible=0;h:update(c,s);eq(h.widget.opacity,0);eq(h.widget.visibility,2)
             c.scope='other';visible=1;h:update(c,s)
             eq(h.widget~=root,true);eq(h.segments[1].base.slot.position.X,152)

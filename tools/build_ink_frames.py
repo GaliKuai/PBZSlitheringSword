@@ -117,9 +117,11 @@ def preview(frames, target):
 
 
 def main():
+    global MARGIN, OUTWARD_SCALE
     parser = argparse.ArgumentParser()
     parser.add_argument('--reference', type=Path, default=ROOT / 'tools/assets/ink-reference.png')
     parser.add_argument('--preview', type=Path)
+    parser.add_argument('--all-presets', action='store_true')
     args = parser.parse_args()
     reference = Image.open(args.reference).convert('RGBA')
     if reference.size != (658, 851):
@@ -130,12 +132,15 @@ def main():
     # replacing the source's translucent branches with a solid outline.
     base_alpha = alpha
     original_coverage = alpha.sum()
-    for kernel in range(3, 32, 2):
-        expanded = np.array(reference.getchannel('A').filter(ImageFilter.MaxFilter(kernel)), dtype=float)
-        if expanded.sum() >= original_coverage * 2:
-            break
-    amount = min(1, original_coverage / (expanded.sum() - original_coverage))
-    alpha = base_alpha + (expanded - base_alpha) * amount
+    def thickened(thickness):
+        # Preserve the established thickness=2 recipe exactly (its kernel is
+        # smaller than the one needed for thickness=4).
+        for size in range(3, 64, 2):
+            dilated=np.array(reference.getchannel('A').filter(ImageFilter.MaxFilter(size)),dtype=float)
+            if dilated.sum()>=original_coverage*thickness:break
+        blend=min(1,original_coverage*(thickness-1)/(dilated.sum()-original_coverage))
+        return base_alpha+(dilated-base_alpha)*blend
+    alpha=thickened(2)
     frames = [frame(alpha, i * 2 * math.pi / FRAMES) for i in range(FRAMES)]
     target = ROOT / 'UI/Ink'
     target.mkdir(parents=True, exist_ok=True)
@@ -148,6 +153,23 @@ def main():
                   outward_scale=OUTWARD_SCALE, source_stroke_coverage_scale=float(alpha.sum()/original_coverage),
                   reference_sha256=hashlib.sha256(args.reference.read_bytes()).hexdigest(), files=hashes)
     (target / 'manifest.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
+    if args.all_presets:
+        presets={}
+        for thickness in range(1,5):
+            source=thickened(thickness)
+            for spread in range(1,6):
+                MARGIN,OUTWARD_SCALE=7*spread,spread
+                key=f'{spread}x{thickness}'
+                folder=target/'Presets'/key;folder.mkdir(parents=True,exist_ok=True)
+                files={}
+                for index in range(FRAMES):
+                    picture=frame(source,index*2*math.pi/FRAMES)
+                    path=folder/f'frame{index:02}.png';picture.save(path,optimize=True)
+                    files[path.name]=hashlib.sha256(path.read_bytes()).hexdigest()
+                presets[key]=dict(size=picture.size,margin=MARGIN,files=files)
+                print('built '+key,flush=True)
+        (target/'Presets/manifest.json').write_text(json.dumps(presets,indent=2)+'\n',encoding='utf-8')
+        MARGIN,OUTWARD_SCALE=21,3
     if args.preview:
         preview(frames, args.preview)
     print(json.dumps({k: v for k, v in report.items() if k != 'files'}))

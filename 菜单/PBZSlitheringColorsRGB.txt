@@ -1,5 +1,7 @@
 ; Slithering Sword UI colors. RGB 0..255 sRGB; opacity 0..100%.
 ColorFormat=2
+InkSpread=3
+InkThickness=2
 purpleR=212
 purpleG=118
 purpleB=255

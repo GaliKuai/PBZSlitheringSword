@@ -27,7 +27,7 @@ return function(Ink)
             find=function(path)eq(path,'/Script/Engine.Default__KismetRenderingLibrary');if not missingLib then return lib end end,
             log=function(message)logs[#logs+1]=message end}
         local segments={}
-        for i=1,3 do segments[i]={ink={widget=make('CanvasPanel')}}end
+        for i=1,3 do segments[i]={ink={widget=make('CanvasPanel'),slot=make('slot')}}end
         local effect=Ink.new(n,'C:/fixture/Scripts/')
         effect:attach({pc={}}, {},segments,make,77,9.6)
         return effect,segments,imports,objects,logs
@@ -41,8 +41,8 @@ return function(Ink)
         local total=#objects
         for _,segment in ipairs(segments)do
             local layer=segment.ink
-            eq(#layer.widget.children,16)
-            for index,image in ipairs(layer.widget.children)do
+            eq(#layer.widget.children,segment==segments[1]and 32 or 16)
+            for index,image in ipairs(layer.frames)do
                 eq(image.texture.index,index);eq(image.match,false)
                 eq(image.slot.position.X,0);eq(image.slot.position.Y,0)
                 eq(image.slot.size.X,119);eq(image.slot.size.Y,51.6)
@@ -120,6 +120,52 @@ return function(Ink)
         effect:update(0,true,.95);eq(first.widget.opacity,0)
         effect:update(.3,true,.95);eq(first.widget.opacity>0,true)
         eq(#objects,total);eq(#imports,16)
+    end)
+    test('烟墨大小仅修改后分批载入且成功后整体切换，原控件和动画保持',function()
+        local effect,segments,imports,objects=fixture()
+        local total=#objects
+        eq(effect:configure(3,2),false);eq(#imports,16)
+        for index=1,15 do
+            eq(effect:configure(5.0,4.0),false)
+            eq(#imports,16+index)
+            eq(effect.currentKey,'3x2')
+            eq(segments[1].ink.frames[1].texture.index,1)
+            eq(effect.staging[index].texture.index,16+index)
+        end
+        effect:draw(.4,.9)
+        local active=segments[1].ink.active
+        eq(effect:configure(5,4),true)
+        eq(effect.currentKey,'5x4');eq(effect.pending,nil)
+        eq(segments[1].ink.active,active)
+        eq(imports[17],'C:/fixture/Scripts/../UI/Ink/Presets/5x4/frame00.png')
+        for _,segment in ipairs(segments)do
+            eq(segment.ink.margin,35)
+            eq(segment.ink.slot.size.X,147);eq(segment.ink.slot.size.Y,79.6)
+            for index,image in ipairs(segment.ink.frames)do
+                eq(image.texture.index,16+index)
+                eq(image.slot.size.X,147);eq(image.slot.size.Y,79.6)
+            end
+        end
+        for i=1,50 do eq(effect:configure(5,4),false)end
+        eq(#imports,32);eq(#objects,total)
+        eq(effect:configure(2,1),false);eq(#imports,33)
+        eq(effect:configure(5,4),false);eq(effect.pending,nil)
+        eq(#imports,33);eq(effect.currentKey,'5x4')
+    end)
+    test('烟墨热换贴图失败保持前值，错误预设不反复重试，改新值可恢复',function()
+        local effect,segments,imports,objects,logs=fixture(19)
+        local total=#objects
+        for i=1,3 do eq(effect:configure(1,1),false)end
+        eq(#imports,19);eq(effect.currentKey,'3x2')
+        eq(effect.pending,nil);eq(#logs,2)
+        for i=1,10 do eq(effect:configure(1,1),false)end
+        eq(#imports,19);eq(segments[1].ink.frames[1].texture.index,1)
+        for i=1,15 do eq(effect:configure(2,3),false)end
+        eq(effect:configure(2,3),true);eq(effect.currentKey,'2x3')
+        for _,bad in ipairs({{0,2},{6,2},{2,0},{2,5},{1.5,2},{2,1.5}})do
+            eq(effect:configure(bad[1],bad[2]),false)
+        end
+        eq(#imports,35);eq(#objects,total)
     end)
     return results,count
 end

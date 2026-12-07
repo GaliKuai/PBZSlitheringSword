@@ -26,7 +26,7 @@ local function linear(byte)
     return ((value+.055)/1.055)^2.4
 end
 local function defaults()
-    local values={GlowOpacity=35}
+    local values={GlowOpacity=35,InkSpread=3,InkThickness=2}
     for key,group in pairs(M.groups)do
         values[key]={R=linear(group[1]),G=linear(group[2]),B=linear(group[3]),A=group[4]/100}
     end
@@ -41,7 +41,7 @@ local function read(path)
     return text
 end
 function M.new(path,log,reader,legacyPath)
-    local fields={GlowOpacity={'GlowOpacity'}}
+    local fields={GlowOpacity={'GlowOpacity'},InkSpread={'InkSpread'},InkThickness={'InkThickness'}}
     for key in pairs(M.groups)do
         for _,channel in ipairs(CHANNELS)do fields[key..channel]={key,channel}end
     end
@@ -81,11 +81,14 @@ function M.new(path,log,reader,legacyPath)
                 local field=fields[key]
                 if field then
                     local rgb=field[2] and field[2]~='A'
-                    local maximum=rgb and raw.ColorFormat~=1 and 255 or 100
+                    local maximum=key=='InkSpread'and 5 or key=='InkThickness'and 4 or rgb and raw.ColorFormat~=1 and 255 or 100
                     assert(number<=maximum,'invalid UI color value for '..key)
+                    if key=='InkSpread'or key=='InkThickness'then
+                        assert(number>=1 and number%1==0,'ink sizes require integer presets')
+                    end
                     if field[2]then
                         nextValues[field[1]][field[2]]=rgb and raw.ColorFormat~=1 and linear(number) or number/100
-                    else nextValues.GlowOpacity=number end
+                    else nextValues[field[1]]=number end
                 end
             end
             return nextValues

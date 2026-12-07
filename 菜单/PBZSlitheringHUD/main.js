@@ -17,6 +17,11 @@ const groups = [
     ["qteGlyph", "追击按键图标", 255, 255, 255, 100]
 ];
 const settings = [];
+settings.push({ type: "heading", id: "inkSize", label: "烟墨特效大小（实时生效）" });
+settings.push({ key: "InkSpread", type: "number", min: 1, max: 5, step: 1, default: 3,
+    slider: true, suffix: "倍", label: "墨迹向外扩散范围", help: "1～5倍，当前默认3倍。几秒内生效，势能条本体保持原大小。" });
+settings.push({ key: "InkThickness", type: "number", min: 1, max: 4, step: 1, default: 2,
+    slider: true, suffix: "倍", label: "墨丝笔触粗细", help: "1～4倍，当前默认2倍。几秒内生效，关闭菜单查看蓄势或充金满未松手效果。" });
 for (const [key, label, ...defaults] of groups) {
     settings.push({ type: "heading", id: key, label });
     for (const [index, channel] of [..."RGBA"].entries()) {

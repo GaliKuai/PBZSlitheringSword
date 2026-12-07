@@ -31,7 +31,7 @@ function M.new(N,cfg,Visibility,Equipment,palette,Ink)
         local width=(cfg.hudWidth-12)/3
         for i,layers in ipairs(self.segments)do
             for name,layer in pairs(layers)do
-                local border=name=='ink'and Ink.margin or name=='outline'and 1 or 0
+                local border=name=='ink'and(layer.margin or Ink.margin)or name=='outline'and 1 or 0
                 layer.slot:SetPosition({X=OFFSET_X+(i-1)*(width+6)-border,Y=OFFSET_Y-1080-border})
                 layer.widget:SetRenderShear({X=SLANT,Y=0})
             end
@@ -149,6 +149,7 @@ function M.new(N,cfg,Visibility,Equipment,palette,Ink)
             self.label:SetText(FText(text));self.shadow:SetText(FText(text));self.lastLabel=text
         end
         local colors=palette.values
+        if self.inkEffect:configure(colors.InkSpread,colors.InkThickness)then self:applyLayout()end
         local mode=s.mode:match('^(%a+)')
         local color=colors[mode]or colors.purple
         local goldGlow=s.mode=='gold' or s.charge>=1
