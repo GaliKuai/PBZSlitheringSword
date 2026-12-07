@@ -38,6 +38,7 @@ return function(NativeDodge)
         local stance={retains=function()return not c.unlocked end}
         function stance:consumeManualDodge()return not c.noManual end
         function stance:dodgeStarted(ability)eq(ability,a);c.nativeStarts=(c.nativeStarts or 0)+1 end
+        function stance:dodgeEnded(ability,activation)eq(ability,a);eq(activation,a.ActivationCount);c.nativeEnds=(c.nativeEnds or 0)+1 end
         local created={}
         local dodge={createStanceMontage=function(_,context,side)
             eq(context,c);if c.badMontage then error('missing package')end
@@ -61,7 +62,7 @@ return function(NativeDodge)
         eq(c.pawn.AttributeSetBase.Shachi.CurrentValue,0);eq(s.nextSide,'right');eq(#created,1)
         for i,r in ipairs(t.Actions)do eq(r.StartTime,nativeRows[i][1]);eq(r.duration,nativeRows[i][2]);eq(r.Action,nativeRows[i][3])end
         eq(s:started(a),true);eq(c.nativeStarts,1)
-        finish();eq(action.MontageToPlay,stock);eq(a['Invulnerable Duration'],.25)
+        finish();eq(action.MontageToPlay,stock);eq(a['Invulnerable Duration'],.25);eq(c.nativeEnds,1)
         a.bIsActive=true;a.ActivationCount=2;run();eq(action.MontageToPlay.name,'private right');eq(s.nextSide,'left')
         eq(c.pawn.AttributeSetBase.Shachi.CurrentValue,0);finish()
     end)

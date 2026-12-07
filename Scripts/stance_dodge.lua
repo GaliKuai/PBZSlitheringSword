@@ -184,7 +184,10 @@ function M.new(N,stance,dodge)
                 local r=s.cast;local ability=N.object(context)
                 if not r or not N.sameRef(r.ability,ability)or ability.ActivationCount~=r.activation then return end
                 local ok,why=pcall(restore,r)
-                if ok then s.cast=nil else N.log('STANCE dodge restore failed: '..tostring(why))end
+                if ok then
+                    s.cast=nil
+                    stance:dodgeEnded(ability,r.activation)
+                else N.log('STANCE dodge restore failed: '..tostring(why))end
             end)
             self.hooks[ending]=true
         end

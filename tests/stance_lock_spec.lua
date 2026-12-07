@@ -35,6 +35,7 @@ return function(Stance,Core,cfg)
         passive['On Stance Key Down']=function(a)
             hooks['On Stance Key Down'](a);a['Stance Key Down']=true;tags[HOLD]=1
             c.nativePresses=(c.nativePresses or 0)+1
+            if c.nativePressActivates then c.asc:TryActivateAbilityByClass(obj(SWORD),false)end
         end
         local ability=obj('native dodge',{bIsActive=false,ActivationCount=1,GetClass=function()return obj(NORMAL)end,
             GetAvatarActorFromActorInfo=function()return c.pawn end})
@@ -59,6 +60,15 @@ return function(Stance,Core,cfg)
         function c.asc:TryActivateAbilityByClass(cls,remote)
             eq(cls.name,SWORD);eq(remote,false);self.resumes=(self.resumes or 0)+1
             if c.rejectResume then return false end
+            if hooks.K2_CanActivateAbility and hooks.K2_CanActivateAbility(stance,{AvatarActor=c.pawn})==false then return false end
+            -- Model the actual activation branch: query the pure BP function
+            -- before K2_ActivateAbility's post-hook, then play enter or loop.
+            local playEnter=true
+            if hooks['Play Stance Enter on Activate']then
+                local result=hooks['Play Stance Enter on Activate'](stance)
+                if result~=nil then playEnter=result end
+            end
+            if playEnter then c.enters=(c.enters or 0)+1 else c.loops=(c.loops or 0)+1 end
             stance['Stance Key Down']=tags[HOLD]==1
             stance.bIsActive=true;hooks.K2_ActivateAbility(stance);return true
         end
@@ -337,6 +347,47 @@ return function(Stance,Core,cfg)
         eq(s:consumeManualDodge(c),false);c.poor=true
         press(DODGE);flush();eq(d.bIsActive,true);eq(s:consumeManualDodge(c),true)
         eq(s:consumeManualDodge(c),false)
+    end)
+    test('闪身原生结束后排队直接回架势循环，无额外等待和重复起手，普通B起手保留',function()
+        local s,core,c,h,a,p,d,press,flush,toggle=setup();toggle();eq(c.enters,1);eq(c.loops,nil)
+        press(DODGE);flush();eq(a.bIsActive,false)
+        eq(type(s.dodgeEnded),'function');s:dodgeEnded(d,d.ActivationCount)
+        flush();eq(a.bIsActive,false) -- End callback may precede bIsActive=false.
+        d.bIsActive=false;s:dodgeEnded(d,d.ActivationCount);flush()
+        eq(a.bIsActive,true);eq(c.enters,1);eq(c.loops,1);eq(s.returnToLoop,nil)
+        toggle();toggle();eq(c.enters,2);eq(c.loops,1)
+    end)
+    test('长按闪身恢复也跳过起手，原生按键交接前保留续接标记',function()
+        local s,core,c,h,a,p,d,press,flush,toggle,tags=setup()
+        p['On Stance Key Down'](p);a.bIsActive=true;a['Stance Key Down']=true;h.K2_ActivateAbility(a)
+        press(DODGE);flush();d.bIsActive=false;c.nativePressActivates=true
+        eq(type(s.dodgeEnded),'function');s:dodgeEnded(d,d.ActivationCount);flush()
+        eq(tags[HOLD],1);eq(c.loops,1);eq(c.enters,nil);eq(core.locked,false)
+    end)
+    test('周期兜底同样立即恢复循环，不等0.1秒，不重新放剑再背剑',function()
+        local s,core,c,h,a,p,d,press,flush,toggle=setup();toggle();eq(c.enters,1)
+        press(DODGE);flush();eq(d.bIsActive,true)
+        eq(h['Play Stance Enter on Activate']and h['Play Stance Enter on Activate'](a),nil)
+        d.bIsActive=false;c.now=c.now+.2;s:update(c)
+        eq(a.bIsActive,true);eq(c.enters,1);eq(c.loops,1)
+        c.now=c.now+.11;s:update(c);eq(c.enters,1);eq(c.loops,1)
+    end)
+    test('收尾队列遇到松手攻击换图演出或QTE不重起架势，迟到与错误代次不抢动作',function()
+        for _,kind in ipairs({'release','attack','scope','sequence','qte','generation'})do
+            local s,core,c,h,a,p,d,press,flush,toggle,tags=setup()
+            if kind=='release'then
+                p['On Stance Key Down'](p);a.bIsActive=true;h.K2_ActivateAbility(a)
+            else toggle()end
+            press(DODGE);flush();d.bIsActive=false
+            eq(type(s.dodgeEnded),'function');s:dodgeEnded(d,d.ActivationCount)
+            if kind=='release'then p['On Stance Key Release'](p)
+            elseif kind=='attack'then h.TryActivateAbilitiesByTagAndInput(nil,c.asc,{name='/PBZInput/InputActions/IA_AttackL_Press.IA_AttackL_Press'})
+            elseif kind=='scope'then c.scope='new'
+            elseif kind=='sequence'then tags['CharacterState.Native.Sequence']=1
+            elseif kind=='qte'then c.qte='Execution'
+            else d.bIsActive=true;d.ActivationCount=d.ActivationCount+1 end
+            flush();eq(a.bIsActive,false);eq(c.loops,nil)
+        end
     end)
     return rows,count
 end
