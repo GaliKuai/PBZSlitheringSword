@@ -98,6 +98,20 @@ return function(NativeDodge)
             end
         end
     end)
+    test('时长恢复持续失败最多写五次并保留原始基线，实例失效可清理',function()
+        local s,c,a,t,action,stock,run,finish=setup();local duration=.25;local writes=0
+        a['Invulnerable Duration']=nil
+        setmetatable(a,{__index=function(_,k)if k=='Invulnerable Duration'then return duration end end,
+            __newindex=function(o,k,v)
+                if k=='Invulnerable Duration'then
+                    if v==.25 then writes=writes+1;return end;duration=v
+                else rawset(o,k,v)end
+            end})
+        run();finish()
+        for i=1,10 do pcall(s.update,s,c)end
+        eq(writes,5);eq(s.cast.invulnerable.original,.25)
+        a.invalid=true;s:update(c);eq(s.cast,nil)
+    end)
     test('手动闪身原生行不变，时间线放慢30%且独立无敌计时同步延长，无费用',function()
         local s,c,a,t,action,stock,run,finish,created=setup()
         local nativeRows={};for i,r in ipairs(t.Actions)do nativeRows[i]={r.StartTime,r.duration,r.Action}end

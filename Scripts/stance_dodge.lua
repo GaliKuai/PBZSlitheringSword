@@ -32,6 +32,8 @@ function M.new(N,stance,dodge)
         local handle={Handle=p.handle}
         if not c or c.scope~=r.scope then return end
         if gas:GetActiveGameplayEffectRemainingDuration(c.pawn,handle)<=0 then p.restorePending=nil;return end
+        assert((p.restoreAttempts or 0)<5,'perfect effect rollback retry limit; lease retained')
+        p.restoreAttempts=(p.restoreAttempts or 0)+1
         local current=gas:GetActiveGameplayEffectStartTime(handle)
         assert(finite(current),'perfect effect start unavailable during rollback')
         if math.abs(current-p.start)>.0001 then
@@ -49,6 +51,8 @@ function M.new(N,stance,dodge)
             if ability and r.invulnerable then
                 local duration=ability['Invulnerable Duration'];assert(finite(duration),'dodge duration restore unavailable')
                 if math.abs(duration-r.invulnerable.applied)<.00001 then
+                    assert((r.invulnerable.restoreAttempts or 0)<5,'dodge duration restore retry limit; lease retained')
+                    r.invulnerable.restoreAttempts=(r.invulnerable.restoreAttempts or 0)+1
                     ability['Invulnerable Duration']=r.invulnerable.original
                     assert(math.abs(ability['Invulnerable Duration']-r.invulnerable.original)<.00001,'dodge duration restore readback differs')
                 end -- A foreign changed value is no longer ours to overwrite.
