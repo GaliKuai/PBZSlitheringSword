@@ -11,7 +11,7 @@ return function(source,Logging,Recovery)
             s[method]=function()local key=name..'.'..method;calls[key]=(calls[key]or 0)+1;return true end
         end
         s.context=function()return c end
-        s.prepareSidestep=function(_,context,pawn,direction)
+        s.preparePreview=function(_,context,direction)
             eq(context,c);calls.previewDirection=direction
             if c.missingAnimation then return end
             return function()calls.previewPlayed=(calls.previewPlayed or 0)+1;return true end
@@ -57,6 +57,7 @@ return function(source,Logging,Recovery)
     eq(calls['momentum.syncPassive'],1)
     eq(calls['counter_window.enableLive'],1);eq(#output,1)
     eq(loaded.stance_sidestep,nil)
+    eq(calls['elegant_dodge.install'],nil)
     keys.F6();eq(calls.previewPlayed,nil);gameQueue[1]();eq(calls.previewDirection,'left');eq(calls.previewPlayed,1)
     keys.F7();gameQueue[2]();eq(calls.previewDirection,'right');eq(calls.previewPlayed,2)
     c.alive=false;keys.F6();gameQueue[3]();eq(calls.previewPlayed,2)

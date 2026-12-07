@@ -31,7 +31,7 @@ function M.new(N,core,onGuard)
         if (s.traceEvents[event]or 0)>=12 then return end
         s.traceEvents[event]=(s.traceEvents[event]or 0)+1
         s.traceCount=(s.traceCount or 0)+1
-        N.log('AUTO SIDESTEP INPUT '..event..' '..tostring(detail or ''))
+        N.log('MANUAL SIDESTEP INPUT '..event..' '..tostring(detail or ''))
     end
     local function activeStance()
         local a=N.resolve(s.stance);return a and a.bIsActive and a or nil
@@ -124,6 +124,7 @@ function M.new(N,core,onGuard)
         self.dodgeAction=nil;self.dodgePending=nil;self.dodgeActivation=nil
         self.holdDodge=nil;self.guardHandoff=nil;self.syntheticGuard=false
         self.seen={};self.claim=nil;self.toggleQueued=nil;self.nativeDodgeQueued=nil
+        self.manualRequest=nil
         self.tracePhysical=nil;self.traceFollowup=nil;self.traceInputComponent=nil;self.traceInputRetry=nil
         self.traceGuardInput=nil;self.traceGuardRetry=nil
         core:resetStanceInput()
@@ -244,13 +245,18 @@ function M.new(N,core,onGuard)
         -- Queue expiry and claims use the local receive time in c.now's clock.
         return action,c.now
     end
+    function s:consumeManualDodge(c)
+        local request=self.manualRequest
+        self.manualRequest=nil
+        if request and request.scope==c.scope and c.now>=request.at and c.now-request.at<=.12 then return true end
+        local action=fresh(c,DODGE)
+        return action~=nil
+    end
     function s:requestDodge(c,action)
         if not N.valid(action)or not self:retains(c)or gameBlocked(c)or not has(c,'CharacterState.Space.Ground')or inDodge(c)
             or self.selectionBusy and self.selectionBusy(c)then return false end
         if not self.nativeDodge or not self.nativeDodge.ready then return false end
-        self.nativeDodge:prepare(c)
-        if not self.nativeDodge:affordable(c)then return false end
-        -- Prepare the private montage before cancelling stance or paying.
+        -- Prepare the private montage before cancelling stance. No added cost.
         self.nativeDodge:preload(c)
         local holding=has(c,'CharacterState.AbilityState.Stance.HoldingStanceKey')
         local passive=N.resolve(self.passive)
@@ -274,7 +280,7 @@ function M.new(N,core,onGuard)
         local accepted=N.valid(component)and same(N.object(component.AbilitySystem),c.asc)and N.valid(cls)
             and component:ForceActivateExternalActionAbilityByClass(cls,action,-1)==true
         if not accepted then self.dodgePending=nil;self.nextResume=c.now+.10;self:restoreGuard(c)end
-        N.log('AUTO SIDESTEP native dodge request accepted='..tostring(accepted)
+        N.log('MANUAL SIDESTEP native dodge request accepted='..tostring(accepted)
             ..' component='..tostring(N.valid(component))..' component_asc='..tostring(N.valid(component)and same(N.object(component.AbilitySystem),c.asc))
             ..' class='..tostring(N.valid(cls))..' holding='..tostring(has(c,'CharacterState.AbilityState.Stance.HoldingStanceKey'))
             ..' cooldown='..tostring(has(c,'CharacterState.AbilityState.Dash.Cooldown'))
@@ -284,6 +290,7 @@ function M.new(N,core,onGuard)
     local function scheduleDodge(c,action)
         if s.nativeDodgeQueued or not s:retains(c)or inDodge(c)then return end
         local request={scope=c.scope,at=c.now,input=N.ref(action)};s.nativeDodgeQueued=request
+        s.manualRequest={scope=c.scope,at=c.now}
         ExecuteInGameThread(function()
             if s.nativeDodgeQueued~=request then return end
             s.nativeDodgeQueued=nil
@@ -297,7 +304,7 @@ function M.new(N,core,onGuard)
                     local restored,reason=pcall(s.restoreGuard,s,current)
                     if not restored then N.log('STANCE guard handoff restore failed: '..tostring(reason))end
                 end
-            end
+            else s.manualRequest=nil end
         end)
     end
     local function input(c,path)
@@ -317,7 +324,7 @@ function M.new(N,core,onGuard)
         local c=N.context()
         if not self:retains(c)or not owns(c,a)then return end
         self.dodgeStartReports=(self.dodgeStartReports or 0)+1
-        if self.dodgeStartReports<=12 then N.log('AUTO SIDESTEP dodge activation observed class='..tostring(class(a)))end
+        if self.dodgeStartReports<=12 then N.log('MANUAL SIDESTEP dodge activation observed class='..tostring(class(a)))end
         if not self.nativeDodge or not self.nativeDodge:isOrdinary(a)then self:unlock('other_dodge_action',true,false);return end
         self.dodgeAction=N.ref(a);self.dodgeActivation=a.ActivationCount;self.dodgePending=nil;self.nextResume=nil
     end
@@ -433,7 +440,7 @@ function M.new(N,core,onGuard)
         self.breakHookReady=self.ready;self.dodgeHooksReady=self.ready
         if self.ready and not self.announced then
             self.announced=true
-            N.log('AUTO SIDESTEP stance input hooks ready B=toggle guard=tap dodge=native alternating')
+            N.log('MANUAL SIDESTEP stance input hooks ready B=toggle guard=tap dodge=native alternating')
         end
         return self.ready
     end

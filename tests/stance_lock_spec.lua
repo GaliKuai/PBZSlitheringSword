@@ -73,8 +73,8 @@ return function(Stance,Core,cfg)
         local core=Core.new(cfg);local guards={}
         local s=Stance.new(n,core,function(_,down)guards[#guards+1]=down end)
         s.nativeDodge={ready=true,isOrdinary=function(_,a)return a==ability end,
-            prepare=function()return true end,preload=function()c.preloads=(c.preloads or 0)+1 end,
-            affordable=function()return not c.poor end,update=function()end}
+            preload=function()c.preloads=(c.preloads or 0)+1 end,
+            update=function()end}
         s.selectionBusy=function()return c.choice==true end
         eq(s:install(),true);s:trackScope(c)
         function component:ForceActivateExternalActionAbilityByClass(cls,action,priority)
@@ -166,11 +166,10 @@ return function(Stance,Core,cfg)
         d.bIsActive=false;c.now=c.now+.2;s:update(c);c.now=c.now+.11;s:update(c)
         eq(a.bIsActive,true);eq(core.locked,true)
     end)
-    test('余额不足/取消被拒不发动普通闪避且架势不退出，原生拒绝后恢复',function()
-        for _,failure in ipairs({'poor','cancelRejected','rejectDodge'})do
+    test('取消被拒不发动普通闪避且架势不退出，原生拒绝后恢复',function()
+        for _,failure in ipairs({'cancelRejected','rejectDodge'})do
             local s,core,c,h,a,p,d,press,flush,toggle=setup();toggle();c[failure]=true
             press('/PBZDeflectSystem/Input/IA_Dodge.IA_Dodge');flush();eq(core.locked,true);eq(d.bIsActive,false)
-            if failure=='poor'then eq(c.preloads,nil);eq(a.bIsActive,true)end
             if failure=='rejectDodge'then c.now=c.now+.21;s:update(c);eq(a.bIsActive,true)end
         end
     end)
@@ -275,8 +274,8 @@ return function(Stance,Core,cfg)
         eq(c.nativePresses,1);eq(tags[HOLD],0);eq(core.locked,false);eq(a.bIsActive,false)
         eq(c.asc.resumes,nil);eq(s.holdDodge,nil);eq(s.guardHandoff,nil)
     end)
-    test('长按闪身原生拒绝时还原防御标签且不锁定，余额不足则不交接原生状态',function()
-        for _,kind in ipairs({'poor','rejectDodge','cancelRejected'})do
+    test('长按闪身原生拒绝时还原防御标签且不锁定，取消失败不交接原生状态',function()
+        for _,kind in ipairs({'rejectDodge','cancelRejected'})do
             local s,core,c,h,a,p,d,press,flush,toggle,tags,m,logs,guards=setup()
             p['On Stance Key Down'](p);a.bIsActive=true;a['Stance Key Down']=true;h.K2_ActivateAbility(a)
             c[kind]=true;press(DODGE);flush()
@@ -321,6 +320,12 @@ return function(Stance,Core,cfg)
         eq(h.DodgeCan(native,{AvatarActor=c.pawn}),false)
         flush();eq(d.bIsActive,true);eq(core.locked,false);eq(tags[HOLD],0)
         eq(h.DodgeCan(native,{AvatarActor=c.pawn}),false)
+    end)
+    test('闪身只认新闪避按压，B/长按自身不授予自动闪身，零杀气不限制手动请求',function()
+        local s,core,c,h,a,p,d,press,flush,toggle=setup();toggle()
+        eq(s:consumeManualDodge(c),false);c.poor=true
+        press(DODGE);flush();eq(d.bIsActive,true);eq(s:consumeManualDodge(c),true)
+        eq(s:consumeManualDodge(c),false)
     end)
     return rows,count
 end

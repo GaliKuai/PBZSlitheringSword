@@ -1,4 +1,4 @@
--- 0.2.98-dodge-cost-spec
+-- 0.2.99-manual-dodge-only
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -20,12 +20,8 @@ end,function(context)
     red:observeDanceBullet(context)
 end)
 local stance=dofile(dir..'stance_lock.lua').new(Native,core,function(c,held) gold:guard(c,held) end)
-local nativeStanceDodge
-local dodge=dofile(dir..'elegant_dodge.lua').new(Native,function(ability)
-    stance:dodgeStarted(ability)
-    return nativeStanceDodge and nativeStanceDodge:started(ability)
-end)
-nativeStanceDodge=dofile(dir..'stance_dodge.lua').new(Native,stance,dodge)
+local dodge=dofile(dir..'elegant_dodge.lua').new(Native)
+local nativeStanceDodge=dofile(dir..'stance_dodge.lua').new(Native,stance,dodge)
 stance.nativeDodge=nativeStanceDodge
 stance.selectionBusy=function()
     return window.cast~=nil or core.window~=nil or core.selection~=nil or Native.pursuit and Native.pursuit.pending~=nil
@@ -37,11 +33,11 @@ local function previewDodge(direction)
         local ok,why=pcall(function()
             local c=assert(Native.context(),'local player unavailable')
             assert(c.alive,'local player is not alive')
-            local play=assert(dodge:prepareSidestep(c,c.pawn,direction),'native animation preparation failed')
+            local play=assert(dodge:preparePreview(c,direction),'native animation preparation failed')
             assert(play(),'native montage playback failed')
-            Native.log('AUTO SIDESTEP KEY playback requested side='..direction)
+            Native.log('MANUAL SIDESTEP KEY playback requested side='..direction)
         end)
-        if not ok then Native.log('AUTO SIDESTEP KEY failed side='..direction..': '..tostring(why))end
+        if not ok then Native.log('MANUAL SIDESTEP KEY failed side='..direction..': '..tostring(why))end
     end)
 end
 RegisterKeyBind(Key.F6,function()previewDodge('left')end)
@@ -144,13 +140,6 @@ LoopInGameThreadWithDelay(1000,function()
                 Native.log('STANCE hook retry: '..stanceError)
             end
         end
-        if not dodge.ready then
-            local installed,why=pcall(function()dodge:install()end)
-            if not installed and dodge.lastInstallError~=tostring(why) then
-                dodge.lastInstallError=tostring(why)
-                Native.log('DODGE hook retry: '..dodge.lastInstallError)
-            end
-        end
         local momentumOK,momentumWhy=pcall(function()
             if not momentum.ready then momentum:install() end
             momentum:syncPassive(c)
@@ -201,4 +190,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.98-dodge-cost-spec B/held-stance dodge=alternating F6/F8=preview loaded')
+Native.log('0.2.99-manual-dodge-only B/held-stance dodge=alternating F6/F8=preview loaded')
