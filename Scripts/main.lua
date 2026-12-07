@@ -1,4 +1,4 @@
--- 0.2.88-crescent-stance-arms
+-- 0.2.89-animation-soft-load
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -36,6 +36,7 @@ local function previewDodge(direction)
 end
 RegisterKeyBind(Key.F6,function()previewDodge('left')end)
 RegisterKeyBind(Key.F7,function()previewDodge('right')end)
+RegisterKeyBind(Key.F8,function()previewDodge('right')end)
 local qteUI=dofile(dir..'pursuit_qte_ui.lua').new(Native,palette)
 local qte=dofile(dir..'pursuit_qte.lua').new(Native,window,qteUI,function(callback)
     if EngineTickAvailable then ExecuteInGameThread(callback,EGameThreadMethod.EngineTick)
@@ -189,4 +190,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.88-crescent-stance-arms F6=left F7=right loaded')
+Native.log('0.2.89-animation-soft-load F6=left F8=right F7=right-alias loaded')

@@ -3,7 +3,6 @@ local BASE='/PBZDeflectSystem/Abilities/BP_PlayerDodge_Base.BP_PlayerDodge_Base_
 local ABILITIES='/PBZCombatAsset/ActorData/Players/Hun/Abilities/'
 local DONORS='/PBZCombatAsset/ActorData/Players/Hun/Montage/SlitheringSword/Deflect/'
 local STANCE_DONORS='/HuaShira/PBZSlitheringSword/Animations/'
-local SKELETON='/HuaShira/Characters/Hero/Hero_Hun/Hun_Skin_Skeleton.Hun_Skin_Skeleton'
 local PERFECT='GameplayEvent.Actor.HitDodge.Target.Perfect'
 local EXCLUDED={
     'Bullet.Tag.Feature.Deflect.RedEye','Bullet.Tag.Feature.Deflect.BlueEye','Bullet.Tag.Feature.Deflect.PowerAttack',
@@ -106,13 +105,27 @@ function M.new(N,onDodgeStarted)
         if stanceNative then
             local stem='LS_CrescentStance_'..(direction=='left'and'L'or'R')
             local path=STANCE_DONORS..stem..'.'..stem
-            original=N.find(path)or LoadAsset(path)
-            local skeleton=N.find(SKELETON)or LoadAsset(SKELETON)
-            if not N.valid(original)or not N.valid(original:GetClass())
-                or N.path(original:GetClass())~='/Script/Engine.AnimSequence'
-                or not matches(N.object(original.Skeleton),skeleton)then return end
+            original=N.find(path)
+            if not N.valid(original)then
+                -- New pak assets need a native soft reference; do not pass Lua tables
+                -- to LoadAsset_Blocking or depend on asset-registry discovery.
+                local k=assert(N.find('/Script/Engine.Default__KismetSystemLibrary'),'animation soft loader unavailable')
+                local softPath=k:MakeSoftObjectPath(path)
+                local softRef=k:Conv_SoftObjPathToSoftObjRef(softPath)
+                assert(type(softRef)=='userdata','animation soft reference is not native')
+                assert(N.text(k:Conv_SoftObjectReferenceToString(softRef))==path,'animation soft reference path differs')
+                N.log('AUTO SIDESTEP KEY loading package side='..direction..' path='..path)
+                original=k:LoadAsset_Blocking(softRef)
+            end
+            assert(N.valid(original),'baked animation load returned invalid: '..path)
+            assert(N.valid(original:GetClass())and N.path(original:GetClass())=='/Script/Engine.AnimSequence',
+                'baked animation class differs: '..tostring(N.path(original:GetClass())))
+            local meshAsset=c.pawn.Mesh:GetSkinnedAsset()
+            assert(N.valid(meshAsset),'player skeletal asset unavailable')
+            local skeleton=N.object(meshAsset.Skeleton)
+            assert(matches(N.object(original.Skeleton),skeleton),'baked animation skeleton differs from player mesh')
             local length=original:GetPlayLength()
-            if not finite(length)or math.abs(length-31/78)>.002 then return end
+            assert(finite(length)and math.abs(length-31/78)<.002,'baked animation length differs: '..tostring(length))
         else
         local stem='AM_Hun_SlitheringSword_DefenceNormal_'..(direction=='left' and 'B' or 'A')
         local path=DONORS..stem..'.'..stem
@@ -125,15 +138,24 @@ function M.new(N,onDodgeStarted)
         if not N.valid(original) or segment.AnimStartTime~=0 or segment.AnimPlayRate~=1 or segment.LoopingCount~=1 then return end
         end
         local lib=N.find('/Script/SGameAI.Default__SGameAIFunctionLibrary')
-        if not lib then return end
+        if not lib then
+            if stanceNative then error('animation duplicate library unavailable')end
+            return
+        end
         animation=lib:DuplicateObject(original,c.pawn)
-        if not N.valid(animation) or matches(animation,original) or not matches(animation:GetOuter(),c.pawn) then return end
+        if not N.valid(animation) or matches(animation,original) or not matches(animation:GetOuter(),c.pawn) then
+            if stanceNative then error('baked animation private copy ownership differs')end
+            return
+        end
         animation.Notifies:Empty()
         animation.bEnableRootMotion=stanceNative==true
         animation.bForceRootLock=stanceNative~=true
         local length=animation:GetPlayLength()
         if #animation.Notifies~=0 or animation.bEnableRootMotion~=(stanceNative==true) or animation.bForceRootLock~=(stanceNative~=true)
-            or not finite(length) or length<=0 then return end
+            or not finite(length) or length<=0 then
+            if stanceNative then error('baked animation private copy readback differs')end
+            return
+        end
         self.assets[key]={ref=N.ref(animation),length=length}
         if stanceNative then N.log('AUTO SIDESTEP baked crescent body and stance arms prepared side='..direction)end
         return animation,length

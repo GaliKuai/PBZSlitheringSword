@@ -28,7 +28,7 @@ return function(source,Logging,Recovery)
             if name=='ui_recovery' then return Recovery end
             return {new=function()return object(name)end}
         end,
-        Key={F6='F6',F7='F7'},
+        Key={F6='F6',F7='F7',F8='F8'},
         RegisterKeyBind=function(key,callback)assert(not keys[key]);keys[key]=callback end,
         ExecuteInGameThread=function(callback)gameQueue[#gameQueue+1]=callback end,
         LoopInGameThreadWithDelay=function(delay,callback)loops[delay]=callback end,
@@ -50,5 +50,6 @@ return function(source,Logging,Recovery)
     eq(output[#output]:find('KEY failed side=left',1,true)~=nil,true)
     c.alive=true;c.missingAnimation=true;keys.F7();gameQueue[4]();eq(calls.previewPlayed,2)
     eq(output[#output]:find('preparation failed',1,true)~=nil,true)
+    c.missingAnimation=false;keys.F8();gameQueue[5]();eq(calls.previewDirection,'right');eq(calls.previewPlayed,3)
     return {{name='预览入口F6/F7直接调度游戏线程，绕过受击钩子并保留错误诊断',passed=true}},count
 end

@@ -1,10 +1,10 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.88-crescent-stance-arms",
+  "version": "0.2.89-animation-soft-load",
   "core": {
     "passed": true,
-    "scenarios": 206,
-    "assertions": 3513,
+    "scenarios": 207,
+    "assertions": 3541,
     "config_checks": 6,
     "syntax_count": 27
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "新增合成AnimSequence及FullBody根运动预览；偃月刀全身轨道+软剑架势手臂，真实持剑姿态、根运动位移及退出恢复待玩家测试",
+  "native_new_boundaries": "0.2.88实机按键收到但动画准备失败；原生软引用加载/玩家网格骨架核对及分步诊断已离线通过，实际游戏加载和显示待测试。F8右闪避开F7冲突",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,

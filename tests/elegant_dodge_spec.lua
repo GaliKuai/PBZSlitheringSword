@@ -17,6 +17,7 @@ return function(Dodge)
         end
         local hooks,queue,played,paths={},{},{},{}
         local skeleton=object('skeleton')
+        local meshAsset=object('player mesh asset',{Skeleton=skeleton})
         local root='/PBZCombatAsset/ActorData/Players/Hun/Abilities/'
         local names={'SlitheringSword/GA_Hun_AdvancedDash_SlitheringSword',
             'Common/GA_Hun_AdvancedDash_Continuous_02_Common','Common/GA_Hun_AdvancedDash_Continuous_03_Common'}
@@ -34,7 +35,7 @@ return function(Dodge)
             end})
         local driver=object('driver',{move={X=0,Y=-1},GetCurrentMoveInputRaw=function(self)return self.move end})
         local pawn=object('pawn',{GetLocomotionDriverComponent=function()return driver end,
-            Mesh=object('mesh',{GetAnimInstance=function()return anim end})})
+            Mesh=object('mesh',{GetAnimInstance=function()return anim end,GetSkinnedAsset=function()return meshAsset end})})
         local ability=object('ability',{bIsActive=true,ActivationCount=1,
             GetAvatarActorFromActorInfo=function()return pawn end})
         local function stage(number)
@@ -56,19 +57,31 @@ return function(Dodge)
             return object(original.name,{GetOuter=function()return owner end,GetPlayLength=function()return original.native and 31/78 or 1 end,
                 Notifies=setmetatable({true},{__index={Empty=function(a)a[1]=nil end}})})
         end}
+        local softPath
+        local function clip(path)
+            return object('native_'..path:sub(-1),{native=true,Skeleton=c.badSkeleton and object('wrong')or skeleton,
+                GetClass=function()return object('/Script/Engine.AnimSequence')end,
+                GetPlayLength=function()return c.badLength and .5 or 31/78 end})
+        end
+        local loader={MakeSoftObjectPath=function(_,path)softPath=path;return path end,
+            Conv_SoftObjPathToSoftObjRef=function()return io.stdout end,
+            Conv_SoftObjectReferenceToString=function()return c.badSoftPath and 'wrong'or softPath end,
+            LoadAsset_Blocking=function(_,ref)eq(ref,io.stdout);c.softLoads=(c.softLoads or 0)+1
+                if not c.missingAsset then return clip(softPath)end
+            end}
         natives.find=function(path)
             if path:find('BP_PlayerDodge_Base',1,true) then return {GetFunctionFlags=function()return 0 end} end
             if path:find('GameplayTagLibrary',1,true) then return tagLib end
             if path:find('SGameAIFunctionLibrary',1,true) then return duplicate end
+            if path:find('KismetSystemLibrary',1,true)then return loader end
             if path:match(':GetOwnerAvatar$') then return function(b)return b.owner end end
             if path:match(':GetData$') then return function(b)return b.data end end
             if path:match(':HasMatchingTag$') then return function()return false end end
             paths[#paths+1]=path
             if path:find('Hun_Skin_Skeleton',1,true)then return skeleton end
             if path:find('LS_CrescentStance_',1,true)then
-                return object('native_'..path:sub(-1),{native=true,Skeleton=c.badSkeleton and object('wrong')or skeleton,
-                    GetClass=function()return object('/Script/Engine.AnimSequence')end,
-                    GetPlayLength=function()return c.badLength and .5 or 31/78 end})
+                if c.useSoftLoader then return end
+                return clip(path)
             end
             return object('donor montage',{SlotAnimTracks={{SlotName='DefaultSlot',AnimTrack={AnimSegments={{
                 AnimReference=object(path:sub(-1)),AnimStartTime=0,AnimPlayRate=1,LoopingCount=1}}}}}})
@@ -123,8 +136,8 @@ return function(Dodge)
     end)
     test('自动闪身拒绝异骨架或不符长度的原生资源，手动供体保持独立',function()
         local c,a,b,driver,anim,played,activate,evade,flush,stage,dodge=setup()
-        c.badSkeleton=true;eq(dodge:prepareSidestep(c,b.owner),nil)
-        c.badSkeleton=false;c.badLength=true;eq(dodge:prepareSidestep(c,b.owner),nil)
+        c.badSkeleton=true;eq(pcall(dodge.prepareSidestep,dodge,c,b.owner),false)
+        c.badSkeleton=false;c.badLength=true;eq(pcall(dodge.prepareSidestep,dodge,c,b.owner),false)
         c.badLength=false;anim.autoMode=true
         eq(dodge:prepareSidestep(c,b.owner)(),true);eq(played[1],'native_L')
         anim.autoMode=false;activate();evade(true);flush();eq(played[2],'B')
@@ -136,6 +149,16 @@ return function(Dodge)
         eq(type(present),'function');eq(present(),true);eq(played[1],'native_R')
         c.alive=false;eq(present(),false);eq(#played,1)
         c.alive=true;c.scope='different';eq(present(),false)
+    end)
+    test('未加载的新增包走原生软引用，路径及无效返回有明确失败且不播放',function()
+        local c,a,b,driver,anim,played,activate,evade,flush,stage,dodge=setup()
+        c.useSoftLoader=true;anim.autoMode=true
+        eq(dodge:prepareSidestep(c,b.owner,'left')(),true);eq(c.softLoads,1);eq(played[1],'native_L')
+        eq(dodge:prepareSidestep(c,b.owner,'left')(),true);eq(c.softLoads,1)
+        c.badSoftPath=true;local ok,why=pcall(dodge.prepareSidestep,dodge,c,b.owner,'right')
+        eq(ok,false);eq(tostring(why):find('reference path differs',1,true)~=nil,true)
+        c.badSoftPath=false;c.missingAsset=true;ok,why=pcall(dodge.prepareSidestep,dodge,c,b.owner,'right')
+        eq(ok,false);eq(tostring(why):find('load returned invalid',1,true)~=nil,true);eq(#played,2)
     end)
     return rows,count
 end
