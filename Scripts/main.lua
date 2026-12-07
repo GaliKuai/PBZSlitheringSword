@@ -1,4 +1,4 @@
--- 0.2.90-dodge-return-blend
+-- 0.2.91-B-toggle-stance
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -20,7 +20,17 @@ end,function(context)
     red:observeDanceBullet(context)
 end)
 local stance=dofile(dir..'stance_lock.lua').new(Native,core,function(c,held) gold:guard(c,held) end)
-local dodge=dofile(dir..'elegant_dodge.lua').new(Native,function(ability)stance:dodgeStarted(ability)end)
+local nativeStanceDodge
+local dodge=dofile(dir..'elegant_dodge.lua').new(Native,function(ability)
+    stance:dodgeStarted(ability)
+    return nativeStanceDodge and nativeStanceDodge:started(ability)
+end)
+nativeStanceDodge=dofile(dir..'stance_dodge.lua').new(Native,stance,dodge)
+stance.nativeDodge=nativeStanceDodge
+stance.selectionBusy=function()
+    return window.cast~=nil or core.window~=nil or core.selection~=nil or N.pursuit and N.pursuit.pending~=nil
+        or red.dance~=nil
+end
 -- Temporary direct animation preview, independent of combat hook readiness.
 local function previewDodge(direction)
     ExecuteInGameThread(function()
@@ -126,6 +136,7 @@ LoopInGameThreadWithDelay(1000,function()
             scope=c.scope;attempts=0
         end
         Native.update(c)
+        if not nativeStanceDodge.ready then nativeStanceDodge:install()end
         if not stance.ready or not stance.breakHookReady or not stance.dodgeHooksReady then
             local installed,why=pcall(function()stance:install()end)
             if not installed and stanceError~=tostring(why) then
@@ -190,4 +201,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.90-dodge-return-blend F6=left F8=right F7=right-alias loaded')
+Native.log('0.2.91-B-toggle-stance B=toggle guard=tap dodge=alternating F6/F8=preview loaded')

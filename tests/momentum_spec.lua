@@ -75,6 +75,14 @@ return function(Momentum,Core,cfg)
         core.energy=280;hit.HitGameTime=5;hit.SourceAction=nil;bulletTag=nil
         adapter:guard(ability,hit)
         assert(core.energy==300 and #cues==3 and cues[3]=='3:3')
+        -- B-mode presentation keeps this native callback and its true/false
+        -- result. Merely starting or playing a dodge must not grant momentum.
+        core.energy=0;context.now=6;ability.ActivationCount=3;bulletTag=nil
+        evade(ability,enemy,bullet,false);assert(core.energy==0)
+        evade(ability,enemy,bullet,true);assert(core.energy==cfg.gainPerfectDodge)
+        evade(ability,enemy,bullet,true);assert(core.energy==cfg.gainPerfectDodge)
+        hit.HitGameTime=6.2;outcome.TagName='Deflect.Result.Perfect'
+        adapter:guard(ability,hit);assert(core.energy==cfg.gainPerfectDodge+cfg.gainPerfectGuard)
     end)
-    return {{name='本地蓝光及红光事件去重，满格按段位提示，追击扣费及退款静音',passed=ok,error=why}},15
+    return {{name='原生完美格挡及完美闪避增势能，蓝红事件去重与满格提示',passed=ok,error=why}},19
 end

@@ -78,6 +78,13 @@ return function(Dodge)
             if path:find('GameplayTagLibrary',1,true) then return tagLib end
             if path:find('SGameAIFunctionLibrary',1,true) then return duplicate end
             if path:find('KismetSystemLibrary',1,true)then return loader end
+            if path=='/Script/Engine.Default__AnimMontage'then
+                return object('montage factory',{CreateSlotAnimationAsDynamicMontage_WithBlendSettings=function(_,asset,slot,bi,bo,rate,loops,trigger)
+                    eq(slot,'FullBody');eq(rate,.9);eq(loops,1);eq(bo.Blend.BlendTime,.18);eq(trigger,.18)
+                    eq(asset.bEnableRootMotion,true);eq(asset.bForceRootLock,false);eq(#asset.Notifies,0)
+                    return object('unplayed native montage')
+                end})
+            end
             if path:match(':GetOwnerAvatar$') then return function(b)return b.owner end end
             if path:match(':GetData$') then return function(b)return b.data end end
             if path:match(':HasMatchingTag$') then return function()return false end end
@@ -163,6 +170,11 @@ return function(Dodge)
         eq(ok,false);eq(tostring(why):find('reference path differs',1,true)~=nil,true)
         c.badSoftPath=false;c.missingAsset=true;ok,why=pcall(dodge.prepareSidestep,dodge,c,b.owner,'right')
         eq(ok,false);eq(tostring(why):find('load returned invalid',1,true)~=nil,true);eq(#played,2)
+    end)
+    test('原生闪避工厂只创建蒙太奇不提前播放，避免中断GAS能力',function()
+        local c,a,b,driver,anim,played,activate,evade,flush,stage,dodge=setup()
+        local montage=dodge:createStanceMontage(c,'left')
+        eq(montage.name,'unplayed native montage');eq(#played,0)
     end)
     return rows,count
 end

@@ -59,7 +59,7 @@ function M.new(N,onDodgeStarted)
 
     local function activated(ability)
         if not N.valid(ability) then return end
-        if onDodgeStarted then onDodgeStarted(ability) end
+        if onDodgeStarted and onDodgeStarted(ability)==true then return end
         local stage=STAGES[N.path(ability:GetClass())]
         if not stage then return end
         local c=N.context()
@@ -187,6 +187,25 @@ function M.new(N,onDodgeStarted)
             -- before the truncated dodge clip ends; trigger=0 waits to the end.
             return N.valid(instance:PlaySlotAnimationAsDynamicMontage(asset,FName('FullBody'),.035,.18,.9,1,.18,0))
         end
+    end
+
+    -- Build without playing: the native dodge timeline keeps ownership of its
+    -- montage, perfect-dodge listener, invulnerability and ability lifetime.
+    function self:createStanceMontage(c,direction)
+        updateScope(c)
+        local animation=assert(donor(c,direction,true),'stance dodge animation unavailable')
+        local factory=N.find('/Script/Engine.Default__AnimMontage')
+        if not factory then
+            local cls=N.find('/Script/Engine.AnimMontage')
+            factory=N.valid(cls)and cls:GetCDO()
+        end
+        assert(N.valid(factory),'dynamic montage factory unavailable')
+        local blendIn={Blend={BlendTime=.035,BlendOption=0},BlendMode=0}
+        local blendOut={Blend={BlendTime=.18,BlendOption=0},BlendMode=0}
+        local montage=factory:CreateSlotAnimationAsDynamicMontage_WithBlendSettings(
+            animation,FName('FullBody'),blendIn,blendOut,.9,1,.18)
+        assert(N.valid(montage),'native stance dodge montage creation failed')
+        return montage
     end
 
     local function activeMontage(c,ability)

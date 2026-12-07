@@ -17,8 +17,9 @@ function M.new(core,native)
         core:advance(c.now)
         core:setLB(c.rawLB)
         local stanceEligible=c.softSword and not c.breaking and not c.executing
-        if stanceEligible and c.crouchPressed and core.locked then core:interruptStance('crouch_pressed') end
-        core:updateStanceLock(c.now,stanceEligible and c.stanceActive)
+        if core.locked and (not stanceEligible or c.crouchPressed)then core:interruptStance('other_action')end
+        -- The authenticated B input adapter owns toggling. Physical LB cannot
+        -- create a persistent stance through the generic boundary tick.
         need('stance')(c,core.locked and not c.breaking,core.rawLB)
         need('effects')(c,core:buffs(c.weapon))
         need('hud')(c,core)

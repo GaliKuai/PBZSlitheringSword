@@ -1,6 +1,5 @@
 -- Pure event reducer. Native object access belongs to the adapter, never here.
 local M={CAPACITY=300,SEGMENT=100}
-local STANCE_LOCK_SECONDS=.5
 local RED_GOLD_WINDOW_SECONDS=.5
 local GOLD_HIT_COOLDOWN=.3
 local gains={guard='gainPerfectGuard',dodge='gainPerfectDodge',blue='gainPerfectBlue',red='gainPerfectRed'}
@@ -27,27 +26,12 @@ function M.new(config)
     end
     function s:resetStanceInput()
         self.rawLB=false
-        self.stanceSince=nil
-        self.stanceNeedsRelease=false
-    end
-    function s:updateStanceLock(now,nativeActive)
-        if self.locked or not nativeActive or not self.rawLB or self.stanceNeedsRelease then
-            self.stanceSince=nil
-            return false
-        end
-        if not self.stanceSince or now<self.stanceSince then self.stanceSince=now end
-        if now>=self.stanceSince+STANCE_LOCK_SECONDS then
-            local elapsed=now-self.stanceSince
-            self.stanceSince=nil
-            setStanceLocked(true,'stance_held',('held_seconds=%.3f'):format(elapsed))
-            return true
-        end
-        return false
     end
     function s:interruptStance(reason,detail)
-        self.stanceSince=nil
-        if reason=='crouch_pressed' and self.rawLB then self.stanceNeedsRelease=true end
         setStanceLocked(false,reason or 'core_interrupt',detail)
+    end
+    function s:setStanceToggle(enabled,reason)
+        setStanceLocked(enabled==true,reason or 'stance_toggle')
     end
     function s:wantsStance()return self.locked or self.rawLB end
     function s:tier()return math.floor((self.energy+1e-8)/100)end

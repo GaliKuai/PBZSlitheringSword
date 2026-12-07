@@ -1,10 +1,10 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.90-dodge-return-blend",
+  "version": "0.2.91-B-toggle-stance",
   "core": {
     "passed": true,
-    "scenarios": 207,
-    "assertions": 3571,
+    "scenarios": 204,
+    "assertions": 3417,
     "config_checks": 6,
     "syntax_count": 27
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "用户确认0.2.89闪身动画没问题但回正没有过渡；0.2.90淡出0.06→0.18秒，结束前0.18秒启动混合，实际平滑度及连续闪身/架势恢复待测",
+  "native_new_boundaries": "B常驻开关、点按精防／原生普通闪避左右交替、5%杀气、其他动作退出、QTE转红互斥待实机；动画及0.18秒回正已由用户验收，0.9倍速度本轮新改",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,

@@ -1,337 +1,165 @@
 return function(Stance,Core,cfg)
     local rows,count={},0
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
-    local function test(name,fn)
-        local ok,err=pcall(fn);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err)or nil}
-    end
+    local function test(name,fn)local ok,why=pcall(fn);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(why)or nil}end
+    local SWORD='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/GA_Hun_SlitheringSword_Stance.GA_Hun_SlitheringSword_Stance_C'
+    local NORMAL='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/GA_Hun_AdvancedDash_SlitheringSword.GA_Hun_AdvancedDash_SlitheringSword_C'
+    local FLOWER='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/Attack/GA_Hun_SlitheringSword_DA.GA_Hun_SlitheringSword_DA_C'
+    local B='/PBZInput/InputActions/IA_Execution.IA_Execution'
+    local DODGE='/PBZDeflectSystem/Input/IA_Dodge.IA_Dodge'
+    local GUARD='/PBZDeflectSystem/Input/IA_Deflect.IA_Deflect'
     local function setup()
-        local path='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/GA_Hun_SlitheringSword_Stance.GA_Hun_SlitheringSword_Stance_C'
-        local breakPath='/PBZCombatAsset/ActorData/Players/Hun/Abilities/BreakEscape/GA_Hun_BreakEscape.GA_Hun_BreakEscape_C:K2_ActivateAbility'
-        local crouchPath='/SGameLocomotionDriver/Input/IA_Crouch.IA_Crouch'
-        local dodgePath='/PBZDeflectSystem/Input/IA_Dodge.IA_Dodge'
-        local hooks,objects,tags,logs={},{},{['CharacterState.Space.Ground']=1},{}
-        local function object(name,fields)
-            local o=fields or {};o.name=name;o.GetAddress=function()return o end;return o
+        local function obj(name,t)local o=t or{};o.name=name;return o end
+        local hooks,queue,tags,inputs,instances,logs={},{},{['CharacterState.Space.Ground']=1},{},{},{}
+        for _,path in ipairs({B,DODGE,GUARD})do inputs[path]=obj(path);instances[inputs[path]]={LastTriggeredWorldTime=0,TriggerEvent=0,ElapsedTriggeredTime=0}end
+        local c={scope='world',alive=true,now=1}
+        c.world=obj('world');c.asc=obj('asc',{LocalAnimMontageInfo={}})
+        local movement=obj('move',{v={X=0,Y=0},GetCurrentMoveInputRaw=function(self)return self.v end})
+        local execution=obj('execution',{CanPerformExecution=function(_,channel)eq(channel=='Execution'or channel=='ShachiWeapon',true);return c.qte==channel end})
+        local component=obj('input component',{AbilitySystem=c.asc})
+        c.pawn=obj('pawn',{GetLocomotionDriverComponent=function()return movement end,
+            GetComponentByClass=function(_,cls)return cls.name:find('ExecutionComponent',1,true)and execution or component end})
+        c.pc={IsMoveInputIgnored=function()return c.ignored==true end,
+            PlayerInput=obj('player input',{ActionInstanceData={Contains=function(_,a)return instances[a]~=nil end,Find=function(_,a)return instances[a]end}})}
+        function c.asc:GetGameplayTagCount(t)return tags[t.TagName]or 0 end
+        local stance=obj('stance',{bIsActive=false,ActivationCount=1,['Stance Key Down']=false,
+            GetClass=function()return obj(SWORD)end,GetAvatarActorFromActorInfo=function()return c.pawn end})
+        stance['Go To Stance Or End']=function(a,enter,exit)eq(enter,false);a.exited=exit;a.bIsActive=false end
+        local passive=obj('passive',{['Perfect Window']=0,GetAvatarActorFromActorInfo=function()return c.pawn end})
+        local ability=obj('native dodge',{bIsActive=false,ActivationCount=1,GetClass=function()return obj(NORMAL)end,
+            GetAvatarActorFromActorInfo=function()return c.pawn end})
+        local n={valid=function(o)return type(o)=='table'and o.name~=nil and not o.invalid end,
+            object=function(o)return o end,unwrap=function(o)return o end,ref=function(o)return o end,
+            resolve=function(o)return o and not o.invalid and o or nil end,sameRef=function(a,b)return a==b end,
+            path=function(o)return o.name end,text=function(x)return x end,context=function()return c end,
+            softSword=function()return not c.otherWeapon end,log=function(x)logs[#logs+1]=x end}
+        local game={IsGamePaused=function()return c.paused==true end}
+        n.find=function(path)
+            if path=='/Script/Engine.Default__GameplayStatics'then return game end
+            if path:find('/IA_',1,true)then return inputs[path]end
+            return obj(path,{GetFunctionFlags=function()return path:find('/Script/',1,true)==1 and 0x400 or 0 end})
         end
-        local crouch=object(crouchPath)
-        local dodgeInput=object(dodgePath)
-        objects[crouchPath]=crouch
-        objects[dodgePath]=dodgeInput
-        objects[path]=object(path)
-        local instance={LastTriggeredWorldTime=0,TriggerEvent=0,ElapsedTriggeredTime=0}
-        local dodgeInstance={LastTriggeredWorldTime=0,TriggerEvent=0}
-        local pawn=object('pawn',{CharacterMovement=object('movement',{bWantsToCrouch=false})})
-        local input=object('Input',{ActionInstanceData={
-            Contains=function(_,key)eq(key==crouch or key==dodgeInput,true);return true end,
-            Find=function(_,key)eq(key==crouch or key==dodgeInput,true);return key==crouch and instance or dodgeInstance end}})
-        local c={scope='world',world=object('world'),alive=true,now=1,pawn=pawn,pc={PlayerInput=input},asc={}}
-        c.asc=object('asc')
-        local component=object('ability input',{AbilitySystem=c.asc})
-        function pawn:GetComponentByClass()return component end
-        function component:ForceActivateExternalActionAbilityByTag(abilityTag,action,priority)
-            eq(abilityTag.TagName,'Ability.Action.Hun.Dash');eq(action,dodgeInput);eq(priority,-1)
-            self.attempts=(self.attempts or 0)+1
-            if self.onDodge then return self.onDodge() end
-            return false
+        n.forceCancelAction=function(_,a)
+            if c.cancelRejected then return false end
+            a.bIsActive=false;hooks['K2_OnEndAbility'](a);return true
         end
-        local ability=object('stance',{bIsActive=true,['Stance Key Down']=true,
-            GetClass=function()return objects[path]end,GetAvatarActorFromActorInfo=function()return pawn end})
-        local passive=object('passive',{GetAvatarActorFromActorInfo=function()return pawn end})
-        ability['Go To Stance Or End']=function(self,enter,exit)
-            eq(enter,false);self.usedExit=exit
-        end
-        function c.asc:GetGameplayTagCount(tag)return tags[tag.TagName]or 0 end
-        function c.asc:TryActivateAbilityByClass(class,remote)
-            eq(class,objects[path]);eq(remote,false)
-            self.resumes=(self.resumes or 0)+1
-            ability.bIsActive=true
-            hooks.K2_ActivateAbility(ability)
-            return true
-        end
-        local n={context=function()return c end,valid=function(o)return type(o)=='table' and o.name~=nil end,
-            path=function(o)return o.name end,object=function(o)return o end,unwrap=function(o)return o end,
-            ref=function(o)return o end,resolve=function(o)return o end,sameRef=function(a,b)return a==b end,
-            log=function(message)logs[#logs+1]=message end,softSword=function()return c.softSword~=false end}
-        function n.forceCancelAction(_,target)
-            target.cancels=(target.cancels or 0)+1
-            if target.rejectCancel then return false end
-            target.bIsActive=false
-            if target==ability then hooks.K2_OnEndAbility(ability,true) end
-            return true
-        end
-        local game={IsGamePaused=function()return false end}
-        n.find=function(name)
-            if name=='/Script/Engine.Default__GameplayStatics' then return game end
-            if name==path and c.stanceClassMissing then return nil end
-            return objects[name] or {GetFunctionFlags=function()return 0 end}
+        function c.asc:TryActivateAbilityByClass(cls,remote)
+            eq(cls.name,SWORD);eq(remote,false);self.resumes=(self.resumes or 0)+1
+            if c.rejectResume then return false end
+            stance.bIsActive=true;hooks.K2_ActivateAbility(stance);return true
         end
         FName=function(x)return x end
-        RegisterHook=function(name,fn)
-            local key=name==breakPath and 'BreakEscape' or name:match(':([^:]+)$')
-            if name==path..':K2_CanActivateAbility' then key='StanceCanActivate' end
-            hooks[key]=fn
+        ExecuteInGameThread=function(fn)queue[#queue+1]=fn end
+        RegisterHook=function(path,callback)
+            local key=path:match(':([^:]+)$')
+            if path:find('BP_ActionAbilityBase',1,true)then key='FlowerCan' end
+            hooks[key]=callback
         end
-        local core=Core.new(cfg);local s=Stance.new(n,core)
-        eq(s:install(),true)
-        hooks['K2_ActivateAbility'](ability)
-        local function press(time)
-            c.now=time;instance.LastTriggeredWorldTime=time
-            instance.TriggerEvent=1;instance.ElapsedTriggeredTime=.016
-            s:update(c)
+        local core=Core.new(cfg);local guards={}
+        local s=Stance.new(n,core,function(_,down)guards[#guards+1]=down end)
+        s.nativeDodge={ready=true,isOrdinary=function(_,a)return a==ability end,
+            prepare=function()return true end,preload=function()c.preloads=(c.preloads or 0)+1 end,
+            affordable=function()return not c.poor end,update=function()end}
+        s.selectionBusy=function()return c.choice==true end
+        eq(s:install(),true);s:trackScope(c)
+        function component:ForceActivateExternalActionAbilityByClass(cls,action,priority)
+            eq(cls.name,NORMAL);eq(action,inputs[DODGE]);eq(priority,-1)
+            eq(stance.bIsActive,false);self.attempts=(self.attempts or 0)+1
+            if c.rejectDodge then return false end
+            ability.bIsActive=true;ability.ActivationCount=ability.ActivationCount+1;s:dodgeStarted(ability);return true
         end
-        return s,core,c,hooks,passive,ability,press,tags,instance,logs,dodgeInstance,component
+        local function flush()local q=queue;queue={};for _,fn in ipairs(q)do fn()end end
+        local function press(path,elapsed)
+            c.now=c.now+.1
+            local i=instances[inputs[path]];i.LastTriggeredWorldTime=c.now;i.TriggerEvent=1;i.ElapsedTriggeredTime=elapsed or .016
+            hooks.TryActivateAbilitiesByTagAndInput(nil,c.asc,inputs[path])
+        end
+        local function toggle()press(B);flush();s:update(c)end
+        return s,core,c,hooks,stance,passive,ability,press,flush,toggle,tags,movement,logs,guards
     end
-    local function lock(s,c,h,passive)
-        h['On Stance Key Down'](passive)
-        c.now=c.now+.5
-        s:update(c)
-    end
-    test('架势中每次新闪避只请求一次，并在闪避结束后续接原锁',function()
-        local s,core,c,h,passive,a,_,_,_,_,input,component=setup()
-        lock(s,c,h,passive)
-        h['On Stance Key Release'](passive)
-        c.now=2;input.LastTriggeredWorldTime=1.75;input.TriggerEvent=1;s:pollDodge(c)
-        eq(component.attempts,nil);eq(core.locked,true)
-        local dodge={name='dodge',bIsActive=true,GetAvatarActorFromActorInfo=function()return c.pawn end}
-        function component.onDodge()
-            eq(a.bIsActive,false);s:dodgeStarted(dodge);return true
-        end
-        input.LastTriggeredWorldTime=2
-        eq(h['Can Activate Ability On Frame'](passive),false)
-        eq(h['Try Get Result Data'](a),false)
-        s:pollDodge(c);s:pollDodge(c)
-        eq(a.cancels,1);eq(component.attempts,1);eq(core.locked,true);eq(c.asc.resumes,nil)
-        eq(h['Can Activate Ability On Frame'](passive),false)
-        c.now=2.3;s:update(c);eq(c.asc.resumes,nil)
-        dodge.bIsActive=false;c.now=2.5;s:update(c)
-        c.now=2.65;s:update(c);eq(c.asc.resumes,1);eq(core.locked,true)
-        eq(h['Can Activate Ability On Frame'](passive),nil)
+    test('B点按常驻开关，长按和旧印记不重复切换，不依赖LB长按',function()
+        local s,core,c,h,a,p,d,press,flush,toggle=setup()
+        h['On Stance Key Down'](p);c.now=2;s:update(c);eq(core.locked,false)
+        toggle();eq(core.locked,true);eq(a.bIsActive,true)
+        h['On Stance Key Release'](p);s:update(c);eq(core.locked,true);eq(a['Stance Key Down'],true)
+        s:pollDodge(c);flush();eq(core.locked,true)
+        press(B,.15);flush();eq(core.locked,true)
+        toggle();eq(core.locked,false);eq(a.exited,true)
     end)
-    test('真实闪避打断格挡，原生拒绝后不重复尝试且保留锁定',function()
-        local s,core,c,h,passive,a,_,_,_,_,input,component=setup()
-        lock(s,c,h,passive)
-        h['On Stance Key Release'](passive)
-        local guard={name='hold',bIsActive=true,GetAddress=function(self)return self end,
-            GetAvatarActorFromActorInfo=function()return c.pawn end,GetClass=function(self)return self end,
-            IsA=function()return true end}
-        c.asc.LocalAnimMontageInfo={AnimatingAbility=guard}
-        c.now=2;input.LastTriggeredWorldTime=2
-        s:pollDodge(c);s:pollDodge(c)
-        eq(guard.cancels,1);eq(a.cancels,1);eq(component.attempts,1)
-        eq(h['Can Activate Ability On Frame'](passive),nil)
+    test('演出暂停处决两频道QTE与转红选择都保留B原逻辑，结束后旧按键不补触发',function()
+        for _,kind in ipairs({'paused','ignored','Execution','ShachiWeapon','choice','sequence'})do
+            local s,core,c,h,a,p,d,press,flush,toggle,tags=setup()
+            if kind=='Execution'or kind=='ShachiWeapon'then c.qte=kind
+            elseif kind=='sequence'then tags['CharacterState.Native.Sequence']=1 else c[kind]=true end
+            press(B);flush();eq(core.locked,false)
+            c.paused=false;c.ignored=false;c.qte=nil;c.choice=false;tags['CharacterState.Native.Sequence']=0
+            s:pollDodge(c);flush();eq(core.locked,false)
+            toggle();eq(core.locked,true)
+        end
+    end)
+    test('B只在可接管时拒绝剑花资格，其他武器/普通QTE保持原结果',function()
+        local s,core,c,h,a,p,d,press,flush,toggle=setup()
+        local flower={name='flower',GetClass=function()return{name=FLOWER}end,GetAvatarActorFromActorInfo=function()return c.pawn end}
+        press(B);eq(h.FlowerCan(flower),false);flush();eq(core.locked,true)
+        c.qte='Execution';eq(h.FlowerCan(flower),nil)
+        c.qte=nil;c.otherWeapon=true;eq(s:canToggle(c),false)
+    end)
+    test('无点按窗口禁用被动和架势自动格挡，精防窗口内保留原判定且不延长',function()
+        local s,core,c,h,a,p,d,press,flush,toggle=setup();toggle()
+        h['On Stance Key Down'](p)
+        eq(h['Can Activate Ability On Frame'](p),false);eq(h['Try Get Result Data'](a),false)
+        p['Perfect Window']=c.now+.12;h['Give Perfect Window'](p)
+        eq(h['Can Activate Ability On Frame'](p),nil);eq(h['Try Get Result Data'](a),nil)
+        local deadline=p['Perfect Window'];c.now=deadline
+        eq(h['Can Activate Ability On Frame'](p),false);eq(h['Try Get Result Data'](a),false);eq(p['Perfect Window'],deadline)
+        s:unlock('B_toggle',true,true);eq(h['Can Activate Ability On Frame'](p),nil)
+    end)
+    test('格挡保留架势及充金物理输入，闪避先交出架势后走原生普通能力再恢复',function()
+        local s,core,c,h,a,p,d,press,flush,toggle,tags,m,logs,guards=setup();toggle()
+        press(GUARD);h['On Stance Key Down'](p);eq(core.locked,true);eq(guards[1],true)
+        h['On Stance Key Release'](p);eq(guards[2],false)
+        press('/PBZDeflectSystem/Input/IA_Dodge.IA_Dodge');flush();eq(c.preloads,1);eq(core.locked,true);eq(d.bIsActive,true)
+        s:update(c);eq(a.bIsActive,false)
+        d.bIsActive=false;c.now=c.now+.2;s:update(c);c.now=c.now+.11;s:update(c)
+        eq(a.bIsActive,true);eq(core.locked,true)
+    end)
+    test('余额不足/取消被拒不发动普通闪避且架势不退出，原生拒绝后恢复',function()
+        for _,failure in ipairs({'poor','cancelRejected','rejectDodge'})do
+            local s,core,c,h,a,p,d,press,flush,toggle=setup();toggle();c[failure]=true
+            press('/PBZDeflectSystem/Input/IA_Dodge.IA_Dodge');flush();eq(core.locked,true);eq(d.bIsActive,false)
+            if failure=='poor'then eq(c.preloads,nil);eq(a.bIsActive,true)end
+            if failure=='rejectDodge'then c.now=c.now+.21;s:update(c);eq(a.bIsActive,true)end
+        end
+    end)
+    test('移动攻击跳跃等其他动作退出，格挡和B长按输入不误退出',function()
+        local s,core,c,h,a,p,d,press,flush,toggle,tags,m=setup();toggle()
+        h.TryActivateAbilitiesByTagAndInput(nil,c.asc,{name='/PBZInput/InputActions/IA_Execution_Hold.IA_Execution_Hold'})
         eq(core.locked,true)
-        c.now=2.2;s:update(c);eq(c.asc.resumes,1)
+        h.TryActivateAbilitiesByTagAndInput(nil,c.asc,{name='/PBZInput/InputActions/IA_AttackL_Press.IA_AttackL_Press'})
+        eq(core.locked,false)
+        toggle();eq(core.locked,true);m.v.X=1;s:update(c);eq(core.locked,false)
     end)
-    test('非防御动作和已经破防时不接管闪避',function()
-        local s,core,c,h,passive,a,_,tags,_,_,input,component=setup()
-        lock(s,c,h,passive)
-        local attack={name='attack',bIsActive=true,GetAddress=function(self)return self end,
-            GetAvatarActorFromActorInfo=function()return c.pawn end,IsA=function()return false end}
-        c.asc.LocalAnimMontageInfo={AnimatingAbility=attack}
-        c.now=2;input.LastTriggeredWorldTime=2
-        eq(h['Can Activate Ability On Frame'](passive),nil)
-        s:pollDodge(c);eq(a.cancels,nil);eq(attack.cancels,nil)
-        tags['CharacterState.Stand.Break']=1;attack.bIsActive=false
-        c.now=2.2;input.LastTriggeredWorldTime=2.2;s:pollDodge(c)
-        eq(a.cancels,nil);eq(component.attempts,nil);eq(core.locked,true)
+    test('死亡换图时间回退清除B模式和待派发，不让旧请求作用新角色',function()
+        local s,core,c,h,a,p,d,press,flush,toggle=setup()
+        press(B);c.scope='new';s:trackScope(c);flush();eq(core.locked,false)
+        toggle();eq(core.locked,true);c.now=c.now-1;s:trackScope(c);eq(core.locked,false)
+        toggle();c.alive=false;s:update(c);eq(core.locked,false);eq(s.scope,nil)
     end)
-    test('实际维持架势满半秒自动锁定，松防维持，蹲伏解锁',function()
-        local s,core,c,h,passive,a,press=setup()
-        h['On Stance Key Down'](passive)
-        press(1.2);eq(core.locked,false)
-        c.now=1.499;s:update(c);eq(core.locked,false)
-        c.now=1.5;s:update(c);eq(core.locked,true)
-        c.pawn.CharacterMovement.bWantsToCrouch=true
-        h['On Stance Key Release'](passive);eq(core.rawLB,false)
-        a['Stance Key Down']=false;h['On Stance Key Up'](a)
-        eq(a['Stance Key Down'],true);eq(a.usedExit,nil)
-        press(2.4);eq(core.locked,false);eq(a['Stance Key Down'],false);eq(a.usedExit,true)
-        eq(c.pawn.CharacterMovement.bWantsToCrouch,false)
+    test('受到演出或破防取消架势，普通恢复激活最多五次',function()
+        local s,core,c,h,a,p,d,press,flush,toggle,tags=setup();toggle()
+        tags['CharacterState.Stand.Break']=1;s:update(c);eq(core.locked,false)
+        tags['CharacterState.Stand.Break']=0;c.rejectResume=true;a.bIsActive=false;toggle()
+        for i=1,8 do c.now=c.now+.21;s:update(c)end
+        eq(core.locked,false);eq(s.resumeAttempts,0)
     end)
-    test('按住防御时蹲伏解锁，松开防御后才可开始下一次锁定',function()
-        local s,core,c,h,passive,a,press=setup()
-        lock(s,c,h,passive);eq(core.locked,true)
-        press(2.4);eq(core.locked,false);eq(core.rawLB,true);eq(a['Stance Key Down'],true);eq(a.usedExit,nil)
-        c.now=4;s:update(c);eq(core.locked,false)
-        h['On Stance Key Release'](passive)
-        h['On Stance Key Down'](passive)
-        c.now=4.499;s:update(c);eq(core.locked,false)
-        c.now=4.5;s:update(c);eq(core.locked,true)
-    end)
-    test('防御未进入架势不计时，松防或架势结束会清除未满的计时',function()
-        local s,core,c,h,passive,a=setup()
-        a.bIsActive=false;h.K2_OnEndAbility(a,true)
-        h['On Stance Key Down'](passive)
-        c.now=2;s:update(c);eq(core.locked,false)
-        a.bIsActive=true;h.K2_ActivateAbility(a)
-        c.now=2.4;h['On Stance Key Release'](passive);h['On Stance Key Down'](passive)
-        c.now=2.8;s:update(c);eq(core.locked,false)
-        a.bIsActive=false;h.K2_OnEndAbility(a,true)
-        a.bIsActive=true;c.now=3.4;h.K2_ActivateAbility(a)
-        c.now=3.899;s:update(c);eq(core.locked,false)
-        c.now=3.9;s:update(c);eq(core.locked,true)
-    end)
-    test('破防与原生脱身动作期间保留锁定，动作结束后恢复同一次锁定',function()
-        local s,core,c,h,passive,a,press,tags,_,logs=setup()
-        lock(s,c,h,passive)
-        h['On Stance Key Release'](passive)
-        tags['CharacterState.Stand.Break']=1;s:update(c)
-        eq(core.locked,true);eq(a['Stance Key Down'],false);eq(c.asc.resumes,nil)
-        a.bIsActive=false;h.K2_OnEndAbility(a,true)
-        local escape={name='escape',bIsActive=true,ActivationCount=1,GetAddress=function(self)return self end,
-            GetAvatarActorFromActorInfo=function()return c.pawn end}
-        h.BreakEscape(escape)
-        tags['CharacterState.Stand.Break']=0
-        c.now=2.5;s:update(c);eq(c.asc.resumes,nil);eq(core.locked,true)
-        escape.bIsActive=false;c.now=3;s:update(c);eq(c.asc.resumes,nil)
-        c.now=3.2;s:update(c);eq(c.asc.resumes,1);eq(core.locked,true);eq(core.rawLB,false)
-        local messages=table.concat(logs,'\n')
-        eq(messages:find('STANCE SUSPEND id=1 reason=guard_break',1,true)~=nil,true)
-        eq(messages:find('STANCE RETAIN id=1 reason=guard_break_recovered',1,true)~=nil,true)
-        eq(messages:find('STANCE EXIT ',1,true),nil)
-    end)
-    test('破防后最多尝试五次续接，拒绝时保留锁定状态',function()
-        local s,core,c,h,passive,a,press,tags=setup()
-        lock(s,c,h,passive)
-        h['On Stance Key Release'](passive)
-        tags['CharacterState.Stand.Break']=1;s:update(c)
-        a.bIsActive=false;h.K2_OnEndAbility(a,true)
-        tags['CharacterState.Stand.Break']=0;c.now=3;s:update(c)
-        local attempts=0
-        function c.asc:TryActivateAbilityByClass()attempts=attempts+1;return false end
-        for tick=1,10 do c.now=3+tick*.25;s:update(c) end
-        eq(attempts,5);eq(core.locked,true);eq(s.nextResume,nil)
-        press(6);eq(core.locked,false)
-    end)
-    test('连续闪避结束后恢复架势，原生暂拒时等待重试',function()
-        local s,core,c,h,passive,a,press,_,_,logs=setup()
-        lock(s,c,h,passive)
-        h['On Stance Key Release'](passive)
-        local function dodge(name)
-            return {name=name,bIsActive=true,GetAddress=function(self)return self end,
-                GetClass=function(self)return self end,GetAvatarActorFromActorInfo=function()return c.pawn end}
-        end
-        local first,second=dodge('dodge 1'),dodge('dodge 2')
-        a.bIsActive=false;h.K2_OnEndAbility(a,true);s:dodgeStarted(first)
-        c.now=2.5;s:update(c);eq(c.asc.resumes,nil)
-        s:dodgeStarted(second);first.bIsActive=false
-        c.now=3;s:update(c);eq(c.asc.resumes,nil);eq(core.locked,true)
-        second.bIsActive=false;c.now=3.1;s:update(c)
-        local nativeResume=c.asc.TryActivateAbilityByClass
-        local rejected=0
-        function c.asc:TryActivateAbilityByClass(class,remote)
-            if rejected==0 then rejected=1;return false end
-            return nativeResume(self,class,remote)
-        end
-        c.now=3.25;s:update(c);eq(rejected,1);eq(core.locked,true);eq(c.asc.resumes,nil)
-        c.now=3.5;s:update(c);eq(c.asc.resumes,1);eq(core.locked,true);eq(core.rawLB,false)
-        local messages=table.concat(logs,'\n')
-        eq(messages:find('STANCE RETAIN id=1 reason=dodge_ended',1,true)~=nil,true)
-        eq(messages:find('STANCE EXIT ',1,true),nil)
-    end)
-    test('处决暂时让出架势，收招后沿用原锁定并保留真实防御状态',function()
-        local s,core,c,h,passive,a,press,tags=setup()
-        lock(s,c,h,passive)
-        h['On Stance Key Release'](passive)
-        local executing='CharacterState.AbilityState.InSpecialPerform'
-        c.now=2.25;tags[executing]=1;c.softSword=false
-        a.bIsActive=false;h.K2_OnEndAbility(a)
-        c.now=3;s:update(c);eq(core.locked,true);eq(c.asc.resumes,nil)
-        tags[executing]=0;c.softSword=true
-        c.now=4;s:update(c);eq(core.locked,true);eq(c.asc.resumes,nil)
-        c.now=4.15;s:update(c);eq(c.asc.resumes,1);eq(core.rawLB,false)
-        press(4.3);eq(core.locked,false);eq(a.usedExit,true)
-    end)
-    test('延后续接直到本地当前动作结束，原生架势立即退出时停止重启',function()
-        local s,core,c,h,passive,a,press=setup()
-        lock(s,c,h,passive)
-        h['On Stance Key Release'](passive)
-        a.bIsActive=false;h.K2_OnEndAbility(a)
-        local attack={name='attack',bIsActive=true,GetAvatarActorFromActorInfo=function()return c.pawn end}
-        c.asc.LocalAnimMontageInfo={AnimatingAbility=attack}
-        c.now=2.5;s:update(c);eq(c.asc.resumes,nil);eq(core.locked,true)
-        attack.bIsActive=false;c.now=2.6;s:update(c);eq(c.asc.resumes,1)
-        a.bIsActive=false;h.K2_OnEndAbility(a)
-        c.now=2.8;s:update(c);eq(c.asc.resumes,1);eq(core.locked,false)
-        c.now=4;s:update(c);eq(c.asc.resumes,1)
-    end)
-    test('一次续接遭原生拒绝后不自动重试',function()
-        local s,core,c,h,passive,a,press=setup()
-        lock(s,c,h,passive)
-        h['On Stance Key Release'](passive)
-        a.bIsActive=false;h.K2_OnEndAbility(a)
-        local attempts=0
-        function c.asc:TryActivateAbilityByClass()attempts=attempts+1;return false end
-        c.now=2.5;s:update(c);eq(attempts,1);eq(core.locked,false)
-        c.now=4;s:update(c);eq(attempts,1)
-    end)
-    test('死亡、同角色读档、计时重置和换图清除锁定及输入状态',function()
-        for _,change in ipairs({'death','world','clock','reload'})do
-            local s,core,c,h,passive,a,press=setup()
-            lock(s,c,h,passive)
-            if change=='death' then c.alive=false
-            elseif change=='world' then c.scope='other'
-            elseif change=='clock' then c.now=.01
-            else h.EndPBZLoadingScreen() end
-            s:update(c);eq(core.locked,false);eq(core.rawLB,false)
-        end
-    end)
-    test('各入口只发出一次带编号和明确原因的退锁记录',function()
-        local cases={
-            crouch_pressed=function(_,_,_,_,_,press)press(2.4)end,
-            soft_sword_tag_missing=function(s,_,c)c.softSword=false;s:update(c)end,
-            player_dead=function(s,_,c)c.alive=false;s:update(c)end,
-            context_unavailable=function(s)s:update(nil)end,
-            context_error=function(s)s:update(nil,'context failed')end,
-            world_changed=function(s,_,c)c.world={name='new world'};c.scope='new';s:update(c)end,
-            player_scope_changed=function(s,_,c)c.scope='new player';s:update(c)end,
-            world_time_reset=function(s,_,c)c.now=.5;s:update(c)end,
-            loading_screen_ended=function(_,_,_,h)h.EndPBZLoadingScreen()end,
-            native_stance_class_missing=function(s,_,c,h,a)
-                a.bIsActive=false;h.K2_OnEndAbility(a,true);c.stanceClassMissing=true;c.now=2.5;s:update(c)
-            end,
-            native_resume_rejected=function(s,_,c,h,a)
-                a.bIsActive=false;h.K2_OnEndAbility(a,true)
-                function c.asc:TryActivateAbilityByClass()return false end
-                c.now=2.5;s:update(c)
-            end,
-            native_stance_ended_early=function(s,_,c,h,a)
-                a.bIsActive=false;h.K2_OnEndAbility(a,true);c.now=2.5;s:update(c)
-                a.bIsActive=false;h.K2_OnEndAbility(a,true);c.now=2.8;s:update(c)
-            end,
-            update_error=function(s)s:unlock('update_error',true,true,'synthetic update failure')end,
-            core_reset=function(_,core)core:reset('fixture')end,
-            core_execution=function(_,core)core:execution('fixture')end,
-            core_interrupt=function(_,core)core:interruptStance()end,
-        }
-        for reason,exit in pairs(cases)do
-            local s,core,c,h,passive,a,press,tags,_,logs=setup()
-            lock(s,c,h,passive)
-            h['On Stance Key Release'](passive)
-            exit(s,core,c,h,a,press,tags)
-            eq(core.locked,false)
-            local lock,exits=0,0
-            for _,message in ipairs(logs)do
-                if message:find('STANCE LOCK id=1 reason=stance_held ',1,true) then lock=lock+1 end
-                if message:find('STANCE EXIT ',1,true) then
-                    exits=exits+1
-                    eq(message:find('id=1 reason='..reason..' physical_guard=false ',1,true)~=nil,true)
-                end
-            end
-            eq(lock,1);eq(exits,1)
-        end
-    end)
-    test('自动闪身准备后原被动与已激活架势格挡门控互斥，退出后恢复',function()
-        local s,core,c,h,passive,a=setup()
-        lock(s,c,h,passive)
-        local enabled,observed=true,0
-        s.autoDefense={shouldYield=function(_,context)eq(context,c);return enabled end,
-            guardYielded=function()observed=observed+1 end}
-        eq(h['Can Activate Ability On Frame'](passive),false)
-        eq(h['Try Get Result Data'](a),false);eq(observed,2)
-        enabled=false
-        eq(h['Can Activate Ability On Frame'](passive),nil)
-        eq(h['Try Get Result Data'](a),nil);eq(observed,2)
+    test('暂停和菜单不改架势，原生其他动作结束后不会擅自恢复B锁定',function()
+        local s,core,c,h,a,p,d,press,flush,toggle=setup();toggle()
+        c.paused=true;s:update(c);eq(core.locked,true);c.paused=false
+        c.ignored=true;s:update(c);eq(core.locked,true);c.ignored=false
+        local other={name='attack',bIsActive=true,GetAvatarActorFromActorInfo=function()return c.pawn end,
+            IsA=function()return false end}
+        c.asc.LocalAnimMontageInfo.AnimatingAbility=other;s:update(c);eq(core.locked,false)
+        other.bIsActive=false;c.now=c.now+1;s:update(c);eq(core.locked,false)
     end)
     return rows,count
 end
