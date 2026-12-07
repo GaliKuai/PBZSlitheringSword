@@ -1,10 +1,10 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.96-hold-stance-dodge",
+  "version": "0.2.97-dodge-timeline-order",
   "core": {
     "passed": true,
-    "scenarios": 216,
-    "assertions": 3954,
+    "scenarios": 217,
+    "assertions": 3981,
     "config_checks": 6,
     "syntax_count": 27
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "0.2.96修复仅B锁允许闪身的长按遗漏，已离线确认HoldingStanceKey由防御被动拥有且阻止普通闪避，使用原生释放/按下函数交接并隔离物理充金事件；旧模块新增回归失败。新版长按/B实际闪身、标签交接及5%费用仍待玩家实机；0.2.95异钟修复无新增实机反馈",
+  "native_new_boundaries": "用户确认0.2.96 B架势成功，但长按/B后播原版闪避。0.2.97修复timeline前置可先于蓝图激活后置的登记顺序，旧顺序回归失败，新版通过；晚到回调不重复扣费或翻转。实际新原生接管/动画和5%费用待玩家复测，保留请求结果及激活类诊断",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,

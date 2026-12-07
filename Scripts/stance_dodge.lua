@@ -89,7 +89,7 @@ function M.new(N,stance,dodge)
         assert(finite(after)and math.abs(before-after-max*.05)<.002,'stance dodge 5% Shachi delta differs')
         return before-after
     end
-    function s:started(ability)
+    function s:started(ability,source)
         local c=N.context()
         if not c or not stance:retains(c)or not owns(c,ability)then return false end
         self:prepare(c)
@@ -98,11 +98,28 @@ function M.new(N,stance,dodge)
         if r and N.sameRef(r.ability,ability)and r.activation==ability.ActivationCount then return true end
         restore(r)
         self.cast={ability=N.ref(ability),activation=ability.ActivationCount,scope=c.scope,side=self.nextSide}
+        stance:dodgeStarted(ability)
+        self.startReports=(self.startReports or 0)+1
+        if self.startReports<=12 then
+            N.log('AUTO SIDESTEP native cast registered source='..tostring(source or 'activation_post')
+                ..' activation='..tostring(ability.ActivationCount)..' class='..N.path(ability:GetClass()))
+        end
         return true
     end
     local function timeline(context,rawTimeline)
-        local r=s.cast;if not r or r.patch or r.failed then return end
-        local ability=N.object(context);local c=N.context();local t=N.object(rawTimeline)
+        local ability=N.object(context)
+        if not s:isOrdinary(ability)then return end
+        local c=N.context();local t=N.object(rawTimeline)
+        local r=s.cast
+        -- Blueprint RegisterHook runs after K2_ActivateAbility's graph. The
+        -- native timeline can start inside that graph, before the callback.
+        -- Authenticate and register this cast in the native pre-hook itself.
+        if not c or not c.alive or not owns(c,ability)or not stance:retains(c)then return end
+        if not r or r.scope~=c.scope or not N.sameRef(r.ability,ability)or r.activation~=ability.ActivationCount then
+            if not s:started(ability,'timeline_pre')then return end
+            r=s.cast
+        end
+        if not r or r.patch or r.failed then return end
         if not c or not c.alive or c.scope~=r.scope or not owns(c,ability)
             or not N.sameRef(r.ability,ability)or ability.ActivationCount~=r.activation
             or not N.valid(t)or not N.sameRef(N.ref(ability),t:GetOuter())then return end

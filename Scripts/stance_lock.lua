@@ -274,7 +274,11 @@ function M.new(N,core,onGuard)
         local accepted=N.valid(component)and same(N.object(component.AbilitySystem),c.asc)and N.valid(cls)
             and component:ForceActivateExternalActionAbilityByClass(cls,action,-1)==true
         if not accepted then self.dodgePending=nil;self.nextResume=c.now+.10;self:restoreGuard(c)end
-        log('native dodge request accepted='..tostring(accepted))
+        N.log('AUTO SIDESTEP native dodge request accepted='..tostring(accepted)
+            ..' component='..tostring(N.valid(component))..' component_asc='..tostring(N.valid(component)and same(N.object(component.AbilitySystem),c.asc))
+            ..' class='..tostring(N.valid(cls))..' holding='..tostring(has(c,'CharacterState.AbilityState.Stance.HoldingStanceKey'))
+            ..' cooldown='..tostring(has(c,'CharacterState.AbilityState.Dash.Cooldown'))
+            ..' forbid='..tostring(has(c,'CharacterState.AbilityState.Dash.Forbid')))
         return accepted
     end
     local function scheduleDodge(c,action)
@@ -312,6 +316,8 @@ function M.new(N,core,onGuard)
     function s:dodgeStarted(a)
         local c=N.context()
         if not self:retains(c)or not owns(c,a)then return end
+        self.dodgeStartReports=(self.dodgeStartReports or 0)+1
+        if self.dodgeStartReports<=12 then N.log('AUTO SIDESTEP dodge activation observed class='..tostring(class(a)))end
         if not self.nativeDodge or not self.nativeDodge:isOrdinary(a)then self:unlock('other_dodge_action',true,false);return end
         self.dodgeAction=N.ref(a);self.dodgeActivation=a.ActivationCount;self.dodgePending=nil;self.nextResume=nil
     end

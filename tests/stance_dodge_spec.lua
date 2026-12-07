@@ -41,6 +41,7 @@ return function(NativeDodge)
             pawn.AttributeSetBase.Shachi.CurrentValue=pawn.AttributeSetBase.Shachi.CurrentValue+delta
         end
         local stance={retains=function()return not c.unlocked end}
+        function stance:dodgeStarted(ability)eq(ability,a);c.nativeStarts=(c.nativeStarts or 0)+1 end
         local created={}
         local dodge={createStanceMontage=function(_,context,side)
             eq(context,c);if c.badMontage then error('missing package')end
@@ -98,6 +99,18 @@ return function(NativeDodge)
         c.unlocked=true;eq(hooks.K2_CanActivateAbility[1](a,{AvatarActor=c.pawn}),nil)
         c.unlocked=false;c.pawn.AttributeSetBase.Shachi.CurrentValue=5
         eq(hooks.K2_CanActivateAbility[1](a,{AvatarActor=c.pawn}),nil)
+    end)
+    test('原生时间线先于蓝图激活后置回调时也接管，同次后置回调不重复扣费或翻转',function()
+        local s,c,a,t,action,stock,run,finish,created=setup()
+        s:preload(c)
+        -- K2_ActivateAbility executes the Blueprint graph, including the native
+        -- PlayTimeline call, before UE4SS invokes its script hook callback.
+        run()
+        eq(action.MontageToPlay.name,'private left');eq(c.asc.calls,1)
+        eq(c.pawn.AttributeSetBase.Shachi.CurrentValue,45);eq(s.nextSide,'right');eq(c.nativeStarts,1)
+        eq(s:started(a),true);run();eq(c.asc.calls,1);eq(s.nextSide,'right');eq(c.nativeStarts,1)
+        finish();a.bIsActive=true;a.ActivationCount=2;run()
+        eq(action.MontageToPlay.name,'private right');eq(c.asc.calls,2);eq(s.nextSide,'left')
     end)
     return rows,count
 end
