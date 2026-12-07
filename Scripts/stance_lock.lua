@@ -472,10 +472,12 @@ function M.new(N,core,onGuard)
         if inDodge(c)then return end
         if self.dodgeAction then self.dodgeAction=nil;self.nextResume=c.now+.10 end
         if self.dodgePending then self.dodgePending=nil;self.nextResume=c.now+.10 end
-        local driver=c.pawn:GetLocomotionDriverComponent()
-        if N.valid(driver)then
-            local v=driver:GetCurrentMoveInputRaw()
-            if v.X*v.X+v.Y*v.Y>.18*.18 then self:unlock('movement_input',true,true);self.holdDodge=nil;return end
+        if not core.locked then
+            local driver=c.pawn:GetLocomotionDriverComponent()
+            if N.valid(driver)then
+                local v=driver:GetCurrentMoveInputRaw()
+                if v.X*v.X+v.Y*v.Y>.18*.18 then self.holdDodge=nil;return end
+            end
         end
         local a=activeStance()
         local info=c.asc.LocalAnimMontageInfo;local current=info and N.object(info.AnimatingAbility)

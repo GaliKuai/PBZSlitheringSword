@@ -1,10 +1,10 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.99-manual-dodge-only",
+  "version": "0.2.100-stance-movement",
   "core": {
     "passed": true,
-    "scenarios": 214,
-    "assertions": 3924,
+    "scenarios": 215,
+    "assertions": 3952,
     "config_checks": 6,
     "syntax_count": 27
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "按用户最新要求取消额外5%杀气及自动闪避。0.2.99删除费用/余额/Spec/退款和旧完闪追加侧身钩子，只认新的手动IA_Dodge请求。B常驻已有玩家验收；新版自制手动动画与恢复仍待实机。0.2.98扣费修复只提交源码，未打包安装",
+  "native_new_boundaries": "0.2.100移动保留B常驻架势，持续移动中闪身后也可恢复；攻击等其他动作退出。无额外杀气或自动闪避，原版长按松手退出保持。B静止常驻已有玩家验收，新增移动姿态/恢复及新版自制手动闪身仍待实机",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
