@@ -112,7 +112,7 @@ return function(Gold,Core,cfg)
             return result
         end
         function h:scale(enemy,shachiOnly,cause)
-            local values={PhysicalDamage=shachiOnly and 0 or 10,ElementDamage=0,AngerDamage=5}
+            local values={PhysicalDamage=shachiOnly and 0 or 10,ElementDamage=c.elementDamage or 0,AngerDamage=5}
             local payload={
                 DamageSource=module,TargetActor=enemy,DamageCause=cause or normalCause,
                 GetClass=function()return {path='/Script/SGameAttributes.DamagePreCalculationPayload'}end,
@@ -174,12 +174,13 @@ return function(Gold,Core,cfg)
     end
     test('金蓝伤害单通道失败回滚全部自有修改，同payload重复与同步重入不叠乘',function()
         for _,mode in ipairs({'red_dance','blue_active'})do
-            for _,channel in ipairs({'PhysicalDamage','AngerDamage'})do
+            for _,channel in ipairs({'PhysicalDamage','ElementDamage','AngerDamage'})do
                 for _,single in ipairs({true,false})do
                     local h=setup(mode);if mode=='red_dance'then h:charge();h:guard(false)end
+                    h.c.elementDamage=7
                     h.c.rejectChannel=channel;h.c.singleNotice=single;h.c.reenter=true
                     local enemy=h.target();local hp,shachi=h:scale(enemy)
-                    eq(hp,10);eq(shachi,5);h:settle(enemy,hp,shachi)
+                    eq(hp,10);eq(shachi,5);eq(h.attackData.ElementDamage,7);h:settle(enemy,hp,shachi)
                     eq(h.state.energy,300);eq(h.gold.damageBlocked,nil)
                 end
             end
