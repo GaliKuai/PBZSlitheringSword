@@ -1,10 +1,10 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.92-stance-input-fix",
+  "version": "0.2.93-native-hold-stance",
   "core": {
     "passed": true,
-    "scenarios": 204,
-    "assertions": 3426,
+    "scenarios": 206,
+    "assertions": 3459,
     "config_checks": 6,
     "syntax_count": 27
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "0.2.91实机B及交替闪身失败，日志确认main.lua:31未定义N；0.2.92修正Native引用并用生产闭包回归复现/验证。新版B开关、点按精防／普通闪避交替、5%费用、QTE互斥及恢复仍待实机；动画及0.18秒回正此前已验收",
+  "native_new_boundaries": "0.2.91实机B/闪身失败的N引用已于0.2.92修复，尚未收到新版实机验收。0.2.93保留原版长按防御松手退出且不上锁，B解锁时若仍按防御则交回原生长按，离线覆盖；原生长按/B交接、新版B开关/交替闪身/5%费用仍待实机",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,

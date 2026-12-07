@@ -63,8 +63,11 @@ function M.new(N,core,onGuard)
         core:interruptStance(reason);self.nextResume=nil;self.resumeAttempts=0
         local a=activeStance()
         if release and a then
-            a['Stance Key Down']=false
-            if playExit and a.bIsActive then a['Go To Stance Or End'](a,false,true)end
+            -- B releases only its persistent latch. If the physical guard is
+            -- still held, hand the live stance back to native release handling.
+            local held=reason=='B_toggle'and self.rawGuard==true
+            a['Stance Key Down']=held
+            if playExit and not held and a.bIsActive then a['Go To Stance Or End'](a,false,true)end
         end
         log('exit reason='..tostring(reason))
     end
