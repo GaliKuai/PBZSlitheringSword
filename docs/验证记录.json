@@ -1,10 +1,10 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.95-input-clock-fix",
+  "version": "0.2.96-hold-stance-dodge",
   "core": {
     "passed": true,
-    "scenarios": 210,
-    "assertions": 3817,
+    "scenarios": 216,
+    "assertions": 3954,
     "config_checks": 6,
     "syntax_count": 27
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "0.2.94日志确认B输入stamp比游戏时间快约4.7706秒，旧实现当帧丢键并延迟重放；原生长按有guard/stance起止。0.2.95修复跨时钟比较，当前Triggered去重并用本地接收时间限制队列。旧代码回归复现失败，新版B即时接管/姿态稳定、长按画面及闪身费用仍待实机",
+  "native_new_boundaries": "0.2.96修复仅B锁允许闪身的长按遗漏，已离线确认HoldingStanceKey由防御被动拥有且阻止普通闪避，使用原生释放/按下函数交接并隔离物理充金事件；旧模块新增回归失败。新版长按/B实际闪身、标签交接及5%费用仍待玩家实机；0.2.95异钟修复无新增实机反馈",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,

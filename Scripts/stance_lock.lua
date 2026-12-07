@@ -4,6 +4,7 @@ local DEFLECT='/PBZDeflectSystem/Abilities/BP_PlayerDeflectPassive.BP_PlayerDefl
 local STANCE='/PBZDeflectSystem/Abilities/BP_StanceAction_Base_Player.BP_StanceAction_Base_Player_C:'
 local SWORD='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/GA_Hun_SlitheringSword_Stance.GA_Hun_SlitheringSword_Stance_C'
 local NORMAL='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/GA_Hun_AdvancedDash_SlitheringSword.GA_Hun_AdvancedDash_SlitheringSword_C'
+local NATIVE_STANCE_DODGE='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/GA_Hun_StanceDash_SlitheringSword.GA_Hun_StanceDash_SlitheringSword_C'
 local FLOWER='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/Attack/GA_Hun_SlitheringSword_DA.GA_Hun_SlitheringSword_DA_C'
 local ACTION='/MagCombatAbilities/Abilities/BP_ActionAbilityBase.BP_ActionAbilityBase_C:'
 local HOLD_DEFLECT='/PBZCombatAsset/Prototypes/Abilities/Base/BP_HoldDeflect_Base.BP_HoldDeflect_Base_C'
@@ -40,7 +41,10 @@ function M.new(N,core,onGuard)
         return a and a.bIsActive and a.ActivationCount==s.dodgeActivation and owns(c,a)
             or s.dodgePending and c.scope==s.dodgePending.scope and c.now<=s.dodgePending.untilTime
     end
-    function s:retains(c)return c and c.alive and core.locked and self.scope==c.scope and N.softSword(c)or false end
+    function s:retains(c)
+        return c and c.alive and self.scope==c.scope and N.softSword(c)
+            and(core.locked or self.rawGuard and(activeStance()~=nil or self.holdDodge==true))or false
+    end
     local function gameBlocked(c)
         if not c or not c.alive then return true end
         local game=N.find('/Script/Engine.Default__GameplayStatics')
@@ -48,6 +52,32 @@ function M.new(N,core,onGuard)
         return has(c,'CharacterState.Native.Sequence')or has(c,'CharacterState.AbilityState.InSpecialPerform')
             or has(c,'CharacterState.Stand.Break')or has(c,'CharacterState.Hitreact.Phase.Act')
             or has(c,'CharacterState.Hitreact.Phase.Combo')
+    end
+    local function nativeGuardCall(c,passive,down)
+        assert(owns(c,passive),'native guard handoff owner differs')
+        s.syntheticGuard=true
+        local ok,why=pcall(function()
+            if down then passive['On Stance Key Down'](passive)
+            else passive['On Stance Key Release'](passive)end
+        end)
+        s.syntheticGuard=false
+        if not ok then error(why,0)end
+    end
+    function s:restoreGuard(c)
+        local handoff=self.guardHandoff
+        if not handoff then return end
+        if not c or not c.alive or c.scope~=handoff.scope or not self.rawGuard or not N.softSword(c)then
+            self.guardHandoff=nil;return
+        end
+        if gameBlocked(c)then return end
+        local passive=N.resolve(handoff.passive)
+        if not owns(c,passive)then self.guardHandoff=nil;return end
+        if handoff.nextAttempt and c.now<handoff.nextAttempt then return end
+        if (handoff.attempts or 0)>=3 then return end
+        handoff.attempts=(handoff.attempts or 0)+1;handoff.nextAttempt=c.now+.2
+        nativeGuardCall(c,passive,true)
+        assert(has(c,'CharacterState.AbilityState.Stance.HoldingStanceKey'),'native guard restore tag missing')
+        self.guardHandoff=nil
     end
     local function selectionBlocked(c)
         if s.selectionBusy and s.selectionBusy(c)then return true,'selection_busy' end
@@ -92,6 +122,7 @@ function M.new(N,core,onGuard)
         if self.scope then self:unlock(reason,true,false)end
         self.scope=nil;self.stance=nil;self.passive=nil;self.rawGuard=false
         self.dodgeAction=nil;self.dodgePending=nil;self.dodgeActivation=nil
+        self.holdDodge=nil;self.guardHandoff=nil;self.syntheticGuard=false
         self.seen={};self.claim=nil;self.toggleQueued=nil;self.nativeDodgeQueued=nil
         self.tracePhysical=nil;self.traceFollowup=nil;self.traceInputComponent=nil;self.traceInputRetry=nil
         self.traceGuardInput=nil;self.traceGuardRetry=nil
@@ -221,15 +252,28 @@ function M.new(N,core,onGuard)
         if not self.nativeDodge:affordable(c)then return false end
         -- Prepare the private montage before cancelling stance or paying.
         self.nativeDodge:preload(c)
+        local holding=has(c,'CharacterState.AbilityState.Stance.HoldingStanceKey')
+        local passive=N.resolve(self.passive)
+        if holding and not owns(c,passive)then
+            trace('dodge_rejected','holding_tag_without_local_passive');return false
+        end
+        self.holdDodge=self.rawGuard==true
         local request={scope=c.scope,untilTime=c.now+.12};self.dodgePending=request
         local a=activeStance()
-        if a and not N.forceCancelAction(c,a)then self.dodgePending=nil;return false end
+        if a and not N.forceCancelAction(c,a)then self.dodgePending=nil;self.holdDodge=nil;return false end
+        if holding then
+            self.guardHandoff={scope=c.scope,passive=N.ref(passive)}
+            -- The passive, not the stance ability, owns HoldingStanceKey and
+            -- its regeneration effect. Use its paired native release/press.
+            nativeGuardCall(c,passive,false)
+            assert(not has(c,'CharacterState.AbilityState.Stance.HoldingStanceKey'),'native guard handoff tag remains')
+        end
         local inputClass=N.find('/Script/SGameInputSystem.AbilityInputComponent')
         local component=inputClass and c.pawn:GetComponentByClass(inputClass)
         local cls=N.find(NORMAL)or LoadAsset(NORMAL)
         local accepted=N.valid(component)and same(N.object(component.AbilitySystem),c.asc)and N.valid(cls)
             and component:ForceActivateExternalActionAbilityByClass(cls,action,-1)==true
-        if not accepted then self.dodgePending=nil;self.nextResume=c.now+.10 end
+        if not accepted then self.dodgePending=nil;self.nextResume=c.now+.10;self:restoreGuard(c)end
         log('native dodge request accepted='..tostring(accepted))
         return accepted
     end
@@ -244,7 +288,11 @@ function M.new(N,core,onGuard)
             if current and resolved and current.scope==request.scope and current.now>=request.at
                 and current.now-request.at<=.12 then
                 local ok,why=pcall(s.requestDodge,s,current,resolved)
-                if not ok then N.log('STANCE native dodge request failed: '..tostring(why));s.dodgePending=nil end
+                if not ok then
+                    N.log('STANCE native dodge request failed: '..tostring(why));s.dodgePending=nil;s.nextResume=current.now+.10
+                    local restored,reason=pcall(s.restoreGuard,s,current)
+                    if not restored then N.log('STANCE guard handoff restore failed: '..tostring(reason))end
+                end
             end
         end)
     end
@@ -256,8 +304,9 @@ function M.new(N,core,onGuard)
         elseif path==DODGE then
             local action=fresh(c,DODGE)
             if action then scheduleDodge(c,action)end
-        elseif path~=nil and path~=B_HOLD and path~=DEFLECT_INPUT and path~=STANCE_INPUT and core.locked then
+        elseif path~=nil and path~=B_HOLD and path~=DEFLECT_INPUT and path~=STANCE_INPUT and(core.locked or s.holdDodge)then
             s:unlock('other_action_input',true,false)
+            s.holdDodge=nil;s.nextResume=nil
         end
     end
     function s:dodgeStarted(a)
@@ -270,7 +319,12 @@ function M.new(N,core,onGuard)
         local c=N.context();local a=N.object(context)
         if not owns(c,a)or not s:trackScope(c)then return end
         s.passive=N.ref(a)
+        if s.syntheticGuard then return end
         local changed=s.rawGuard~=down;s.rawGuard=down;core:setLB(down)
+        if not down then
+            s.guardHandoff=nil
+            if not core.locked then s.holdDodge=nil;s.nextResume=nil end
+        end
         if changed then trace('native_guard_event',tostring(down))end
         if onGuard and changed then onGuard(c,down)end
     end
@@ -281,7 +335,7 @@ function M.new(N,core,onGuard)
     end
     local function gate(context)
         local c=N.context();local a=N.object(context)
-        if not s:retains(c)or not owns(c,a)then return end
+        if not core.locked or not s:retains(c)or not owns(c,a)then return end
         if not parryOpen(c)or inDodge(c)then return false end
         -- Returning nil preserves native checks and result; never force Perfect.
     end
@@ -308,6 +362,7 @@ function M.new(N,core,onGuard)
             if class(a)~=SWORD or not owns(c,a)or not s:trackScope(c)then return end
             s.stance=N.ref(a)
             trace('native_stance_started','activation='..tostring(a.ActivationCount))
+            if s.holdDodge and not inDodge(c)then s.holdDodge=nil end
             if core.locked then a['Stance Key Down']=true end
         end)
         local ended=hook(STANCE..'K2_OnEndAbility',function(context)
@@ -315,11 +370,11 @@ function M.new(N,core,onGuard)
             if not c or c.scope~=s.scope or not N.sameRef(s.stance,a)then return end
             s.stance=nil
             trace('native_stance_ended','locked='..tostring(core.locked))
-            if core.locked then s.nextResume=c.now+.10 end
+            if core.locked or s.holdDodge and s.rawGuard then s.nextResume=c.now+.10 end
         end)
         local release=hook(STANCE..'On Stance Key Up',function(context)
             local c=N.context();local a=N.object(context)
-            if s:retains(c)and N.sameRef(s.stance,a)and not inDodge(c)then a['Stance Key Down']=true end
+            if core.locked and s:retains(c)and N.sameRef(s.stance,a)and not inDodge(c)then a['Stance Key Down']=true end
         end)
         local passiveGate=hook(DEFLECT..'Can Activate Ability On Frame',function(context)
             local c=N.context();local a=N.object(context)
@@ -327,6 +382,21 @@ function M.new(N,core,onGuard)
         end)
         local activeGate=hook(STANCE..'Try Get Result Data',function(context)
             if N.sameRef(s.stance,N.object(context))then return gate(context)end
+        end)
+        local dodgeGate=hook('/PBZDeflectSystem/Abilities/BP_PlayerDodge_Base.BP_PlayerDodge_Base_C:K2_CanActivateAbility',function(context,rawInfo)
+            local a=N.object(context)
+            if class(a)~=NATIVE_STANCE_DODGE then return end
+            local c=N.context();local info=N.unwrap(rawInfo)
+            if not c or not(same(info and N.object(info.AvatarActor),c.pawn)or owns(c,a))
+                or not s:trackScope(c)or not s:retains(c)or gameBlocked(c)
+                or s.selectionBusy and s.selectionBusy(c)then return end
+            if inDodge(c)or s.nativeDodgeQueued then return false end
+            if not s.nativeDodge or not s.nativeDodge.ready then return end
+            local action=fresh(c,DODGE)
+            if action then
+                scheduleDodge(c,action)
+                if s.nativeDodgeQueued then return false end
+            end
         end)
         local flower=hook(ACTION..'K2_CanActivateAbility',function(context)
             local a=N.object(context);if class(a)~=FLOWER then return end
@@ -353,7 +423,7 @@ function M.new(N,core,onGuard)
             if name=='TryActivateAbilitiesByTagAndInput'then inputHooks=ok end
         end
         hook(LOADED,function()s:clearScope('loading_screen_ended')end)
-        self.ready=down and up and give and begin and ended and release and passiveGate and activeGate and flower and inputHooks
+        self.ready=down and up and give and begin and ended and release and passiveGate and activeGate and dodgeGate and flower and inputHooks
         self.breakHookReady=self.ready;self.dodgeHooksReady=self.ready
         if self.ready and not self.announced then
             self.announced=true
@@ -369,19 +439,20 @@ function M.new(N,core,onGuard)
             self.traceObserverError=tostring(why);trace('observer_failed',self.traceObserverError)
         end
         input(c,B)
-        if core.locked then input(c,DODGE)end
+        if self:retains(c)then input(c,DODGE)end
     end
     function s:update(c)
         if not self:trackScope(c)or not self.ready then return end
         if self.nativeDodge then self.nativeDodge:update(c)end
-        if not core.locked then return end
-        if not N.softSword(c)then self:unlock('weapon_changed',true,false);return end
+        if self.guardHandoff and not inDodge(c)then self:restoreGuard(c)end
+        if not core.locked and not(self.holdDodge and self.rawGuard)then return end
+        if not N.softSword(c)then self:unlock('weapon_changed',true,false);self.holdDodge=nil;return end
         local game=N.find('/Script/Engine.Default__GameplayStatics')
         if not game or game:IsGamePaused(c.pawn)then return end
         if has(c,'CharacterState.Native.Sequence')or has(c,'CharacterState.AbilityState.InSpecialPerform')
             or has(c,'CharacterState.Stand.Break')or has(c,'CharacterState.Hitreact.Phase.Act')
             or has(c,'CharacterState.Hitreact.Phase.Combo')then
-            self:unlock('other_action_or_perform',true,false);return
+            self:unlock('other_action_or_perform',true,false);self.holdDodge=nil;return
         end
         if c.pc:IsMoveInputIgnored()then return end
         if self.selectionBusy and self.selectionBusy(c)then return end
@@ -391,19 +462,22 @@ function M.new(N,core,onGuard)
         local driver=c.pawn:GetLocomotionDriverComponent()
         if N.valid(driver)then
             local v=driver:GetCurrentMoveInputRaw()
-            if v.X*v.X+v.Y*v.Y>.18*.18 then self:unlock('movement_input',true,true);return end
+            if v.X*v.X+v.Y*v.Y>.18*.18 then self:unlock('movement_input',true,true);self.holdDodge=nil;return end
         end
         local a=activeStance()
         local info=c.asc.LocalAnimMontageInfo;local current=info and N.object(info.AnimatingAbility)
         if owns(c,current)and current.bIsActive and not same(current,a)then
             local hold=N.find(HOLD_DEFLECT)
             if N.valid(hold)and current:IsA(hold)then return end
-            self:unlock('other_native_action',true,false);return
+            self:unlock('other_native_action',true,false);self.holdDodge=nil;return
         end
-        if a then a['Stance Key Down']=true;self.resumeAttempts=0;return end
+        if a then
+            if core.locked then a['Stance Key Down']=true end
+            self.holdDodge=nil;self.resumeAttempts=0;return
+        end
         if not self.nextResume then self.nextResume=c.now+.10 end
         if c.now<self.nextResume or not has(c,'CharacterState.Space.Ground')then return end
-        if (self.resumeAttempts or 0)>=5 then self:unlock('stance_resume_rejected',false);return end
+        if (self.resumeAttempts or 0)>=5 then self:unlock('stance_resume_rejected',false);self.holdDodge=nil;return end
         self.resumeAttempts=(self.resumeAttempts or 0)+1;self.nextResume=c.now+.20
         local cls=N.find(SWORD)or LoadAsset(SWORD)
         if N.valid(cls)then

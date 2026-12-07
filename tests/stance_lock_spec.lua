@@ -8,6 +8,7 @@ return function(Stance,Core,cfg)
     local B='/PBZInput/InputActions/IA_Execution.IA_Execution'
     local DODGE='/PBZDeflectSystem/Input/IA_Dodge.IA_Dodge'
     local GUARD='/PBZDeflectSystem/Input/IA_Deflect.IA_Deflect'
+    local HOLD='CharacterState.AbilityState.Stance.HoldingStanceKey'
     local function setup()
         local function obj(name,t)local o=t or{};o.name=name;return o end
         local hooks,queue,tags,inputs,instances,logs={},{},{['CharacterState.Space.Ground']=1},{},{},{}
@@ -27,6 +28,14 @@ return function(Stance,Core,cfg)
             GetClass=function()return obj(SWORD)end,GetAvatarActorFromActorInfo=function()return c.pawn end})
         stance['Go To Stance Or End']=function(a,enter,exit)eq(enter,false);a.exited=exit;a.bIsActive=false end
         local passive=obj('passive',{['Perfect Window']=0,GetAvatarActorFromActorInfo=function()return c.pawn end})
+        passive['On Stance Key Release']=function(a)
+            hooks['On Stance Key Release'](a);a['Stance Key Down']=false;tags[HOLD]=0
+            c.nativeReleases=(c.nativeReleases or 0)+1
+        end
+        passive['On Stance Key Down']=function(a)
+            hooks['On Stance Key Down'](a);a['Stance Key Down']=true;tags[HOLD]=1
+            c.nativePresses=(c.nativePresses or 0)+1
+        end
         local ability=obj('native dodge',{bIsActive=false,ActivationCount=1,GetClass=function()return obj(NORMAL)end,
             GetAvatarActorFromActorInfo=function()return c.pawn end})
         local n={valid=function(o)return type(o)=='table'and o.name~=nil and not o.invalid end,
@@ -50,6 +59,7 @@ return function(Stance,Core,cfg)
         function c.asc:TryActivateAbilityByClass(cls,remote)
             eq(cls.name,SWORD);eq(remote,false);self.resumes=(self.resumes or 0)+1
             if c.rejectResume then return false end
+            stance['Stance Key Down']=tags[HOLD]==1
             stance.bIsActive=true;hooks.K2_ActivateAbility(stance);return true
         end
         FName=function(x)return x end
@@ -57,6 +67,7 @@ return function(Stance,Core,cfg)
         RegisterHook=function(path,callback)
             local key=path:match(':([^:]+)$')
             if path:find('BP_ActionAbilityBase',1,true)then key='FlowerCan' end
+            if path:find('BP_PlayerDodge_Base',1,true)then key='DodgeCan' end
             hooks[key]=callback
         end
         local core=Core.new(cfg);local guards={}
@@ -69,6 +80,7 @@ return function(Stance,Core,cfg)
         function component:ForceActivateExternalActionAbilityByClass(cls,action,priority)
             eq(cls.name,NORMAL);eq(action,inputs[DODGE]);eq(priority,-1)
             eq(stance.bIsActive,false);self.attempts=(self.attempts or 0)+1
+            eq(tags[HOLD]or 0,0)
             if c.rejectDodge then return false end
             ability.bIsActive=true;ability.ActivationCount=ability.ActivationCount+1;s:dodgeStarted(ability);return true
         end
@@ -90,14 +102,13 @@ return function(Stance,Core,cfg)
         press(B,.15);flush();eq(core.locked,true)
         toggle();eq(core.locked,false);eq(a.exited,true)
     end)
-    test('原版长按架势不生成B锁定，不接管原格挡闪避，松手结束后不续接',function()
+    test('原版长按架势不生成B锁定，不接管原格挡，松手结束后不续接',function()
         local s,core,c,h,a,p,d,press,flush,toggle=setup()
         h['On Stance Key Down'](p)
         a.bIsActive=true;a['Stance Key Down']=true;h.K2_ActivateAbility(a)
         c.now=c.now+2;s:update(c)
         eq(core.locked,false);eq(core.rawLB,true);eq(a['Stance Key Down'],true)
         eq(h['Can Activate Ability On Frame'](p),nil);eq(h['Try Get Result Data'](a),nil)
-        press(DODGE);flush();eq(c.preloads,nil);eq(core.locked,false)
         h['On Stance Key Release'](p)
         a['Stance Key Down']=false;h['On Stance Key Up'](a)
         eq(core.rawLB,false);eq(a['Stance Key Down'],false)
@@ -239,6 +250,77 @@ return function(Stance,Core,cfg)
             flush();eq(core.locked,false)
             c.qte=nil;c.now=c.now+5;s:pollDodge(c);flush();eq(core.locked,false)
         end
+    end)
+    test('长按架势也能闪身，原生释放持键标签后发动普通闪避，按住则恢复但不上锁',function()
+        local s,core,c,h,a,p,d,press,flush,toggle,tags,m,logs,guards=setup()
+        p['On Stance Key Down'](p);a.bIsActive=true;a['Stance Key Down']=true;h.K2_ActivateAbility(a)
+        eq(core.locked,false);eq(s:retains(c),true)
+        press(DODGE);flush()
+        eq(c.preloads,1);eq(d.bIsActive,true);eq(tags[HOLD],0)
+        eq(s.rawGuard,true);eq(core.rawLB,true);eq(core.locked,false)
+        eq(#guards,1);eq(c.nativeReleases,1)
+        d.bIsActive=false;c.now=c.now+.2;s:update(c);c.now=c.now+.11;s:update(c)
+        eq(tags[HOLD],1);eq(c.nativePresses,2);eq(a.bIsActive,true);eq(core.locked,false)
+        eq(#guards,1);eq(s.guardHandoff,nil);eq(s.holdDodge,nil)
+        p['On Stance Key Release'](p);a['Stance Key Down']=false;h['On Stance Key Up'](a)
+        a.bIsActive=false;h.K2_OnEndAbility(a);c.now=c.now+1;s:update(c)
+        eq(core.locked,false);eq(a.bIsActive,false);eq(tags[HOLD],0)
+    end)
+    test('长按闪身途中松手，不补回防御标签或架势，不把合成释放当充金松手',function()
+        local s,core,c,h,a,p,d,press,flush,toggle,tags,m,logs,guards=setup()
+        p['On Stance Key Down'](p);a.bIsActive=true;a['Stance Key Down']=true;h.K2_ActivateAbility(a)
+        press(DODGE);flush();eq(d.bIsActive,true);eq(#guards,1)
+        p['On Stance Key Release'](p);eq(#guards,2);eq(guards[2],false)
+        d.bIsActive=false;c.now=c.now+1;s:update(c)
+        eq(c.nativePresses,1);eq(tags[HOLD],0);eq(core.locked,false);eq(a.bIsActive,false)
+        eq(c.asc.resumes,nil);eq(s.holdDodge,nil);eq(s.guardHandoff,nil)
+    end)
+    test('长按闪身原生拒绝时还原防御标签且不锁定，余额不足则不交接原生状态',function()
+        for _,kind in ipairs({'poor','rejectDodge','cancelRejected'})do
+            local s,core,c,h,a,p,d,press,flush,toggle,tags,m,logs,guards=setup()
+            p['On Stance Key Down'](p);a.bIsActive=true;a['Stance Key Down']=true;h.K2_ActivateAbility(a)
+            c[kind]=true;press(DODGE);flush()
+            eq(d.bIsActive,false);eq(core.locked,false);eq(tags[HOLD],1);eq(s.rawGuard,true)
+            eq(#guards,1)
+            if kind=='rejectDodge'then
+                c.now=c.now+.2;s:update(c);eq(a.bIsActive,true);eq(c.nativeReleases,1)
+            else eq(c.nativeReleases,nil);eq(a.bIsActive,true)end
+        end
+    end)
+    test('B常驻同时按着防御也交接持键标签，内部释放不改变充金物理输入',function()
+        local s,core,c,h,a,p,d,press,flush,toggle,tags,m,logs,guards=setup();toggle()
+        p['On Stance Key Down'](p);press(DODGE);flush()
+        eq(d.bIsActive,true);eq(tags[HOLD],0);eq(core.locked,true);eq(#guards,1)
+        p['On Stance Key Release'](p);eq(#guards,2);eq(core.locked,true)
+        d.bIsActive=false;c.now=c.now+.2;s:update(c);c.now=c.now+.11;s:update(c)
+        eq(a.bIsActive,true);eq(core.locked,true);eq(tags[HOLD],0);eq(c.nativePresses,1)
+    end)
+    test('长按闪身换世界不把旧被动按回新角色，其他动作输入取消临时续接',function()
+        for _,kind in ipairs({'scope','attack'})do
+            local s,core,c,h,a,p,d,press,flush,toggle,tags=setup()
+            p['On Stance Key Down'](p);a.bIsActive=true;a['Stance Key Down']=true;h.K2_ActivateAbility(a)
+            press(DODGE);flush();eq(d.bIsActive,true)
+            if kind=='scope'then c.scope='new';s:trackScope(c)
+            else h.TryActivateAbilitiesByTagAndInput(nil,c.asc,{name='/PBZInput/InputActions/IA_AttackL_Press.IA_AttackL_Press'})end
+            d.bIsActive=false;c.now=c.now+1;s:update(c)
+            eq(core.locked,false);eq(s.holdDodge,nil);eq(c.asc.resumes,nil)
+            if kind=='scope'then eq(c.nativePresses,1);eq(tags[HOLD],0)end
+        end
+    end)
+    test('原生架势闪避资格当帧让出给交替普通闪避，未进入架势和其他玩家不拦截',function()
+        local s,core,c,h,a,p,d,press,flush,toggle,tags,m,logs,guards,instances,inputs=setup()
+        local native={name='native stance dodge',GetClass=function()return{name=NORMAL:gsub('AdvancedDash','StanceDash')}end,
+            GetAvatarActorFromActorInfo=function()return c.pawn end}
+        eq(h.DodgeCan(native,{AvatarActor=c.pawn}),nil)
+        p['On Stance Key Down'](p);a.bIsActive=true;a['Stance Key Down']=true;h.K2_ActivateAbility(a)
+        local other={name='other pawn'}
+        local foreign={name='foreign stance dodge',GetClass=native.GetClass,GetAvatarActorFromActorInfo=function()return other end}
+        eq(h.DodgeCan(foreign,{AvatarActor=other}),nil)
+        c.now=c.now+.1;local i=instances[inputs[DODGE]]
+        i.LastTriggeredWorldTime=c.now+4.77;i.TriggerEvent=1;i.ElapsedTriggeredTime=.016
+        eq(h.DodgeCan(native,{AvatarActor=c.pawn}),false)
+        flush();eq(d.bIsActive,true);eq(core.locked,false);eq(tags[HOLD],0)
+        eq(h.DodgeCan(native,{AvatarActor=c.pawn}),false)
     end)
     return rows,count
 end
