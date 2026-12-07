@@ -110,6 +110,7 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         local edge,known,why
         if tier>=2 then edge,known,why=N.profile(c) end
         if protection:grantCounter(c,cast.id,cfg.counterTakenMultiplier)~=true then
+            restoreFrame(cast)
             N.log('COUNTER protection failed; enhanced result rejected');return false
         end
         if not self.core:counterSuccess(cast.id,targetRef,edge~=nil)then protection:endCounter(cast.id);return false end

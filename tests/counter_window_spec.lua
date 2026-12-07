@@ -29,6 +29,7 @@ return function(W,C,B,cfg,Harness)
         local s,n,c,a,t,b=setup();s:arm(c);n.rejectCounterProtection=true
         s:begin(c,a,1);eq(s:perfect(c,a,1,t,b),false)
         eq(s.cast.success,nil);eq(s.core.counter.success,false);eq(s.core.protected,false)
+        eq(n.restoredFrame,s.cast.id)
         n.rejectCounterProtection=false;eq(s:perfect(c,a,1,t,b),true)
         n.rejectWindowProtection=true;c.now=2;s:ended(c,a,1,false)
         eq(s.core.window,nil);eq(s.core.energy,200)
