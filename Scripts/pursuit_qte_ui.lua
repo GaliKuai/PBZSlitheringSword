@@ -76,7 +76,6 @@ function M.new(N,palette)
     function s:update(c,w,input,paused)
         local actor=N.resolve(w.target)
         if not actor then self:remove();return false end
-        palette:update(os.time())
         if self.window~=w or self.scope~=c.scope or not N.valid(self.widget)then self:show(c,w,input)end
         self:applyColors()
         if self.timer and w.untilTime then

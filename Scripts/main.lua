@@ -1,11 +1,10 @@
--- 0.2.82-ink-live
+-- 0.2.83-ui-sealed
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
 Native.log=dofile(dir..'logging.lua').new(print)
 local playCue=dofile(dir..'momentum_audio.lua').new(dir..'../Audio/MomentumAudio.dll',Native.log)
-local colorDir=dir..'../../../../../../ProjectPBZ/Content/Paks/~mods/'
-local palette=dofile(dir..'ui_colors.lua').new(colorDir..'PBZSlitheringColorsRGB.txt',Native.log,nil,colorDir..'PBZSlitheringColors.txt')
+local palette=dofile(dir..'ui_colors.lua').new()
 local Core=dofile(dir..'core.lua');local core=Core.new(cfg)
 local Bridge=dofile(dir..'bridge.lua')
 local protection=dofile(dir..'pursuit_protection.lua').new(Native,dofile(dir..'spec_bridge.lua'))
@@ -175,4 +174,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.82-ink-live loaded')
+Native.log('0.2.83-ui-sealed loaded')

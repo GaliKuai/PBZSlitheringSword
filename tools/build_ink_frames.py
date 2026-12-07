@@ -14,8 +14,8 @@ from PIL import Image, ImageDraw, ImageFilter
 ROOT = Path(__file__).resolve().parents[1]
 FRAMES = 16
 PERIOD = 2.4
-WIDTH, HEIGHT, MARGIN, SCALE = (245 - 12) / 3, 9.6, 21, 4
-OUTWARD_SCALE = 3
+WIDTH, HEIGHT, MARGIN, SCALE = (245 - 12) / 3, 9.6, 14, 4
+OUTWARD_SCALE = 2
 
 
 def sample(alpha, x, y):
@@ -80,7 +80,7 @@ def preview(frames, target):
     # Match the current user's colour values, plus the exact -45 degree shear.
     purple = srgb_to_linear([91, 57, 154])
     tint = np.array([0, 0, 0], dtype=np.uint8)
-    fill = tuple(linear_to_srgb(purple * .92 + srgb_to_linear([246, 206, 255]) * .08))
+    fill = tuple(linear_to_srgb(purple * .92 + srgb_to_linear([238, 130, 238]) * .08))
     pictures = []
     k = 4
     for tick in range(FRAMES * 4):
@@ -97,7 +97,7 @@ def preview(frames, target):
             progress = min(1, elapsed / .22) if elapsed <= ready_until else max(0, 1 - (elapsed - ready_until) / .30)
             envelope = progress * progress * (3 - 2 * progress)
             breath = .55 + .45 * (.5 + .5 * math.cos(elapsed * 2 * math.pi / PERIOD))
-            rgba[:, :, 3] = np.rint(rgba[:, :, 3] * .95 * envelope * breath).astype(np.uint8)
+            rgba[:, :, 3] = np.rint(rgba[:, :, 3] * envelope * breath).astype(np.uint8)
             tex = Image.fromarray(rgba)
             # Slate's default pivot is the centre; positive screen Y shears left.
             tex = tex.transform((tex.width + tex.height, tex.height), Image.Transform.AFFINE,
@@ -121,14 +121,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--reference', type=Path, default=ROOT / 'tools/assets/ink-reference.png')
     parser.add_argument('--preview', type=Path)
-    parser.add_argument('--all-presets', action='store_true')
     args = parser.parse_args()
     reference = Image.open(args.reference).convert('RGBA')
     if reference.size != (658, 851):
         raise ValueError('Expected the supplied 658x851 reference')
     alpha = np.array(reference.getchannel('A'), dtype=float)
     # Expand the source filaments before the outward geometry warp. Choose the
-    # dilation blend by integrated alpha so the stroke coverage doubles without
+    # dilation blend by integrated alpha so the stroke coverage triples without
     # replacing the source's translucent branches with a solid outline.
     base_alpha = alpha
     original_coverage = alpha.sum()
@@ -140,7 +139,7 @@ def main():
             if dilated.sum()>=original_coverage*thickness:break
         blend=min(1,original_coverage*(thickness-1)/(dilated.sum()-original_coverage))
         return base_alpha+(dilated-base_alpha)*blend
-    alpha=thickened(2)
+    alpha=thickened(3)
     frames = [frame(alpha, i * 2 * math.pi / FRAMES) for i in range(FRAMES)]
     target = ROOT / 'UI/Ink'
     target.mkdir(parents=True, exist_ok=True)
@@ -153,23 +152,6 @@ def main():
                   outward_scale=OUTWARD_SCALE, source_stroke_coverage_scale=float(alpha.sum()/original_coverage),
                   reference_sha256=hashlib.sha256(args.reference.read_bytes()).hexdigest(), files=hashes)
     (target / 'manifest.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
-    if args.all_presets:
-        presets={}
-        for thickness in range(1,5):
-            source=thickened(thickness)
-            for spread in range(1,6):
-                MARGIN,OUTWARD_SCALE=7*spread,spread
-                key=f'{spread}x{thickness}'
-                folder=target/'Presets'/key;folder.mkdir(parents=True,exist_ok=True)
-                files={}
-                for index in range(FRAMES):
-                    picture=frame(source,index*2*math.pi/FRAMES)
-                    path=folder/f'frame{index:02}.png';picture.save(path,optimize=True)
-                    files[path.name]=hashlib.sha256(path.read_bytes()).hexdigest()
-                presets[key]=dict(size=picture.size,margin=MARGIN,files=files)
-                print('built '+key,flush=True)
-        (target/'Presets/manifest.json').write_text(json.dumps(presets,indent=2)+'\n',encoding='utf-8')
-        MARGIN,OUTWARD_SCALE=21,3
     if args.preview:
         preview(frames, args.preview)
     print(json.dumps({k: v for k, v in report.items() if k != 'files'}))

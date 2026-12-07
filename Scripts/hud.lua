@@ -118,7 +118,6 @@ function M.new(N,cfg,Visibility,Equipment,palette,Ink)
         if not c or not c.alive then
             self:remove();return
         end
-        palette:update(os.time())
         if self.scope~=c.scope or not N.valid(self.widget)then self:create(c)end
         self:applyColors()
         local ok,alpha,reason=pcall(Visibility.read,N,c,Equipment,s,blueBinding)
@@ -149,7 +148,6 @@ function M.new(N,cfg,Visibility,Equipment,palette,Ink)
             self.label:SetText(FText(text));self.shadow:SetText(FText(text));self.lastLabel=text
         end
         local colors=palette.values
-        if self.inkEffect:configure(colors.InkSpread,colors.InkThickness)then self:applyLayout()end
         local mode=s.mode:match('^(%a+)')
         local color=colors[mode]or colors.purple
         local goldGlow=s.mode=='gold' or s.charge>=1

@@ -1,10 +1,10 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.82-ink-live",
+  "version": "0.2.83-ui-sealed",
   "core": {
     "passed": true,
-    "scenarios": 202,
-    "assertions": 3708,
+    "scenarios": 197,
+    "assertions": 3333,
     "config_checks": 6,
     "syntax_count": 26
   },
@@ -15,16 +15,11 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "向外扩大3倍、墨丝覆盖加粗2倍及透明中心检查通过，实机显示及耗时待玩家验证",
+  "native_new_boundaries": "玩家最终调色值与已选2x3贴图原字节封存；新版撤配置后的实机启动待复核",
   "installation": "见本轮交付回执",
   "menu": {
-    "passed": true,
-    "groups": 13,
-    "values": 55,
-    "runtime": "Mods Menu 1.3.0",
-    "storage": "ProjectPBZ/Content/Paks/~mods/PBZSlitheringColorsRGB.txt",
-    "native_verified": false,
-    "rgb_range": "0..255 sRGB",
-    "alpha_range": "0..100 percent"
+    "removed": true,
+    "locked_values": 55,
+    "runtime_config_read": false
   }
 }

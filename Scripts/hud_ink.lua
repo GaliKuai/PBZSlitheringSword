@@ -1,16 +1,13 @@
 -- Exact file imports only. Each cached texture is owned by Image.Brush so that
 -- inactive frames stay referenced by UMG, not just by a Lua UObject wrapper.
-local M={margin=21,frames=16,period=2.4}
+local M={margin=14,frames=16,period=2.4}
 function M.new(N,dir)
     local effect={layers={}}
     function effect:attach(c,tree,segments,make,width,height)
-        self.context=c;self.width=width;self.height=height
-        self.currentKey='3x2';self.requested='3x2'
         for i,layers in ipairs(segments)do
             self.layers[i]=layers.ink
             layers.ink.images={}
             layers.ink.frames={}
-            layers.ink.frameSlots={}
             layers.ink.widget:SetClipping(0) -- Inherit: the ink margin is in-bounds.
         end
         local ok,why=pcall(function()
@@ -28,21 +25,11 @@ function M.new(N,dir)
                     slot:SetSize({X=width+2*M.margin,Y=height+2*M.margin})
                     layer.images[#layer.images+1]=image
                     layer.frames[frame]=image
-                    layer.frameSlots[frame]=slot
                 end
             end
         end)
         self.textured=ok
         if ok then
-            -- Hidden staging brushes keep imports referenced until the whole
-            -- next preset can replace the currently visible brushes together.
-            self.staging={}
-            for frame=1,M.frames do
-                local image=make('Image',tree,'InkStaging'..frame)
-                image:SetVisibility(2)
-                self.layers[1].widget:AddChildToCanvas(image)
-                self.staging[frame]=image
-            end
             N.log('INK texture animation '..M.frames..' frames loaded')
         else
             -- An unsupported import must not remove the energy HUD or silently
@@ -64,44 +51,6 @@ function M.new(N,dir)
                 end
             end
         end
-    end
-    function effect:configure(spread,thickness)
-        spread=spread or 3;thickness=thickness or 2
-        if not self.textured or spread<1 or spread>5 or spread%1~=0
-            or thickness<1 or thickness>4 or thickness%1~=0 then return false end
-        local key=string.format('%dx%d',spread,thickness)
-        if key~=self.requested then
-            self.requested=key;self.pending=nil
-            if key~=self.currentKey then self.pending={key=key,index=1,textures={},margin=7*spread}end
-        end
-        local pending=self.pending
-        if not pending then return false end
-        -- One exact PNG per existing HUD update. Keep rendering the previous
-        -- preset until all 16 imports succeed; never retry a failed key in a loop.
-        local ok,why=pcall(function()
-            local lib=assert(N.find('/Script/Engine.Default__KismetRenderingLibrary'),'rendering library unavailable')
-            local path=dir..'../UI/Ink/Presets/'..pending.key..'/frame'..string.format('%02d',pending.index-1)..'.png'
-            local texture=lib:ImportFileAsTexture2D(self.context.pc,path)
-            assert(N.valid(texture),'texture import failed: '..path)
-            self.staging[pending.index]:SetBrushFromTexture(texture,false)
-            pending.textures[pending.index]=texture
-            pending.index=pending.index+1
-        end)
-        if not ok then
-            N.log('INK preset failed: '..tostring(why)..'; keeping previous preset')
-            self.pending=nil;return false
-        end
-        if pending.index<=M.frames then return false end
-        for _,layer in ipairs(self.layers)do
-            for frame,image in ipairs(layer.frames)do image:SetBrushFromTexture(pending.textures[frame],false)end
-            layer.margin=pending.margin
-            layer.slot:SetSize({X=self.width+2*pending.margin,Y=self.height+2*pending.margin})
-            for _,slot in ipairs(layer.frameSlots)do
-                slot:SetSize({X=self.width+2*pending.margin,Y=self.height+2*pending.margin})
-            end
-        end
-        self.currentKey=pending.key;self.pending=nil
-        return true
     end
     function effect:draw(elapsed,opacity)
         for i,layer in ipairs(self.layers)do
