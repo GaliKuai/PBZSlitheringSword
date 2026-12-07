@@ -109,7 +109,7 @@ function M.new(N,cfg,Visibility,Equipment,palette,Ink)
         for _,layers in ipairs(self.segments)do
             paint(layers.outline,colors.outline)
             paint(layers.base,colors.base)
-            local inkColor=palette.rgb(mix(colors.purple,colors.choiceGlow,.42))
+            local inkColor=palette.rgb(colors.choiceGlow)
             for _,stroke in ipairs(layers.ink.images)do stroke:SetColorAndOpacity(inkColor)end
         end
         self.lastColors=colors
@@ -153,7 +153,7 @@ function M.new(N,cfg,Visibility,Equipment,palette,Ink)
         local goldGlow=s.mode=='gold' or s.charge>=1
         local glowColor={R=color.R,G=color.G,B=color.B,A=goldGlow and colors.GlowOpacity/100 or 0}
         local fillColor=ready and mix(color,colors.choiceFill,.08*colors.choiceFill.A) or color
-        self.inkEffect:update(ready and c.now-self.readyAt or 0,ready and colors.choiceGlow.A or 0)
+        self.inkEffect:update(c.now,not not ready,colors.choiceGlow.A)
         local width=(cfg.hudWidth-12)/3
         for i,layers in ipairs(self.segments)do
             local fill=math.max(0,math.min(1,s.energy/100-i+1))

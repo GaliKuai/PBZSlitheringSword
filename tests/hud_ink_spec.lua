@@ -48,7 +48,7 @@ return function(Ink)
                 eq(image.slot.size.X,91);eq(image.slot.size.Y,23.6)
             end
         end
-        for step=0,100 do effect:update(step*.05,.95)end
+        for step=0,100 do effect:draw(step*.05,.95)end
         eq(#objects,total);eq(#imports,16)
         for _,segment in ipairs(segments)do
             local painted=0
@@ -60,24 +60,24 @@ return function(Ink)
     end)
     test('墨迹循环连续、各段错相、暂停静止且透明度关闭后隐藏',function()
         local effect,segments=fixture()
-        effect:update(0,.6)
+        effect:draw(0,.6)
         local first=segments[1].ink
         eq(first.active,1);eq(first.frames[1].opacity,1)
         eq(segments[2].ink.active~=first.active,true)
-        effect:update(Ink.period-1e-8,.6);eq(first.active,16)
-        effect:update(Ink.period,.6);eq(first.active,1)
-        effect:update(.43,.6)
+        effect:draw(Ink.period-1e-8,.6);eq(first.active,16)
+        effect:draw(Ink.period,.6);eq(first.active,1)
+        effect:draw(.43,.6)
         local index,opacity=first.active,first.frames[first.active].opacity
-        effect:update(.43,.6);eq(first.active,index);eq(first.frames[index].opacity,opacity)
-        effect:update(.43,0);eq(first.widget.opacity,0)
-        effect:update(.43,.6);eq(first.widget.opacity,.6)
+        effect:draw(.43,.6);eq(first.active,index);eq(first.frames[index].opacity,opacity)
+        effect:draw(.43,0);eq(first.widget.opacity,0)
+        effect:draw(.43,.6);eq(first.widget.opacity,.6)
         eq(first.frames[index].opacity,opacity)
     end)
     test('贴图库缺失只回退中空框，不中断HUD',function()
         local effect,segments,imports,objects,logs=fixture(nil,true)
         eq(effect.textured,false);eq(#imports,0);eq(#logs,1)
         eq(logs[1]:find('failed',1,true)~=nil,true)
-        effect:update(.5,.9)
+        effect:draw(.5,.9)
         for _,segment in ipairs(segments)do
             local ink=segment.ink
             eq(ink.widget.opacity,.9);eq(#ink.images,4)
@@ -88,12 +88,38 @@ return function(Ink)
         local effect,segments,imports,objects,logs=fixture(7)
         eq(effect.textured,false);eq(#imports,7);eq(#logs,1)
         local total=#objects
-        effect:update(0,1);effect:update(2,0);effect:update(3,1)
+        effect:draw(0,1);effect:draw(2,0);effect:draw(3,1)
         eq(#objects,total);eq(#imports,7)
         for _,segment in ipairs(segments)do
             eq(#segment.ink.images,10)
             for index=1,6 do eq(segment.ink.images[index].visibility,2)end
         end
+    end)
+    test('墨迹进入退出平滑渐变、重复窗口不中断且游戏时间暂停冻结',function()
+        local effect,segments,imports,objects=fixture()
+        local first=segments[1].ink
+        local total=#objects
+        effect:update(0,false,.95);eq(first.widget.opacity,0)
+        effect:update(1,true,.95);eq(first.widget.opacity,0)
+        effect:update(1.11,true,.95)
+        local middle=first.widget.opacity
+        eq(middle>0 and middle<.95,true)
+        effect:update(1.22,true,.95);eq(first.widget.opacity>middle,true)
+        local peak=first.widget.opacity
+        effect:update(1.22,true,.95);eq(first.widget.opacity,peak)
+        effect:update(2.2,true,.95);eq(first.widget.opacity<peak,true)
+        effect:update(3.4,true,.95);eq(first.widget.opacity>peak,true)
+        local before=first.widget.opacity
+        effect:update(3.4,false,.95);eq(first.widget.opacity,before)
+        effect:update(3.55,false,.95);eq(first.widget.opacity<before and first.widget.opacity>0,true)
+        local interrupted=first.widget.opacity
+        effect:update(3.55,true,.95);eq(first.widget.opacity,interrupted)
+        effect:update(3.77,true,.95);eq(first.widget.opacity>interrupted,true)
+        effect:update(4,false,.95);effect:update(4.31,false,.95);eq(first.widget.opacity,0)
+        effect:update(5,true,0);effect:update(5.3,true,0);eq(first.widget.opacity,0)
+        effect:update(0,true,.95);eq(first.widget.opacity,0)
+        effect:update(.3,true,.95);eq(first.widget.opacity>0,true)
+        eq(#objects,total);eq(#imports,16)
     end)
     return results,count
 end

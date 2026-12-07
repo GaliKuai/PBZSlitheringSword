@@ -75,11 +75,11 @@ def preview(frames, target):
     target.mkdir(parents=True, exist_ok=True)
     # Match the current user's colour values, plus the exact -45 degree shear.
     purple = srgb_to_linear([91, 57, 154])
-    tint = linear_to_srgb(purple * .58 + srgb_to_linear([255, 239, 255]) * .42)
+    tint = np.array([0, 0, 0], dtype=np.uint8)
     fill = tuple(linear_to_srgb(purple * .92 + srgb_to_linear([246, 206, 255]) * .08))
     pictures = []
     k = 4
-    for tick in range(FRAMES * 2):
+    for tick in range(FRAMES * 4):
         picture = Image.new('RGBA', (1220, 250), (30, 31, 34, 255))
         draw = ImageDraw.Draw(picture)
         for segment in range(3):
@@ -88,7 +88,12 @@ def preview(frames, target):
             tex = Image.blend(frames[index], frames[(index + 1) % FRAMES], frac)
             rgba = np.array(tex)
             rgba[:, :, :3] = tint
-            rgba[:, :, 3] = np.rint(rgba[:, :, 3] * .95).astype(np.uint8)
+            elapsed = tick * .075
+            ready_until = 4.2
+            progress = min(1, elapsed / .22) if elapsed <= ready_until else max(0, 1 - (elapsed - ready_until) / .30)
+            envelope = progress * progress * (3 - 2 * progress)
+            breath = .55 + .45 * (.5 + .5 * math.cos(elapsed * 2 * math.pi / PERIOD))
+            rgba[:, :, 3] = np.rint(rgba[:, :, 3] * .95 * envelope * breath).astype(np.uint8)
             tex = Image.fromarray(rgba)
             # Slate's default pivot is the centre; positive screen Y shears left.
             tex = tex.transform((tex.width + tex.height, tex.height), Image.Transform.AFFINE,
@@ -102,7 +107,7 @@ def preview(frames, target):
             draw.polygon(pts, fill=fill, outline=(175, 168, 160))
             picture.alpha_composite(tex, (left, top))
         pictures.append(picture.convert('RGB'))
-    pictures[0].save(target / 'ink-motion-preview.png')
+    pictures[4].save(target / 'ink-motion-preview.png')
     pictures[0].save(target / 'ink-motion-preview.gif', save_all=True, append_images=pictures[1:],
                      duration=75, loop=0, disposal=2)
 

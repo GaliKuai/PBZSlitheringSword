@@ -52,7 +52,7 @@ function M.new(N,dir)
             end
         end
     end
-    function effect:update(elapsed,opacity)
+    function effect:draw(elapsed,opacity)
         for i,layer in ipairs(self.layers)do
             layer.widget:SetRenderOpacity(opacity)
             if self.textured and opacity>0 then
@@ -73,6 +73,25 @@ function M.new(N,dir)
                 layer.frames[nextIndex]:SetRenderOpacity(fraction)
             end
         end
+    end
+    function effect:update(now,ready,opacity)
+        ready=ready==true
+        if self.lastTime and now<self.lastTime then
+            self.ready=nil;self.level=0;self.transitionAt=nil;self.animationAt=nil
+        end
+        self.lastTime=now
+        if self.ready~=ready then
+            self.ready=ready;self.from=self.level or 0;self.transitionAt=now
+            if ready and (self.level or 0)==0 then self.animationAt=now end
+        end
+        local duration=ready and .22 or .30
+        local progress=math.min(1,math.max(0,now-self.transitionAt)/duration)
+        local eased=progress*progress*(3-2*progress)
+        self.level=self.from+((ready and 1 or 0)-self.from)*eased
+        local elapsed=math.max(0,now-(self.animationAt or now))
+        -- Soft opacity breathing follows game time, including pause and exit.
+        local breath=.55+.45*(.5+.5*math.cos(elapsed*math.pi*2/M.period))
+        self:draw(elapsed,opacity*self.level*breath)
     end
     return effect
 end

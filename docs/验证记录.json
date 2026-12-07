@@ -1,10 +1,10 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.79-ink-stronger",
+  "version": "0.2.80-black-ink-fade",
   "core": {
     "passed": true,
-    "scenarios": 198,
-    "assertions": 3277,
+    "scenarios": 199,
+    "assertions": 3301,
     "config_checks": 6,
     "syntax_count": 26
   },
