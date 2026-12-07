@@ -1,0 +1,92 @@
+{
+  "version": "0.2.88-crescent-stance-arms",
+  "mount": "ProjectPBZ/Content/Paks/~mods",
+  "namespace": "/HuaShira/PBZSlitheringSword/Animations",
+  "files": {
+    "PBZSlitheringSidestep_P.pak": "75e7144577253917f6da7312ef5e585b12fb728226a22b0938323751a6b555cd",
+    "PBZSlitheringSidestep_P.ucas": "a2c881f7f56045d10f759dc46a093da6064de7d649c8c707372e41a787f70173",
+    "PBZSlitheringSidestep_P.utoc": "aa14d67615fc9f8768324f868c57f72d82f3b51562c952f8043ac1ed73610065"
+  },
+  "bake": {
+    "left": {
+      "source": "crescent_left",
+      "source_start": 1.5,
+      "source_end": 2.0166666666666666,
+      "source_rate": 60,
+      "play_rate": 1.3,
+      "duration": 0.3974358974358974,
+      "samples": 32,
+      "tracks": 1134,
+      "arm_bones": 127,
+      "helper_bones": [
+        "ik_hand_l",
+        "ik_hand_r",
+        "ik_weapon_l",
+        "ik_weapon_r",
+        "ik_weapon_l_child",
+        "ik_weapon_r_child"
+      ],
+      "unchanged_body_max_error_before_compression": 0,
+      "compressor": "tracks=1134 samples=32 rate=78 bytes=10837 version=10",
+      "root_end_cm": [
+        46.9571373462677,
+        34.97434997558594,
+        0.0
+      ],
+      "arm_source": "Hun_SoftSword_Stance_Idle_Loop",
+      "arm_frame_start": 0
+    },
+    "right": {
+      "source": "crescent_right",
+      "source_start": 0.7,
+      "source_end": 1.2166666666666666,
+      "source_rate": 60,
+      "play_rate": 1.3,
+      "duration": 0.3974358974358974,
+      "samples": 32,
+      "tracks": 1134,
+      "arm_bones": 127,
+      "helper_bones": [
+        "ik_hand_l",
+        "ik_hand_r",
+        "ik_weapon_l",
+        "ik_weapon_r",
+        "ik_weapon_l_child",
+        "ik_weapon_r_child"
+      ],
+      "unchanged_body_max_error_before_compression": 0,
+      "compressor": "tracks=1134 samples=32 rate=78 bytes=10891 version=10",
+      "root_end_cm": [
+        -47.11800003051758,
+        36.15867614746094,
+        0.0
+      ],
+      "arm_source": "Hun_SoftSword_Stance_Idle_Loop",
+      "arm_frame_start": 0
+    }
+  },
+  "compression": {
+    "left": {
+      "passed": true,
+      "tracks": 1134,
+      "samples": 32,
+      "version": 10,
+      "local_translation_max_cm": 0.000891534517125228,
+      "rotation_max_degrees": 0.043947190184436054,
+      "scale_max": 0,
+      "component_position_max_cm": 0.0013462728309202553,
+      "readback_blob_identical": true
+    },
+    "right": {
+      "passed": true,
+      "tracks": 1134,
+      "samples": 32,
+      "version": 10,
+      "local_translation_max_cm": 0.0007994430579431226,
+      "rotation_max_degrees": 0.043947190184436054,
+      "scale_max": 0,
+      "component_position_max_cm": 0.001120586363979077,
+      "readback_blob_identical": true
+    }
+  }
+}

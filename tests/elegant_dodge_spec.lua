@@ -25,8 +25,9 @@ return function(Dodge)
             GetCurrentActiveMontage=function(self)return self.current end,
             Montage_GetEffectivePlayRate=function()return 1 end,Montage_GetPosition=function()return .2 end,
             PlaySlotAnimationAsDynamicMontage=function(instance,animation,slot,_,_,rate,loops)
-                eq(slot,'DefaultSlot');eq(loops,1);eq(#animation.Notifies,0)
-                eq(animation.bEnableRootMotion,false)
+                eq(slot,instance.autoMode and 'FullBody'or'DefaultSlot');eq(loops,1);eq(#animation.Notifies,0)
+                eq(animation.bEnableRootMotion,instance.autoMode==true)
+                eq(animation.bForceRootLock,instance.autoMode~=true)
                 eq(instance.autoMode and rate==1 or rate>2 and rate<3,true)
                 played[#played+1]=animation.name
                 return object('replacement')
@@ -52,7 +53,7 @@ return function(Dodge)
             log=function()end,text=function(v)return v end}
         local tagLib={HasTag=function(_,tags,tag)return tags[tag.TagName]==true end}
         local duplicate={DuplicateObject=function(_,original,owner)
-            return object(original.name,{GetOuter=function()return owner end,GetPlayLength=function()return original.native and 1.0666667 or 1 end,
+            return object(original.name,{GetOuter=function()return owner end,GetPlayLength=function()return original.native and 31/78 or 1 end,
                 Notifies=setmetatable({true},{__index={Empty=function(a)a[1]=nil end}})})
         end}
         natives.find=function(path)
@@ -64,10 +65,10 @@ return function(Dodge)
             if path:match(':HasMatchingTag$') then return function()return false end end
             paths[#paths+1]=path
             if path:find('Hun_Skin_Skeleton',1,true)then return skeleton end
-            if path:find('Hun_SoftSword_Stance_Dodge_',1,true)then
+            if path:find('LS_CrescentStance_',1,true)then
                 return object('native_'..path:sub(-1),{native=true,Skeleton=c.badSkeleton and object('wrong')or skeleton,
                     GetClass=function()return object('/Script/Engine.AnimSequence')end,
-                    GetPlayLength=function()return c.badLength and .5 or 1.0666667 end})
+                    GetPlayLength=function()return c.badLength and .5 or 31/78 end})
             end
             return object('donor montage',{SlotAnimTracks={{SlotName='DefaultSlot',AnimTrack={AnimSegments={{
                 AnimReference=object(path:sub(-1)),AnimStartTime=0,AnimPlayRate=1,LoopingCount=1}}}}}})

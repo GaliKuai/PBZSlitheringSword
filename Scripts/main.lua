@@ -1,4 +1,4 @@
--- 0.2.87-dodge-hotkeys
+-- 0.2.88-crescent-stance-arms
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -189,4 +189,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.87-dodge-hotkeys F6=left F7=right loaded')
+Native.log('0.2.88-crescent-stance-arms F6=left F7=right loaded')

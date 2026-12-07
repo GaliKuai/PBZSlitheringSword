@@ -2,7 +2,7 @@ local M={}
 local BASE='/PBZDeflectSystem/Abilities/BP_PlayerDodge_Base.BP_PlayerDodge_Base_C:'
 local ABILITIES='/PBZCombatAsset/ActorData/Players/Hun/Abilities/'
 local DONORS='/PBZCombatAsset/ActorData/Players/Hun/Montage/SlitheringSword/Deflect/'
-local STANCE_DONORS='/HuaShira/Animation/Hero/Hun/SH_Sources/SoftSword/'
+local STANCE_DONORS='/HuaShira/PBZSlitheringSword/Animations/'
 local SKELETON='/HuaShira/Characters/Hero/Hero_Hun/Hun_Skin_Skeleton.Hun_Skin_Skeleton'
 local PERFECT='GameplayEvent.Actor.HitDodge.Target.Perfect'
 local EXCLUDED={
@@ -104,7 +104,7 @@ function M.new(N,onDodgeStarted)
         if animation then return animation,saved.length end
         local original
         if stanceNative then
-            local stem='Hun_SoftSword_Stance_Dodge_'..(direction=='left'and'L'or'R')
+            local stem='LS_CrescentStance_'..(direction=='left'and'L'or'R')
             local path=STANCE_DONORS..stem..'.'..stem
             original=N.find(path)or LoadAsset(path)
             local skeleton=N.find(SKELETON)or LoadAsset(SKELETON)
@@ -112,7 +112,7 @@ function M.new(N,onDodgeStarted)
                 or N.path(original:GetClass())~='/Script/Engine.AnimSequence'
                 or not matches(N.object(original.Skeleton),skeleton)then return end
             local length=original:GetPlayLength()
-            if not finite(length)or math.abs(length-1.0666667)>.002 then return end
+            if not finite(length)or math.abs(length-31/78)>.002 then return end
         else
         local stem='AM_Hun_SlitheringSword_DefenceNormal_'..(direction=='left' and 'B' or 'A')
         local path=DONORS..stem..'.'..stem
@@ -129,13 +129,13 @@ function M.new(N,onDodgeStarted)
         animation=lib:DuplicateObject(original,c.pawn)
         if not N.valid(animation) or matches(animation,original) or not matches(animation:GetOuter(),c.pawn) then return end
         animation.Notifies:Empty()
-        animation.bEnableRootMotion=false
-        animation.bForceRootLock=true
+        animation.bEnableRootMotion=stanceNative==true
+        animation.bForceRootLock=stanceNative~=true
         local length=animation:GetPlayLength()
-        if #animation.Notifies~=0 or animation.bEnableRootMotion~=false or animation.bForceRootLock~=true
+        if #animation.Notifies~=0 or animation.bEnableRootMotion~=(stanceNative==true) or animation.bForceRootLock~=(stanceNative~=true)
             or not finite(length) or length<=0 then return end
         self.assets[key]={ref=N.ref(animation),length=length}
-        if stanceNative then N.log('AUTO SIDESTEP native soft sword animation prepared side='..direction)end
+        if stanceNative then N.log('AUTO SIDESTEP baked crescent body and stance arms prepared side='..direction)end
         return animation,length
     end
 
@@ -161,7 +161,7 @@ function M.new(N,onDodgeStarted)
                 or not N.sameRef(actorRef,current.pawn)then return false end
             local instance,asset=N.resolve(animRef),N.resolve(assetRef)
             if not instance or not asset then return false end
-            return N.valid(instance:PlaySlotAnimationAsDynamicMontage(asset,FName('DefaultSlot'),.035,.10,1,1,0,0))
+            return N.valid(instance:PlaySlotAnimationAsDynamicMontage(asset,FName('FullBody'),.035,.06,1,1,0,0))
         end
     end
 
