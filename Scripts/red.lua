@@ -64,6 +64,7 @@ function M.new(N,protection,playFilledSegments)
         if not a or not a.bIsActive or a.ActivationCount~=entry.activation then
             finish(false,'protection rejected');return
         end
+        if not c or not c.alive or c.scope~=entry.scope then finish(false,'protection failure scope expired');return end
         if not owner(c,a)or c.scope~=entry.scope or (entry.cancelAttempts or 0)>=3
             or entry.cancelAfter and c.now<entry.cancelAfter then return end
         entry.cancelAttempts=(entry.cancelAttempts or 0)+1;entry.cancelAfter=c.now+.2
