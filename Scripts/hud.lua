@@ -16,9 +16,18 @@ function M.new(N,cfg,Visibility,Equipment,palette,Ink)
         assert(N.valid(o),'widget construction failed '..kind);return o
     end
     local function paint(layer,color)
-        layer.widget:SetRenderOpacity(color.A)
-        local tint=palette.rgb(color)
-        for _,widget in ipairs(layer.images)do widget:SetColorAndOpacity(tint)end
+        if layer.opacity~=color.A then layer.widget:SetRenderOpacity(color.A);layer.opacity=color.A end
+        local old=layer.tint
+        if not old or old.R~=color.R or old.G~=color.G or old.B~=color.B then
+            local tint=palette.rgb(color)
+            for _,widget in ipairs(layer.images)do widget:SetColorAndOpacity(tint)end
+            layer.tint=tint
+        end
+    end
+    local function size(layer,x,y)
+        if layer.width~=x or layer.height~=y then
+            layer.slot:SetSize({X=x,Y=y});layer.width=x;layer.height=y
+        end
     end
     local function mix(a,b,amount)
         return {R=a.R+(b.R-a.R)*amount,G=a.G+(b.G-a.G)*amount,B=a.B+(b.B-a.B)*amount,A=a.A}
@@ -26,6 +35,7 @@ function M.new(N,cfg,Visibility,Equipment,palette,Ink)
     function h:remove()
         if N.valid(self.widget)then self.widget:RemoveFromParent()end
         self.widget=nil;self.scope=nil;self.segments={};self.label=nil;self.labelSlot=nil;self.shadow=nil;self.lastColors=nil;self.lastLabel=nil;self.lastRedOffer=nil;self.readyAt=nil;self.inkEffect=nil
+        self.rootOpacity=nil;self.rootVisibility=nil
     end
     function h:applyLayout()
         local width=(cfg.hudWidth-12)/3
@@ -119,15 +129,15 @@ function M.new(N,cfg,Visibility,Equipment,palette,Ink)
             self:remove();return
         end
         if self.scope~=c.scope or not N.valid(self.widget)then self:create(c)end
-        self:applyColors()
         local ok,alpha,reason=pcall(Visibility.read,N,c,Equipment,s,blueBinding)
         if not ok then reason='native visibility read failed: '..tostring(alpha);alpha=0 end
         local status=alpha>0 and'visible'or'hidden: '..tostring(reason)
         if self.visibilityStatus~=status then
             self.visibilityStatus=status;N.log('HUD visibility '..status)
         end
-        self.widget:SetRenderOpacity(alpha)
-        self.widget:SetVisibility(alpha>0 and 4 or 2) -- no combat input interception
+        if self.rootOpacity~=alpha then self.widget:SetRenderOpacity(alpha);self.rootOpacity=alpha end
+        local visibility=alpha>0 and 4 or 2
+        if self.rootVisibility~=visibility then self.widget:SetVisibility(visibility);self.rootVisibility=visibility end
         local text='势能'
         local redOffer=s:redOffer(c.now)
         local blueOffer=s:blueOffer()
@@ -137,6 +147,12 @@ function M.new(N,cfg,Visibility,Equipment,palette,Ink)
         if ready then
             if not self.readyAt or c.now<self.readyAt then self.readyAt=c.now end
         else self.readyAt=nil end
+        if alpha<=0 then
+            -- Preserve transition/game-time state, defer rendering until visible.
+            self.inkEffect:update(c.now,not not(ready or goldReady),palette.values.choiceGlow.A,false)
+            self.lastRedOffer=nil;return
+        end
+        self:applyColors()
         if redOffer then
             text=blueOffer and 'B · 剑花如盾\n切刀 · 转蓝' or 'B · 剑花如盾'
         elseif blueOffer then
@@ -158,9 +174,9 @@ function M.new(N,cfg,Visibility,Equipment,palette,Ink)
         for i,layers in ipairs(self.segments)do
             local fill=math.max(0,math.min(1,s.energy/100-i+1))
             local gold=math.max(0,math.min(1,s.charge*3-i+1))
-            layers.fill.slot:SetSize({X=width*fill,Y=cfg.hudHeight});paint(layers.fill,fillColor)
-            layers.gold.slot:SetSize({X=width*gold,Y=cfg.hudHeight});paint(layers.gold,colors.gold)
-            layers.glow.slot:SetSize({X=width*fill,Y=cfg.hudHeight+4})
+            size(layers.fill,width*fill,cfg.hudHeight);paint(layers.fill,fillColor)
+            size(layers.gold,width*gold,cfg.hudHeight);paint(layers.gold,colors.gold)
+            size(layers.glow,width*fill,cfg.hudHeight+4)
             paint(layers.glow,glowColor)
         end
         if redOffer and alpha>0 and self.lastRedOffer~=redOffer then

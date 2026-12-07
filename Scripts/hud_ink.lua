@@ -54,7 +54,7 @@ function M.new(N,dir)
     end
     function effect:draw(elapsed,opacity)
         for i,layer in ipairs(self.layers)do
-            layer.widget:SetRenderOpacity(opacity)
+            if layer.opacity~=opacity then layer.widget:SetRenderOpacity(opacity);layer.opacity=opacity end
             if self.textured and opacity>0 then
                 local position=math.max(0,elapsed)/M.period*M.frames+(i-1)*M.frames/3
                 local index=math.floor(position)%M.frames+1
@@ -69,12 +69,17 @@ function M.new(N,dir)
                     layer.active=index
                 end
                 local fraction=position%1
-                layer.frames[index]:SetRenderOpacity(1-fraction)
-                layer.frames[nextIndex]:SetRenderOpacity(fraction)
+                layer.frameOpacity=layer.frameOpacity or{}
+                if layer.frameOpacity[index]~=1-fraction then
+                    layer.frames[index]:SetRenderOpacity(1-fraction);layer.frameOpacity[index]=1-fraction
+                end
+                if layer.frameOpacity[nextIndex]~=fraction then
+                    layer.frames[nextIndex]:SetRenderOpacity(fraction);layer.frameOpacity[nextIndex]=fraction
+                end
             end
         end
     end
-    function effect:update(now,ready,opacity)
+    function effect:update(now,ready,opacity,render)
         ready=ready==true
         if self.lastTime and now<self.lastTime then
             self.ready=nil;self.level=0;self.transitionAt=nil;self.animationAt=nil
@@ -91,7 +96,7 @@ function M.new(N,dir)
         local elapsed=math.max(0,now-(self.animationAt or now))
         -- Soft opacity breathing follows game time, including pause and exit.
         local breath=.55+.45*(.5+.5*math.cos(elapsed*math.pi*2/M.period))
-        self:draw(elapsed,opacity*self.level*breath)
+        if render~=false then self:draw(elapsed,opacity*self.level*breath)end
     end
     return effect
 end

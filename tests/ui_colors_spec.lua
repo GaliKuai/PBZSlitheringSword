@@ -28,6 +28,7 @@ return function(Colors,Hud,cfg,Ink)
         local oldConstruct,oldFName,oldFlags,oldText=StaticConstructObject,FName,EObjectFlags,FText
         local ok,why=pcall(function()
             local objects={}
+            local setterCalls=0
             local function widget(kind)
                 local o={Font={},valid=true};objects[#objects+1]=o
                 function o:RemoveFromParent()self.valid=false end
@@ -46,6 +47,11 @@ return function(Colors,Hud,cfg,Ink)
                 function o:SetText(v)self.text=v end
                 function o:AddToPlayerScreen()return true end
                 function o:AddChildToCanvas(child)local slot=widget('slot');child.slot=slot;return slot end
+                for name,fn in pairs(o)do
+                    if type(fn)=='function'and name:match('^Set')then
+                        o[name]=function(...)setterCalls=setterCalls+1;return fn(...)end
+                    end
+                end
                 return o
             end
             StaticConstructObject=function(class)return widget(class)end
@@ -150,6 +156,17 @@ return function(Colors,Hud,cfg,Ink)
             c.now=1;h:update(c,s);eq(h.readyAt,1)
             eq(h.shadow.text,h.label.text)
             visible=0;h:update(c,s);eq(h.widget.opacity,0);eq(h.widget.visibility,2)
+            local hiddenCalls=setterCalls
+            for i=1,20 do c.now=c.now+.05;h:update(c,s)end
+            eq(setterCalls-hiddenCalls,0)
+            s.energy=27;s.mode='blue_active';s.charge=0;s.redOffer=function()end;s.blueOffer=function()end
+            c.now=c.now+1;h:update(c,s);eq(setterCalls-hiddenCalls,0)
+            visible=1;h:update(c,s)
+            near(h.segments[1].fill.slot.size.X,(cfg.hudWidth-12)/3*.27)
+            eq(h.segments[1].fill.widget.color.R,live.values.blue.R)
+            c.now=c.now+1;h:update(c,s);local stableCalls=setterCalls
+            for i=1,20 do c.now=c.now+.05;h:update(c,s)end
+            eq(setterCalls-stableCalls,0)
             c.scope='other';visible=1;h:update(c,s)
             eq(h.widget~=root,true);eq(h.segments[1].base.slot.position.X,152)
             c.alive=false;h:update(c,s);eq(h.widget,nil)
