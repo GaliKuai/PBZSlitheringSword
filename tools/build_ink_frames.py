@@ -9,12 +9,13 @@ import json
 import math
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 FRAMES = 16
 PERIOD = 2.4
-WIDTH, HEIGHT, MARGIN, SCALE = (245 - 12) / 3, 9.6, 7, 4
+WIDTH, HEIGHT, MARGIN, SCALE = (245 - 12) / 3, 9.6, 21, 4
+OUTWARD_SCALE = 3
 
 
 def sample(alpha, x, y):
@@ -30,6 +31,9 @@ def frame(alpha, phase):
     w, h = round((WIDTH + 2 * MARGIN) * SCALE), round((HEIGHT + 2 * MARGIN) * SCALE)
     yy, xx = np.mgrid[:h, :w].astype(float)
     x, y = (xx + .5) / w * (WIDTH + 2 * MARGIN) - MARGIN, (yy + .5) / h * (HEIGHT + 2 * MARGIN) - MARGIN
+    # Stretch only coordinates outside the original bar; its interior stays put.
+    x = np.where(x < 0, x / OUTWARD_SCALE, np.where(x > WIDTH, WIDTH + (x - WIDTH) / OUTWARD_SCALE, x))
+    y = np.where(y < 0, y / OUTWARD_SCALE, np.where(y > HEIGHT, HEIGHT + (y - HEIGHT) / OUTWARD_SCALE, y))
     out = np.zeros_like(x)
     for edge in range(4):
         horizontal = edge < 2
@@ -49,7 +53,7 @@ def frame(alpha, phase):
             sx, sy = 565 - normal * 8 - ripple, 80 + (1 - tangent) * 690
         ink = sample(alpha, sx, sy)
         # Fade before the texture boundary and keep the centre of the bar clear.
-        outside = np.clip((normal + MARGIN - .8) / 2.5, 0, 1)
+        outside = np.clip((normal + 7 - .8) / 2.5, 0, 1)
         inside = np.clip((2.1 - normal) / 1.4, 0, 1)
         along = np.clip((u + .07) / .07, 0, 1) * np.clip((1.07 - u) / .07, 0, 1)
         density = .8 + .2 * np.sin(theta - u * 7)
@@ -80,7 +84,7 @@ def preview(frames, target):
     pictures = []
     k = 4
     for tick in range(FRAMES * 4):
-        picture = Image.new('RGBA', (1220, 250), (30, 31, 34, 255))
+        picture = Image.new('RGBA', (1440, 360), (30, 31, 34, 255))
         draw = ImageDraw.Draw(picture)
         for segment in range(3):
             pos = tick / 2 + segment * FRAMES / 3
@@ -121,6 +125,17 @@ def main():
     if reference.size != (658, 851):
         raise ValueError('Expected the supplied 658x851 reference')
     alpha = np.array(reference.getchannel('A'), dtype=float)
+    # Expand the source filaments before the outward geometry warp. Choose the
+    # dilation blend by integrated alpha so the stroke coverage doubles without
+    # replacing the source's translucent branches with a solid outline.
+    base_alpha = alpha
+    original_coverage = alpha.sum()
+    for kernel in range(3, 32, 2):
+        expanded = np.array(reference.getchannel('A').filter(ImageFilter.MaxFilter(kernel)), dtype=float)
+        if expanded.sum() >= original_coverage * 2:
+            break
+    amount = min(1, original_coverage / (expanded.sum() - original_coverage))
+    alpha = base_alpha + (expanded - base_alpha) * amount
     frames = [frame(alpha, i * 2 * math.pi / FRAMES) for i in range(FRAMES)]
     target = ROOT / 'UI/Ink'
     target.mkdir(parents=True, exist_ok=True)
@@ -130,6 +145,7 @@ def main():
         image.save(path, optimize=True)
         hashes[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
     report = dict(frames=FRAMES, period=PERIOD, size=frames[0].size, margin=MARGIN,
+                  outward_scale=OUTWARD_SCALE, source_stroke_coverage_scale=float(alpha.sum()/original_coverage),
                   reference_sha256=hashlib.sha256(args.reference.read_bytes()).hexdigest(), files=hashes)
     (target / 'manifest.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     if args.preview:

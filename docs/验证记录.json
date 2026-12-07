@@ -1,6 +1,6 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.80-black-ink-fade",
+  "version": "0.2.81-ink-expanded",
   "core": {
     "passed": true,
     "scenarios": 199,
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "参考图16帧烟墨动画及失败回退离线通过，游戏内贴图导入、显示及游戏线程耗时待玩家验证",
+  "native_new_boundaries": "向外扩大3倍、墨丝覆盖加粗2倍及透明中心检查通过，实机显示及耗时待玩家验证",
   "installation": "见本轮交付回执",
   "menu": {
     "passed": true,

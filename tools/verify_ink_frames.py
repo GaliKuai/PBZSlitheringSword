@@ -9,7 +9,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 folder = ROOT / 'UI/Ink'
 manifest = json.loads((folder / 'manifest.json').read_text('utf-8'))
-assert manifest['frames'] == 16 and manifest['period'] == 2.4 and manifest['margin'] == 7
+assert manifest['frames'] == 16 and manifest['period'] == 2.4 and manifest['margin'] == 21
+assert manifest['outward_scale'] == 3 and abs(manifest['source_stroke_coverage_scale'] - 2) < 1e-9
 frames = []
 for name, digest in manifest['files'].items():
     path = folder / name
@@ -21,8 +22,8 @@ for name, digest in manifest['files'].items():
     alpha = data[:, :, 3]
     assert not alpha[[0, -1], :].any() and not alpha[:, [0, -1]].any(), 'clipped outer edge'
     y, x = np.mgrid[:alpha.shape[0], :alpha.shape[1]]
-    wx = (x + .5) / alpha.shape[1] * ((245 - 12) / 3 + 14) - 7
-    wy = (y + .5) / alpha.shape[0] * (9.6 + 14) - 7
+    wx = (x + .5) / alpha.shape[1] * ((245 - 12) / 3 + 42) - 21
+    wy = (y + .5) / alpha.shape[0] * (9.6 + 42) - 21
     centre = (wx > 2.2) & (wx < (245 - 12) / 3 - 2.2) & (wy > 2.2) & (wy < 7.4)
     assert not alpha[centre].any(), 'centre must remain transparent'
     assert alpha.max() >= 180 and ((alpha > 0) & (alpha < 100)).sum() > 500

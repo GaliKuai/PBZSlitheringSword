@@ -45,7 +45,7 @@ return function(Ink)
             for index,image in ipairs(layer.widget.children)do
                 eq(image.texture.index,index);eq(image.match,false)
                 eq(image.slot.position.X,0);eq(image.slot.position.Y,0)
-                eq(image.slot.size.X,91);eq(image.slot.size.Y,23.6)
+                eq(image.slot.size.X,119);eq(image.slot.size.Y,51.6)
             end
         end
         for step=0,100 do effect:draw(step*.05,.95)end

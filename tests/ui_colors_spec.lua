@@ -125,7 +125,7 @@ return function(Colors,Hud,cfg,Ink)
             local ink=h.segments[1].ink
             local objectsAtReady=#objects
             eq(#ink.images,16);eq(imports,16)
-            eq(ink.slot.position.X,152-7);eq(ink.slot.position.Y,970-1080-7)
+            eq(ink.slot.position.X,152-21);eq(ink.slot.position.Y,970-1080-21)
             eq(ink.slot.z>h.segments[1].fill.slot.z,true)
             eq(ink.widget.clipping,0)
             local inkAtStart=ink.active

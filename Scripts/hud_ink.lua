@@ -1,6 +1,6 @@
 -- Exact file imports only. Each cached texture is owned by Image.Brush so that
 -- inactive frames stay referenced by UMG, not just by a Lua UObject wrapper.
-local M={margin=7,frames=16,period=2.4}
+local M={margin=21,frames=16,period=2.4}
 function M.new(N,dir)
     local effect={layers={}}
     function effect:attach(c,tree,segments,make,width,height)
