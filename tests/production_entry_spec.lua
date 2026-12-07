@@ -2,7 +2,7 @@ return function(source,Logging,Recovery)
     local count=0
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
     local c={alive=true,scope='player',now=1}
-    local loaded,calls,loops,output={},{},{},{}
+    local loaded,calls,loops,output,keys,gameQueue={},{},{},{},{},{}
     local function object(name)
         local s={scope=c.scope,now=1,mode='purple',energy=50,armed=name=='counter_window',
             ready=true,executionReady=true,breakHookReady=true,dodgeHooksReady=true}
@@ -11,6 +11,11 @@ return function(source,Logging,Recovery)
             s[method]=function()local key=name..'.'..method;calls[key]=(calls[key]or 0)+1;return true end
         end
         s.context=function()return c end
+        s.prepareSidestep=function(_,context,pawn,direction)
+            eq(context,c);calls.previewDirection=direction
+            if c.missingAnimation then return end
+            return function()calls.previewPlayed=(calls.previewPlayed or 0)+1;return true end
+        end
         s.activeState=function()end;s.hasWork=function()return false end;s.watchDodge=function()return false end
         s.profile=function()error('production must not poll equipment only for diagnostics')end
         return s
@@ -23,7 +28,9 @@ return function(source,Logging,Recovery)
             if name=='ui_recovery' then return Recovery end
             return {new=function()return object(name)end}
         end,
-        RegisterKeyBind=function()error('production must not register test keys')end,
+        Key={F6='F6',F7='F7'},
+        RegisterKeyBind=function(key,callback)assert(not keys[key]);keys[key]=callback end,
+        ExecuteInGameThread=function(callback)gameQueue[#gameQueue+1]=callback end,
         LoopInGameThreadWithDelay=function(delay,callback)loops[delay]=callback end,
         print=function(message)output[#output+1]=message end,
         EngineTickAvailable=false,
@@ -36,5 +43,12 @@ return function(source,Logging,Recovery)
     end
     eq(calls['momentum.syncPassive'],1)
     eq(calls['counter_window.enableLive'],1);eq(#output,1)
-    return {{name='正式主入口无调试热键且保留实战模块调度',passed=true}},count
+    eq(loaded.stance_sidestep,nil)
+    keys.F6();eq(calls.previewPlayed,nil);gameQueue[1]();eq(calls.previewDirection,'left');eq(calls.previewPlayed,1)
+    keys.F7();gameQueue[2]();eq(calls.previewDirection,'right');eq(calls.previewPlayed,2)
+    c.alive=false;keys.F6();gameQueue[3]();eq(calls.previewPlayed,2)
+    eq(output[#output]:find('KEY failed side=left',1,true)~=nil,true)
+    c.alive=true;c.missingAnimation=true;keys.F7();gameQueue[4]();eq(calls.previewPlayed,2)
+    eq(output[#output]:find('preparation failed',1,true)~=nil,true)
+    return {{name='预览入口F6/F7直接调度游戏线程，绕过受击钩子并保留错误诊断',passed=true}},count
 end

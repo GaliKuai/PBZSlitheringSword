@@ -1,10 +1,10 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.86-auto-dodge-preview",
+  "version": "0.2.87-dodge-hotkeys",
   "core": {
     "passed": true,
     "scenarios": 206,
-    "assertions": 3492,
+    "assertions": 3505,
     "config_checks": 6,
     "syntax_count": 27
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "临时常态随机左右闪避，无架势/输入/武器/杀气门槛且免费；原生保护及动画显示待实测。0.2.85日志确认duration完全相等读回检查失败，现改误差范围。",
+  "native_new_boundaries": "F6左闪/F7右闪直接游戏线程播放；不加载受击自动闪避，无无敌/费用/位移；实际显示待玩家测试",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
