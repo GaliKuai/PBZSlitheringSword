@@ -199,16 +199,19 @@ function M.new(N,core,onGuard)
     local function fresh(c,path)
         local action,instance=readAction(c,path);if not instance then return end
         local stamp=instance.LastTriggeredWorldTime
-        if not finite(stamp)or stamp<=0 or c.now-stamp<0 or c.now-stamp>.12 then return end
+        if not finite(stamp)or stamp<=0 then return end
         s.seen=s.seen or{}
         local down=type(instance.TriggerEvent)=='number'and(instance.TriggerEvent&1)~=0
         local elapsed=instance.ElapsedTriggeredTime
         local prev=s.seen[path]
-        if prev and prev.stamp==stamp then return end
+        -- Input timestamps and GameplayStatics game time can diverge after
+        -- pauses/loading. Use the input stamp only for identity, never age.
         s.seen[path]={stamp=stamp,elapsed=elapsed,down=down}
+        if not down or prev and prev.stamp==stamp then return end
         -- Triggered may recur while held: only rising edge or reset hold-time.
         if prev and prev.down and down and finite(elapsed)and finite(prev.elapsed)and elapsed>prev.elapsed then return end
-        return action,stamp
+        -- Queue expiry and claims use the local receive time in c.now's clock.
+        return action,c.now
     end
     function s:requestDodge(c,action)
         if not N.valid(action)or not self:retains(c)or gameBlocked(c)or not has(c,'CharacterState.Space.Ground')or inDodge(c)

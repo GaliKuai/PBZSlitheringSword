@@ -1,10 +1,10 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.94-stance-input-trace",
+  "version": "0.2.95-input-clock-fix",
   "core": {
     "passed": true,
-    "scenarios": 207,
-    "assertions": 3735,
+    "scenarios": 210,
+    "assertions": 3817,
     "config_checks": 6,
     "syntax_count": 27
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "0.2.93玩家确认B和长按防御均无法进入架势。0.2.94只增加有条数上限的物理输入/原生派发/B拒绝/剑花资格/架势激活诊断，未确认共同根因，等待玩家复测输入后读日志；尚未修复或验收架势、交替闪身及5%费用",
+  "native_new_boundaries": "0.2.94日志确认B输入stamp比游戏时间快约4.7706秒，旧实现当帧丢键并延迟重放；原生长按有guard/stance起止。0.2.95修复跨时钟比较，当前Triggered去重并用本地接收时间限制队列。旧代码回归复现失败，新版B即时接管/姿态稳定、长按画面及闪身费用仍待实机",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,

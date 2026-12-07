@@ -75,11 +75,11 @@ return function(Stance,Core,cfg)
         local function flush()local q=queue;queue={};for _,fn in ipairs(q)do fn()end end
         local function press(path,elapsed)
             c.now=c.now+.1
-            local i=instances[inputs[path]];i.LastTriggeredWorldTime=c.now;i.TriggerEvent=1;i.ElapsedTriggeredTime=elapsed or .016
+            local i=instances[inputs[path]];i.LastTriggeredWorldTime=c.now+(c.inputClockOffset or 0);i.TriggerEvent=1;i.ElapsedTriggeredTime=elapsed or .016
             hooks.TryActivateAbilitiesByTagAndInput(nil,c.asc,inputs[path])
         end
         local function toggle()press(B);flush();s:update(c)end
-        return s,core,c,hooks,stance,passive,ability,press,flush,toggle,tags,movement,logs,guards
+        return s,core,c,hooks,stance,passive,ability,press,flush,toggle,tags,movement,logs,guards,instances,inputs
     end
     test('B点按常驻开关，长按和旧印记不重复切换，不依赖LB长按',function()
         local s,core,c,h,a,p,d,press,flush,toggle=setup()
@@ -205,6 +205,40 @@ return function(Stance,Core,cfg)
         eq(core.locked,false);eq(core.rawLB,false)
         for i=1,120 do c.physical={[B]=i%2==0};c.now=c.now+.01;s:pollDodge(c)end
         eq(s.traceCount<=96,true);eq(core.locked,false);eq(c.asc.resumes,nil)
+    end)
+    test('输入时钟偏移不延迟B接管剑花，闪避用接收时间排队，松手残留不补触发',function()
+        for _,offset in ipairs({4.770604,-7.25})do
+            local s,core,c,h,a,p,d,press,flush,toggle,tags,m,logs,guards,instances,inputs=setup()
+            c.now=20;c.inputClockOffset=offset
+            press(B)
+            local flower={name='flower',GetClass=function()return{name=FLOWER}end,GetAvatarActorFromActorInfo=function()return c.pawn end}
+            eq(h.FlowerCan(flower),false)
+            flush();s:update(c);eq(core.locked,true);eq(a.bIsActive,true)
+            instances[inputs[B]].TriggerEvent=16;instances[inputs[B]].ElapsedTriggeredTime=0
+            s:pollDodge(c);flush();eq(core.locked,true)
+            press(DODGE);flush();eq(d.bIsActive,true);eq(c.preloads,1)
+            d.bIsActive=false;s:unlock('test_end',true,true)
+            c.now=c.now+math.abs(offset)+.2;s:pollDodge(c);flush();eq(core.locked,false)
+        end
+    end)
+    test('首次只看到B旧释放记录不会开启架势，重复帧不重切，释放后新按压可退出',function()
+        local s,core,c,h,a,p,d,press,flush,toggle,tags,m,logs,guards,instances,inputs=setup()
+        local i=instances[inputs[B]];i.LastTriggeredWorldTime=100;i.TriggerEvent=16;i.ElapsedTriggeredTime=0
+        s:pollDodge(c);flush();eq(core.locked,false)
+        c.now=100.05;s:pollDodge(c);flush();eq(core.locked,false)
+        c.inputClockOffset=4.77;toggle();eq(core.locked,true)
+        s:pollDodge(c);flush();eq(core.locked,true)
+        i.TriggerEvent=16;i.ElapsedTriggeredTime=0;s:pollDodge(c)
+        toggle();eq(core.locked,false)
+    end)
+    test('异钟输入认领仍受本地排队期限和QTE变化约束，不延后抢键',function()
+        for _,kind in ipairs({'expired','qte'})do
+            local s,core,c,h,a,p,d,press,flush=setup()
+            c.inputClockOffset=4.770604;press(B)
+            if kind=='expired'then c.now=c.now+.2 else c.qte='Execution'end
+            flush();eq(core.locked,false)
+            c.qte=nil;c.now=c.now+5;s:pollDodge(c);flush();eq(core.locked,false)
+        end
     end)
     return rows,count
 end
