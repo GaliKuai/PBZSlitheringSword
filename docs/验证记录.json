@@ -1,10 +1,10 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.97-dodge-timeline-order",
+  "version": "0.2.98-dodge-cost-spec",
   "core": {
     "passed": true,
-    "scenarios": 217,
-    "assertions": 3981,
+    "scenarios": 220,
+    "assertions": 4124,
     "config_checks": 6,
     "syntax_count": 27
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "用户确认0.2.96 B架势成功，但长按/B后播原版闪避。0.2.97修复timeline前置可先于蓝图激活后置的登记顺序，旧顺序回归失败，新版通过；晚到回调不重复扣费或翻转。实际新原生接管/动画和5%费用待玩家复测，保留请求结果及激活类诊断",
+  "native_new_boundaries": "0.2.97原生timeline前置与本地蒙太奇写入已经过，连续在5%扣量校验失败后还原原动画。0.2.98修复私有效果实例误传类接口，改实例MakeSpecHandle及原生post内应用完整Spec；旧API约束回归失败，新版通过。新Spec原生ABI/5%差量/退款与自制闪身画面仍待实机；参考MOD只读核对未执行",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,

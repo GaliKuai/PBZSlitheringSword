@@ -24,8 +24,24 @@ return function(NativeDodge)
             ref=function(x)return x end,resolve=function(x)return x and not x.invalid and x or nil end,
             sameRef=function(x,y)return x==y end,object=function(x)return x end,unwrap=function(x)return x end,
             path=function(x)return x.name end,text=function(x)return x end,log=function(x)logs[#logs+1]=x end}
+        local gas=o('gas')
+        function gas:MakeSpecHandle(effect,instigator,causer,level)
+            eq(instigator,pawn);eq(causer,pawn);eq(level,1)
+            if c.noSpecHook then return{}end
+            local spec={effect=effect,type=function()return c.lossySpec and 'table'or'UScriptStruct'end}
+            if c.foreignSpecFirst then
+                hooks.MakeSpecHandle[2](self,spec,source,instigator,causer)
+                eq(c.asc.calls,nil)
+            end
+            hooks.MakeSpecHandle[2](self,spec,effect,instigator,causer)
+            spec.expired=true
+            return{} -- returned Lua table cannot carry unreflected native Data
+        end
+        function gas:GetGameplayEffectFromSpecHandle(spec)return c.wrongSpec and source or spec.effect end
+        function gas:GetDurationPolicyFromGameplayEffectSpecHandle(spec)return c.wrongPolicy and 2 or spec.effect.DurationPolicy end
         n.find=function(path)
             if path:find('GE_Cost_',1,true)then return cls end
+            if path=='/Script/GameplayAbilities.Default__AbilitySystemBlueprintLibrary'then return gas end
             return o('fn',{GetFunctionFlags=function()return path:find('/Script/',1,true)==1 and 0x400 or 0 end})
         end
         StaticConstructObject=function(_,outer)return o('cost instance',{GetOuter=function()return outer end,
@@ -34,11 +50,19 @@ return function(NativeDodge)
         RegisterHook=function(path,pre,post)hooks[path:match(':([^:]+)$')]={pre,post}end
         function c.asc:MakeEffectContext()return{}end
         function c.asc:BP_ApplyGameplayEffectToSelf(effect)
+            -- This reflected API accepts a UClass, never an edited instance.
+            assert(effect==cls,'effect instance passed to class-only API')
+        end
+        function c.asc:BP_ApplyGameplayEffectSpecToSelf(spec)
+            eq(spec:type(),'UScriptStruct')
+            eq(spec.expired,nil)
+            local effect=spec.effect
             local delta=effect.Modifiers[1].ModifierMagnitude.ScalableFloatMagnitude.Value
             self.calls=(self.calls or 0)+1
             if c.rejectCost then return end
             if c.partialCost and delta<0 then delta=-2 end
             pawn.AttributeSetBase.Shachi.CurrentValue=pawn.AttributeSetBase.Shachi.CurrentValue+delta
+            if c.failAfterPayment and delta<0 then error('native effect callback failed after applying cost')end
         end
         local stance={retains=function()return not c.unlocked end}
         function stance:dodgeStarted(ability)eq(ability,a);c.nativeStarts=(c.nativeStarts or 0)+1 end
@@ -111,6 +135,28 @@ return function(NativeDodge)
         eq(s:started(a),true);run();eq(c.asc.calls,1);eq(s.nextSide,'right');eq(c.nativeStarts,1)
         finish();a.bIsActive=true;a.ActivationCount=2;run()
         eq(action.MontageToPlay.name,'private right');eq(c.asc.calls,2);eq(s.nextSide,'left')
+    end)
+    test('私有效果经原生Spec即时扣费，外来MakeSpec调用不消费自己的请求，原生返回后不保留Spec',function()
+        local s,c,a,t,action,stock,run,finish,created,logs,source,hooks=setup()
+        c.foreignSpecFirst=true;run()
+        eq(action.MontageToPlay.name,'private left');eq(c.asc.calls,1);eq(s.pendingCost,nil)
+        hooks.MakeSpecHandle[2](nil,{},source,c.pawn,c.pawn);eq(c.asc.calls,1)
+        eq(source.Modifiers[1].ModifierMagnitude.ScalableFloatMagnitude.Value,0)
+    end)
+    test('Spec回调缺失或丢失原生存储、效果身份和期限不符时不收费并还原原动画',function()
+        for _,flag in ipairs({'noSpecHook','lossySpec','wrongSpec','wrongPolicy'})do
+            local s,c,a,t,action,stock,run=setup();c[flag]=true;run()
+            eq(action.MontageToPlay,stock);eq(c.asc.calls,nil);eq(s.nextSide,'left')
+            eq(c.pawn.AttributeSetBase.Shachi.CurrentValue,50);eq(s.pendingCost,nil)
+        end
+    end)
+    test('Spec应用后异常按观察扣量退款，恰好5%余额晚到激活回调不再次收费或失败',function()
+        local s,c,a,t,action,stock,run=setup();c.failAfterPayment=true;run()
+        eq(c.pawn.AttributeSetBase.Shachi.CurrentValue,50);eq(c.asc.calls,2)
+        eq(action.MontageToPlay,stock);eq(s.nextSide,'left');eq(s.pendingCost,nil)
+        local s2,c2,a2,t2,act2,stock2,run2=setup();c2.pawn.AttributeSetBase.Shachi.CurrentValue=5
+        run2();eq(c2.pawn.AttributeSetBase.Shachi.CurrentValue,0);eq(s2:started(a2),true)
+        eq(c2.asc.calls,1);eq(s2.nextSide,'right')
     end)
     return rows,count
 end

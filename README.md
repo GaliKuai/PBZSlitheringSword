@@ -1,6 +1,8 @@
 # 灵蛇软剑 · 势能重制
 
-自制 UE4SS MOD，开发版本 0.2.97-dodge-timeline-order。[设计记录](docs/设计规则.md)
+自制 UE4SS MOD，开发版本 0.2.98-dodge-cost-spec。[设计记录](docs/设计规则.md)
+
+0.2.98修复已接管动画却因5%扣费失败还原原版闪避的问题。0.2.97实机已确认timeline_pre登记、动画资产/本地action和蒙太奇写入检查均经过，随后连续报Shachi delta differs。旧代码把私有GameplayEffect对象传入要求UClass的BP_ApplyGameplayEffectToSelf；现用MakeSpecHandle接收私有Instant效果，在匹配的原生返回钩子内直接消费完整Spec并应用，避免Lua返回表丢失非反射Data。仍验证实际5%扣量，失败恢复动画/退款，不放宽条件。参考MOD已重新静态核对，实际新扣费与闪身画面仍待复测。
 
 0.2.97修复原生时间线早于蓝图激活后置回调时漏替换动画的顺序问题。玩家确认B架势已生效，但两种架势后均播放原版闪避；旧实现须等K2_ActivateAbility回调登记施放，PlayTimeline若已在原函数内部开始就找不到记录。现于已认证本地普通闪避的原生时间线前置登记同代次施放，再替换蒙太奇；后来的激活回调幂等，不重复扣费或推进左右。保留请求结果/实际能力类/登记入口诊断。实际画面与5%费用仍待玩家复测；先静止进入架势再单按Shift／RB，移动仍按既定规则退出B常驻。
 
