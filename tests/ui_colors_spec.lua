@@ -155,6 +155,17 @@ return function(Colors,Hud,cfg,Ink)
             h:update(c,s);eq(h.segments[1].glow.widget.opacity,.5)
             eq(ink.widget.opacity>0,true);eq(h.readyAt,nil)
             c.now=c.now+.31;h:update(c,s);eq(ink.widget.opacity,0)
+            s.blueOffer=function()end;s.mode='red';s.charge=.99
+            s.goldHeld=function()return true end
+            c.now=c.now+.3;h:update(c,s);eq(ink.widget.opacity,0)
+            s.charge=1;h:update(c,s);eq(ink.widget.opacity,0)
+            eq(h.label.text,'松开防御 · 转金')
+            c.now=c.now+.25;h:update(c,s);eq(ink.widget.opacity>0,true)
+            eq(h.segments[1].fill.widget.color.R,live.values.red.R)
+            s.mode='gold';s.goldHeld=function()return false end
+            h:update(c,s);eq(ink.widget.opacity>0,true)
+            c.now=c.now+.31;h:update(c,s);eq(ink.widget.opacity,0)
+            s.charge=0;s.blueOffer=function()return offer end
             s.mode='purple';c.now=20;h:update(c,s)
             c.now=1;h:update(c,s);eq(h.readyAt,1)
             eq(h.shadow.text,h.label.text)

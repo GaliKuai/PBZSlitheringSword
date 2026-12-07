@@ -134,6 +134,7 @@ function M.new(N,cfg,Visibility,Equipment,palette,Ink)
         local blueOffer=s:blueOffer()
         local choice=redOffer or blueOffer
         local ready=choice and s.mode=='purple'
+        local goldReady=s.charge>=1 and s:goldHeld()
         if ready then
             if not self.readyAt or c.now<self.readyAt then self.readyAt=c.now end
         else self.readyAt=nil end
@@ -141,7 +142,7 @@ function M.new(N,cfg,Visibility,Equipment,palette,Ink)
             text=blueOffer and 'B · 剑花如盾\n切刀 · 转蓝' or 'B · 剑花如盾'
         elseif blueOffer then
             text='切刀 · 转蓝'
-        elseif s.charge>=1 and s:goldHeld() then
+        elseif goldReady then
             text='松开防御 · 转金'
         end
         if self.lastLabel~=text then
@@ -153,7 +154,7 @@ function M.new(N,cfg,Visibility,Equipment,palette,Ink)
         local goldGlow=s.mode=='gold' or s.charge>=1
         local glowColor={R=color.R,G=color.G,B=color.B,A=goldGlow and colors.GlowOpacity/100 or 0}
         local fillColor=ready and mix(color,colors.choiceFill,.08*colors.choiceFill.A) or color
-        self.inkEffect:update(c.now,not not ready,colors.choiceGlow.A)
+        self.inkEffect:update(c.now,not not(ready or goldReady),colors.choiceGlow.A)
         local width=(cfg.hudWidth-12)/3
         for i,layers in ipairs(self.segments)do
             local fill=math.max(0,math.min(1,s.energy/100-i+1))

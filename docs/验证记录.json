@@ -4,7 +4,7 @@
   "core": {
     "passed": true,
     "scenarios": 199,
-    "assertions": 3301,
+    "assertions": 3308,
     "config_checks": 6,
     "syntax_count": 26
   },
