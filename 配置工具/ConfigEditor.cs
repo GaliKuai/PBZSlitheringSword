@@ -8,6 +8,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
@@ -84,6 +85,32 @@ internal sealed class ConfigStore {
     internal string ModRoot, PathName, CatalogPath, ModId;
     internal Dictionary<string, object> Data;
     readonly Dictionary<string, byte[]> snapshots = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+    internal Action<string,string> TransactionObserver; // Optional deterministic failure/interleaving seam for self-tests.
+    sealed class WriteLocks : IDisposable {
+        readonly List<Mutex> held=new List<Mutex>();
+        internal WriteLocks(IEnumerable<string> paths) {
+            try {
+                foreach(string path in paths.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(p=>p,StringComparer.OrdinalIgnoreCase)) {
+                    string key=ConfigData.Hash(Encoding.UTF8.GetBytes(path.ToUpperInvariant()));
+                    var mutex=new Mutex(false,"Local\\PBZSlitheringConfig_"+key);
+                    bool acquired=false;
+                    try { try { acquired=mutex.WaitOne(0); } catch(AbandonedMutexException) { acquired=true; } }
+                    catch {mutex.Dispose();throw;}
+                    if(!acquired){mutex.Dispose();throw new IOException("另一个配置窗口正在保存，请稍后重新读取。");}
+                    held.Add(mutex);
+                }
+            } catch {Dispose();throw;}
+        }
+        public void Dispose(){for(int i=held.Count-1;i>=0;i--){held[i].ReleaseMutex();held[i].Dispose();}held.Clear();}
+    }
+    static bool SameBytes(string path,byte[] expected) {
+        byte[] current=File.Exists(path)?File.ReadAllBytes(path):null;
+        return current==null?expected==null:expected!=null&&current.SequenceEqual(expected);
+    }
+    void VerifySnapshots() {
+        foreach(var pair in snapshots)if(!SameBytes(pair.Key,pair.Value))
+            throw new IOException("配置或管理器记录已被其他程序修改。请重新读取后保存。");
+    }
     internal bool Managed { get { return CatalogPath != null; } }
     internal ConfigStore(string root) {
         ModRoot = Path.GetFullPath(root); PathName = Path.Combine(ModRoot, "config.json");
@@ -127,13 +154,12 @@ internal sealed class ConfigStore {
         if (Process.GetProcessesByName("UEModManager").Length > 0) throw new Exception("请先退出 MOD 管理器，再保存配置。");
     }
     internal string Save(Dictionary<string,object> values, Field[] schema, bool checkProcesses) {
+        using(var mutexes=new WriteLocks(snapshots.Keys))return SaveLocked(values,schema,checkProcesses);
+    }
+    string SaveLocked(Dictionary<string,object> values, Field[] schema, bool checkProcesses) {
         if (checkProcesses) CheckProcesses();
         ConfigData.Validate(values, schema);
-        foreach (var pair in snapshots) {
-            byte[] now = File.Exists(pair.Key) ? File.ReadAllBytes(pair.Key) : null;
-            if ((now == null) != (pair.Value == null) || (now != null && !now.SequenceEqual(pair.Value)))
-                throw new Exception("配置或管理器记录已被其他程序修改。请点击“重新读取”后再保存。");
-        }
+        VerifySnapshots();
         byte[] bytes = ConfigData.Encode(values);
         if (bytes.Length > 65536) throw new Exception("保存内容超过 64 KiB。");
         var writes = new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
@@ -150,19 +176,50 @@ internal sealed class ConfigStore {
             foreach (var pair in writes) {
                 string parent = Path.GetDirectoryName(pair.Key);
                 string backupDir = Path.Combine(parent, "config-backups"); Directory.CreateDirectory(backupDir);
-                if (File.Exists(pair.Key)) { string backup = Path.Combine(backupDir, Path.GetFileName(pair.Key) + "." + stamp + ".bak"); File.Copy(pair.Key, backup); backups[pair.Key] = backup; }
+                if (snapshots[pair.Key]!=null)backups[pair.Key]=Path.Combine(backupDir, Path.GetFileName(pair.Key) + "." + stamp + ".bak");
                 string temp = pair.Key + "." + stamp + ".tmp";
                 using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { stream.Write(pair.Value,0,pair.Value.Length); stream.Flush(true); }
                 staged[pair.Key] = temp;
             }
+            if(TransactionObserver!=null)TransactionObserver("staged",null);
+            VerifySnapshots();
             foreach (var pair in writes) {
-                if (File.Exists(pair.Key)) File.Replace(staged[pair.Key], pair.Key, null); else File.Move(staged[pair.Key], pair.Key);
+                if(TransactionObserver!=null)TransactionObserver("beforeCommit",pair.Key);
+                if(!SameBytes(pair.Key,snapshots[pair.Key]))throw new IOException("提交前检测到外部修改，已中止。");
+                // Replace atomically captures the actually displaced bytes. A
+                // writer racing the last check must not disappear unnoticed.
+                if(backups.ContainsKey(pair.Key))File.Replace(staged[pair.Key],pair.Key,backups[pair.Key]);
+                else File.Move(staged[pair.Key],pair.Key);
                 replaced.Add(pair.Key);
+                if(TransactionObserver!=null)TransactionObserver("committed",pair.Key);
+                if(backups.ContainsKey(pair.Key)&&!File.ReadAllBytes(backups[pair.Key]).SequenceEqual(snapshots[pair.Key]))
+                    throw new IOException("原子替换捕获到并发写入，将保留该版本并回滚。");
+                if(!SameBytes(pair.Key,pair.Value))throw new IOException("提交读回冲突，外部修改已保留。");
             }
         } catch (Exception original) {
             var errors = new List<string>();
             foreach (string path in replaced.AsEnumerable().Reverse()) {
-                try { if (backups.ContainsKey(path)) File.Copy(backups[path],path,true); else File.Delete(path); }
+                try {
+                    if(!SameBytes(path,writes[path]))throw new IOException("回滚目标已被第三方修改，保留当前文件："+path);
+                    if(backups.ContainsKey(path)) {
+                        string recovery=path+"."+stamp+".recover";
+                        string displaced=Path.Combine(Path.GetDirectoryName(backups[path]),Path.GetFileName(path)+"."+stamp+".rollback-displaced");
+                        File.Copy(backups[path],recovery);
+                        File.Replace(recovery,path,displaced);
+                        // Preserve all displaced bytes even if a non-cooperating
+                        // editor races this final ownership check.
+                        if(!File.ReadAllBytes(displaced).SequenceEqual(writes[path]))
+                            throw new IOException("回滚期间发现并发版本，已保存在："+displaced);
+                    } else {
+                        string displaced=path+"."+stamp+".rollback-displaced";
+                        File.Move(path,displaced);
+                        if(!File.ReadAllBytes(displaced).SequenceEqual(writes[path])) {
+                            if(!File.Exists(path))File.Move(displaced,path);
+                            throw new IOException("回滚新文件时发现并发版本，已保留。");
+                        }
+                        File.Delete(displaced);
+                    }
+                }
                 catch (Exception e) { errors.Add(e.Message); }
             }
             throw new Exception("保存失败：" + original.Message + (errors.Count == 0 ? "；已恢复本次替换。" : "；部分恢复失败，请使用 config-backups 中的备份：" + String.Join("；",errors)));

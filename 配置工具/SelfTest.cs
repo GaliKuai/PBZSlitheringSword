@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 internal static class SelfTest {
     internal static int Run(string directory){
         Directory.CreateDirectory(directory);var checks=new List<string>();
@@ -53,6 +54,27 @@ internal static class SelfTest {
             rejects(()=>managed.Save(changed,schema,false),"第二目标替换失败触发回滚");
         check(beforeGame.SequenceEqual(File.ReadAllBytes(deployed)) && beforeLibrary.SequenceEqual(File.ReadAllBytes(library))
             && beforeCatalog.SequenceEqual(File.ReadAllBytes(catalogPath)),"多目标失败后恢复配置及清单原字节");
+        managed.Load(schema);
+        byte[] external=ConfigData.Encode(new Dictionary<string,object>{{"goldMultiplier",7m}});
+        managed.TransactionObserver=(phase,path)=>{if(phase=="staged")File.WriteAllBytes(deployed,external);};
+        rejects(()=>managed.Save(changed,schema,false),"暂存期间并发修改阻止提交");
+        check(external.SequenceEqual(File.ReadAllBytes(deployed))&&beforeLibrary.SequenceEqual(File.ReadAllBytes(library)),"并发修改及未提交库均保留");
+        File.WriteAllBytes(deployed,beforeGame);managed.Load(schema);
+        managed.TransactionObserver=(phase,path)=>{
+            if(phase=="committed"&&path==deployed){File.WriteAllBytes(deployed,external);throw new IOException("下一目标故障");}
+        };
+        rejects(()=>managed.Save(changed,schema,false),"提交后外部修改与回滚交错");
+        check(external.SequenceEqual(File.ReadAllBytes(deployed)),"回滚不覆盖第三方当前版本");
+        File.WriteAllBytes(deployed,beforeGame);managed.Load(schema);
+        var competitor=new ConfigStore(managedRoot);competitor.Load(schema);bool competingRejected=false;
+        managed.TransactionObserver=(phase,path)=>{
+            if(phase!="staged")return;
+            var worker=new Thread(()=>{try{competitor.Save(changed,schema,false);}catch(IOException){competingRejected=true;}});
+            worker.Start();worker.Join();
+        };
+        managed.Save(data1,schema,false);managed.TransactionObserver=null;
+        check(competingRejected,"另一配置线程共享目标互斥拒绝并发保存");
+        check(beforeGame.SequenceEqual(File.ReadAllBytes(deployed))&&beforeLibrary.SequenceEqual(File.ReadAllBytes(library)),"互斥测试后同步字节正确");
         item["enabled"]=false;File.WriteAllBytes(catalogPath,ConfigData.Encode(catalog));
         managed.Load(schema);managed.Save(changed,schema,false);
         check(beforeGame.SequenceEqual(File.ReadAllBytes(deployed)) && ConfigData.Number(ConfigData.Read(library)["goldMultiplier"])==6m,
