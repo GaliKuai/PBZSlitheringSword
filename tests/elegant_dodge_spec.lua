@@ -16,6 +16,7 @@ return function(Dodge)
             return o
         end
         local hooks,queue,played,paths={},{},{},{}
+        local skeleton=object('skeleton')
         local root='/PBZCombatAsset/ActorData/Players/Hun/Abilities/'
         local names={'SlitheringSword/GA_Hun_AdvancedDash_SlitheringSword',
             'Common/GA_Hun_AdvancedDash_Continuous_02_Common','Common/GA_Hun_AdvancedDash_Continuous_03_Common'}
@@ -51,7 +52,7 @@ return function(Dodge)
             log=function()end,text=function(v)return v end}
         local tagLib={HasTag=function(_,tags,tag)return tags[tag.TagName]==true end}
         local duplicate={DuplicateObject=function(_,original,owner)
-            return object(original.name,{GetOuter=function()return owner end,GetPlayLength=function()return 1 end,
+            return object(original.name,{GetOuter=function()return owner end,GetPlayLength=function()return original.native and 1.0666667 or 1 end,
                 Notifies=setmetatable({true},{__index={Empty=function(a)a[1]=nil end}})})
         end}
         natives.find=function(path)
@@ -62,6 +63,12 @@ return function(Dodge)
             if path:match(':GetData$') then return function(b)return b.data end end
             if path:match(':HasMatchingTag$') then return function()return false end end
             paths[#paths+1]=path
+            if path:find('Hun_Skin_Skeleton',1,true)then return skeleton end
+            if path:find('Hun_SoftSword_Stance_Dodge_',1,true)then
+                return object('native_'..path:sub(-1),{native=true,Skeleton=c.badSkeleton and object('wrong')or skeleton,
+                    GetClass=function()return object('/Script/Engine.AnimSequence')end,
+                    GetPlayLength=function()return c.badLength and .5 or 1.0666667 end})
+            end
             return object('donor montage',{SlotAnimTracks={{SlotName='DefaultSlot',AnimTrack={AnimSegments={{
                 AnimReference=object(path:sub(-1)),AnimStartTime=0,AnimPlayRate=1,LoopingCount=1}}}}}})
         end
@@ -108,8 +115,18 @@ return function(Dodge)
         local present=dodge:prepareSidestep(c,b.owner)
         eq(type(present),'function');eq(#played,0)
         eq(present(),true);eq(#played,1)
-        c.soft=false;eq(present(),false);eq(#played,1)
-        c.soft=true;c.scope='other';eq(present(),false);eq(#played,1)
+        eq(played[1],'native_L')
+        driver.move.Y=1;eq(dodge:prepareSidestep(c,b.owner)(),true);eq(played[2],'native_R')
+        c.soft=false;eq(present(),false);eq(#played,2)
+        c.soft=true;c.scope='other';eq(present(),false);eq(#played,2)
+    end)
+    test('自动闪身拒绝异骨架或不符长度的原生资源，手动供体保持独立',function()
+        local c,a,b,driver,anim,played,activate,evade,flush,stage,dodge=setup()
+        c.badSkeleton=true;eq(dodge:prepareSidestep(c,b.owner),nil)
+        c.badSkeleton=false;c.badLength=true;eq(dodge:prepareSidestep(c,b.owner),nil)
+        c.badLength=false;anim.autoMode=true
+        eq(dodge:prepareSidestep(c,b.owner)(),true);eq(played[1],'native_L')
+        anim.autoMode=false;activate();evade(true);flush();eq(played[2],'B')
     end)
     return rows,count
 end

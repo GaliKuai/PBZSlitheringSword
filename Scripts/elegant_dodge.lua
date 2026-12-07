@@ -2,6 +2,8 @@ local M={}
 local BASE='/PBZDeflectSystem/Abilities/BP_PlayerDodge_Base.BP_PlayerDodge_Base_C:'
 local ABILITIES='/PBZCombatAsset/ActorData/Players/Hun/Abilities/'
 local DONORS='/PBZCombatAsset/ActorData/Players/Hun/Montage/SlitheringSword/Deflect/'
+local STANCE_DONORS='/HuaShira/Animation/Hero/Hun/SH_Sources/SoftSword/'
+local SKELETON='/HuaShira/Characters/Hero/Hero_Hun/Hun_Skin_Skeleton.Hun_Skin_Skeleton'
 local PERFECT='GameplayEvent.Actor.HitDodge.Target.Perfect'
 local EXCLUDED={
     'Bullet.Tag.Feature.Deflect.RedEye','Bullet.Tag.Feature.Deflect.BlueEye','Bullet.Tag.Feature.Deflect.PowerAttack',
@@ -95,10 +97,23 @@ function M.new(N,onDodgeStarted)
         return true
     end
 
-    local function donor(c,direction)
-        local saved=self.assets[direction]
+    local function donor(c,direction,stanceNative)
+        local key=(stanceNative and 'stance_'or'')..direction
+        local saved=self.assets[key]
         local animation=saved and N.resolve(saved.ref)
         if animation then return animation,saved.length end
+        local original
+        if stanceNative then
+            local stem='Hun_SoftSword_Stance_Dodge_'..(direction=='left'and'L'or'R')
+            local path=STANCE_DONORS..stem..'.'..stem
+            original=N.find(path)or LoadAsset(path)
+            local skeleton=N.find(SKELETON)or LoadAsset(SKELETON)
+            if not N.valid(original)or not N.valid(original:GetClass())
+                or N.path(original:GetClass())~='/Script/Engine.AnimSequence'
+                or not matches(N.object(original.Skeleton),skeleton)then return end
+            local length=original:GetPlayLength()
+            if not finite(length)or math.abs(length-1.0666667)>.002 then return end
+        else
         local stem='AM_Hun_SlitheringSword_DefenceNormal_'..(direction=='left' and 'B' or 'A')
         local path=DONORS..stem..'.'..stem
         local montage=N.find(path) or LoadAsset(path)
@@ -106,8 +121,9 @@ function M.new(N,onDodgeStarted)
         local slot=N.unwrap(montage.SlotAnimTracks[1])
         if N.text(slot.SlotName)~='DefaultSlot' or #slot.AnimTrack.AnimSegments~=1 then return end
         local segment=N.unwrap(slot.AnimTrack.AnimSegments[1])
-        local original=N.object(segment.AnimReference)
+        original=N.object(segment.AnimReference)
         if not N.valid(original) or segment.AnimStartTime~=0 or segment.AnimPlayRate~=1 or segment.LoopingCount~=1 then return end
+        end
         local lib=N.find('/Script/SGameAI.Default__SGameAIFunctionLibrary')
         if not lib then return end
         animation=lib:DuplicateObject(original,c.pawn)
@@ -118,7 +134,8 @@ function M.new(N,onDodgeStarted)
         local length=animation:GetPlayLength()
         if #animation.Notifies~=0 or animation.bEnableRootMotion~=false or animation.bForceRootLock~=true
             or not finite(length) or length<=0 then return end
-        self.assets[direction]={ref=N.ref(animation),length=length}
+        self.assets[key]={ref=N.ref(animation),length=length}
+        if stanceNative then N.log('AUTO SIDESTEP native soft sword animation prepared side='..direction)end
         return animation,length
     end
 
@@ -133,8 +150,8 @@ function M.new(N,onDodgeStarted)
         end
         local anim=N.valid(c.pawn.Mesh)and c.pawn.Mesh:GetAnimInstance()
         if not N.valid(anim)then return end
-        local animation=donor(c,direction)
-        if not animation then return end
+        local animation=donor(c,direction,true)
+        if not animation then return N.log('AUTO SIDESTEP native animation unavailable side='..direction)end
         local actorRef,animRef,assetRef=N.ref(c.pawn),N.ref(anim),N.ref(animation)
         local ownerScope=c.scope
         return function()

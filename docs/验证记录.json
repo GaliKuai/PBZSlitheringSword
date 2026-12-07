@@ -1,10 +1,10 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.84-stance-sidestep",
+  "version": "0.2.85-native-stance-dodge",
   "core": {
     "passed": true,
-    "scenarios": 206,
-    "assertions": 3434,
+    "scenarios": 207,
+    "assertions": 3458,
     "config_checks": 6,
     "syntax_count": 27
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "架势按住防御5%杀气自动闪身仅离线通过，原生模板/保护/扣费/动画及门控互斥待玩家实测",
+  "native_new_boundaries": "原生软剑左右闪身约1.07秒原地预览已接入自动闪避；真实播放、架势恢复、保护和5%扣费待玩家实测",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
