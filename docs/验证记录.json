@@ -1,12 +1,12 @@
 {
   "date": "2026-12-07",
-  "version": "0.2.83-ui-sealed",
+  "version": "0.2.84-stance-sidestep",
   "core": {
     "passed": true,
-    "scenarios": 197,
-    "assertions": 3333,
+    "scenarios": 206,
+    "assertions": 3434,
     "config_checks": 6,
-    "syntax_count": 26
+    "syntax_count": 27
   },
   "gui": {
     "passed": true,
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "本轮移除X/Y位置字段并重建GUI，自检146项通过"
   },
-  "native_new_boundaries": "玩家最终调色值与已选2x3贴图原字节封存；新版撤配置后的实机启动待复核",
+  "native_new_boundaries": "架势按住防御5%杀气自动闪身仅离线通过，原生模板/保护/扣费/动画及门控互斥待玩家实测",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,

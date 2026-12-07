@@ -321,5 +321,17 @@ return function(Stance,Core,cfg)
             eq(lock,1);eq(exits,1)
         end
     end)
+    test('自动闪身准备后原被动与已激活架势格挡门控互斥，退出后恢复',function()
+        local s,core,c,h,passive,a=setup()
+        lock(s,c,h,passive)
+        local enabled,observed=true,0
+        s.autoDefense={shouldYield=function(_,context)eq(context,c);return enabled end,
+            guardYielded=function()observed=observed+1 end}
+        eq(h['Can Activate Ability On Frame'](passive),false)
+        eq(h['Try Get Result Data'](a),false);eq(observed,2)
+        enabled=false
+        eq(h['Can Activate Ability On Frame'](passive),nil)
+        eq(h['Try Get Result Data'](a),nil);eq(observed,2)
+    end)
     return rows,count
 end

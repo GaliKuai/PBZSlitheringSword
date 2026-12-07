@@ -114,6 +114,7 @@ function M.new(N,core,onGuard)
         self.scope=nil
         self.world=nil
         self.rawGuard=false
+        self.guardPressedAt=nil
         core:resetStanceInput() -- a lifecycle reset must not count as a physical release
         self.stance=nil
         self.breakSuspended=false
@@ -160,6 +161,7 @@ function M.new(N,core,onGuard)
         if not owns(c,ability) or not s:trackScope(c) then return end
         local changed=s.rawGuard~=held
         s.rawGuard=held
+        if changed then s.guardPressedAt=held and c.now or nil end
         if onGuard and changed then onGuard(c,held) end
         core:setLB(held)
         if changed and held and s.ready and not core.locked and activeStance() then
@@ -362,6 +364,9 @@ function M.new(N,core,onGuard)
         if not s:watchDodge() then return end
         local c=N.context()
         if not owns(c,N.object(context)) or not canYield(c) then return end
+        if s.autoDefense and s.autoDefense:shouldYield(c)then
+            s.autoDefense:guardYielded(c);return true
+        end
         return dodgeInProgress(c) or defenseAction(c) and freshDodgeInput(c)~=nil
     end
     prioritizeDodge=function(c)

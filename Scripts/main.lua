@@ -1,4 +1,4 @@
--- 0.2.83-ui-sealed
+-- 0.2.84-stance-sidestep
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -21,6 +21,8 @@ end,function(context)
 end)
 local stance=dofile(dir..'stance_lock.lua').new(Native,core,function(c,held) gold:guard(c,held) end)
 local dodge=dofile(dir..'elegant_dodge.lua').new(Native,function(ability)stance:dodgeStarted(ability)end)
+local autoSidestep=dofile(dir..'stance_sidestep.lua').new(Native,core,stance,dodge)
+stance.autoDefense=autoSidestep
 local qteUI=dofile(dir..'pursuit_qte_ui.lua').new(Native,palette)
 local qte=dofile(dir..'pursuit_qte.lua').new(Native,window,qteUI,function(callback)
     if EngineTickAvailable then ExecuteInGameThread(callback,EGameThreadMethod.EngineTick)
@@ -67,6 +69,7 @@ LoopInGameThreadWithDelay(50,function()
     end
     local stanceOK,stanceWhy=pcall(function()
         stance:update(c,not c and not ok and err or nil,red.dance~=nil)
+        autoSidestep:update(c)
     end)
     if not stanceOK and tostring(stanceWhy)~=stanceError then
         stanceError=tostring(stanceWhy)
@@ -110,6 +113,7 @@ LoopInGameThreadWithDelay(1000,function()
             scope=c.scope;attempts=0
         end
         Native.update(c)
+        autoSidestep:install()
         if not stance.ready or not stance.breakHookReady or not stance.dodgeHooksReady then
             local installed,why=pcall(function()stance:install()end)
             if not installed and stanceError~=tostring(why) then
@@ -174,4 +178,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.83-ui-sealed loaded')
+Native.log('0.2.84-stance-sidestep loaded')

@@ -23,10 +23,10 @@ return function(Dodge)
         local anim=object('anim',{current=stock,
             GetCurrentActiveMontage=function(self)return self.current end,
             Montage_GetEffectivePlayRate=function()return 1 end,Montage_GetPosition=function()return .2 end,
-            PlaySlotAnimationAsDynamicMontage=function(_,animation,slot,_,_,rate,loops)
+            PlaySlotAnimationAsDynamicMontage=function(instance,animation,slot,_,_,rate,loops)
                 eq(slot,'DefaultSlot');eq(loops,1);eq(#animation.Notifies,0)
                 eq(animation.bEnableRootMotion,false)
-                eq(rate>2 and rate<3,true)
+                eq(instance.autoMode and rate==1 or rate>2 and rate<3,true)
                 played[#played+1]=animation.name
                 return object('replacement')
             end})
@@ -77,7 +77,7 @@ return function(Dodge)
             for _,callback in ipairs(queue) do callback() end
             queue={}
         end
-        return c,ability,bullet,driver,anim,played,activate,evade,flush,stage
+        return c,ability,bullet,driver,anim,played,activate,evade,flush,stage,dodge
     end
     test('原生完美闪避按方向选择侧身，三段同代次只播放一次',function()
         local c,a,bullet,driver,anim,played,activate,evade,flush,stage=setup()
@@ -101,6 +101,15 @@ return function(Dodge)
         activate();evade(true);c.soft=false;flush();eq(#played,0)
         c.soft=true;activate();evade(true);a.ActivationCount=2;flush();eq(#played,0)
         activate();evade(true);anim.current=nil;flush();eq(#played,0)
+    end)
+    test('自动闪身提前准备私有侧身动画且延迟前重验玩家归属',function()
+        local c,a,b,driver,anim,played,activate,evade,flush,stage,dodge=setup()
+        anim.autoMode=true
+        local present=dodge:prepareSidestep(c,b.owner)
+        eq(type(present),'function');eq(#played,0)
+        eq(present(),true);eq(#played,1)
+        c.soft=false;eq(present(),false);eq(#played,1)
+        c.soft=true;c.scope='other';eq(present(),false);eq(#played,1)
     end)
     return rows,count
 end

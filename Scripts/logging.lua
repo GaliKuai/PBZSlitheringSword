@@ -14,7 +14,7 @@ function M.new(write)
             or message:find('RED input rejected',1,true)
             or message:find('WINDOW pursuit rejected',1,true)
             or message:find('WINDOW pursuit handoff rejected',1,true)
-        if message:match(' loaded$') or failure then
+        if message:match(' loaded$') or message:match('^AUTO SIDESTEP ') or failure then
             write('[PBZSlitheringSword] '..message..'\n')
         end
     end
