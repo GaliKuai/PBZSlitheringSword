@@ -33,7 +33,7 @@ return function(Dodge)
                 end
                 eq(animation.bEnableRootMotion,instance.autoMode==true)
                 eq(animation.bForceRootLock,instance.autoMode~=true)
-                eq(instance.autoMode and rate==1 or rate>2 and rate<3,true)
+                eq(instance.autoMode and rate==.9 or rate>2 and rate<3,true)
                 played[#played+1]=animation.name
                 return object('replacement')
             end})

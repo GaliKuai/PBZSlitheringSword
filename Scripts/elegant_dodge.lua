@@ -185,7 +185,7 @@ function M.new(N,onDodgeStarted)
             if not instance or not asset then return false end
             -- Begin handing weight back to the live stance/locomotion pose
             -- before the truncated dodge clip ends; trigger=0 waits to the end.
-            return N.valid(instance:PlaySlotAnimationAsDynamicMontage(asset,FName('FullBody'),.035,.18,1,1,.18,0))
+            return N.valid(instance:PlaySlotAnimationAsDynamicMontage(asset,FName('FullBody'),.035,.18,.9,1,.18,0))
         end
     end
 
