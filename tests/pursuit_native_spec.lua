@@ -427,5 +427,22 @@ return function(Native,P,cfg)
         n.dispatch(c,t,edge,{serial=44,target=n.ref(t),token={interruptCurrent=true}})
         eq(#calls,2);eq(diagnostic,0)
     end)
+    test('雷霆枪专项接入复用派发与原生回调，时间线实参和结束及更新传入观察器',function()
+        local n,c,t,w,d,calls,ec,h,make,param=setup();local edge=n.profile(c)
+        local events,updates={},0
+        n.trace={begin=function(_,cc,e,target,stage)eq(cc.scope,c.scope);eq(e,edge);events[#events+1]=stage end,
+            event=function(_,cc,stage,a,detail)events[#events+1]=stage..':'..tostring(type(detail)=='function'and detail()or detail)end,
+            update=function(_,cc)eq(cc,c);updates=updates+1 end}
+        n.activate(c,{kind='pursuit',target=n.ref(t)},edge,function()end)
+        local a=make();local timeline={IsValid=function()return true end,GetFullName=function()return 'Timeline ExactTimeline'end}
+        h['/Script/LegoAbility.LegoAbility:PlayTimeline'](param(a),param(timeline),param(1),param(0),param(0))
+        local root='/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C:'
+        h[root..'K2_OnEndAbility'](param(a),param(false));n.update(c)
+        local joined=table.concat(events,'|')
+        eq(joined:find('play_exact_before:offset=0',1,true)~=nil,true)
+        eq(joined:find('timeline:timeline=ExactTimeline rate=1 sync=0 offset=0',1,true)~=nil,true)
+        eq(joined:find('end:cancelled=false',1,true)~=nil,true)
+        eq(updates,1);eq(#calls,1);eq(calls[1].start,0);eq(n.pursuit.pending,nil)
+    end)
     return results,count
 end

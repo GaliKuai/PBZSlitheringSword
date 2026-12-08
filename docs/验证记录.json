@@ -1,12 +1,12 @@
 {
   "date": "2026-12-08",
-  "version": "0.2.109-debug-cleanup",
+  "version": "0.2.110-thunderspear-trace",
   "core": {
     "passed": true,
-    "scenarios": 248,
-    "assertions": 5287,
+    "scenarios": 255,
+    "assertions": 5335,
     "config_checks": 6,
-    "syntax_count": 29
+    "syntax_count": 30
   },
   "gui": {
     "passed": true,
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "沿用0.2.102已构建且152自检通过的GUI，本轮未重建或重跑GUI"
   },
-  "native_new_boundaries": "玩家已验收0.2.108普通完闪姿态衔接；0.2.109撤下临时诊断与预览，正式回归通过，未再次启动游戏或扩大验收范围。",
+  "native_new_boundaries": "雷霆枪专项只读详细日志，实际字段/回调与停顿待玩家复现；未修复或更改追击动作与偏移",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
@@ -81,5 +81,14 @@
     ],
     "temporary_success_logs_removed": true,
     "errors_preserved": true
+  },
+  "pursuit_trace": {
+    "max_attempts": 6,
+    "seconds": 8,
+    "samples": 80,
+    "events": 32,
+    "new_hooks": 0,
+    "new_scans": 0,
+    "live_verified": false
   }
 }

@@ -252,16 +252,21 @@ function M.new(cfg,PursuitModule)
         end
     end
     function N.dispatch(c,target,edge,r)
+        if N.trace then N.trace:begin(c,edge,target,'dispatch');N.trace:event(c,'dispatch_begin')end
         local ec,data=dispatchInputs(c,target,edge)
         if r.token and r.token.interruptCurrent then
+            if N.trace then N.trace:event(c,'interrupt_before')end
             interruptCurrent(c,ec,r)
+            if N.trace then N.trace:event(c,'interrupt_after')end
             ec,data=dispatchInputs(c,target,edge)
         else assert(not N.executionBusy(c),'another execution is active') end
         r.component=N.ref(ec);r.spiritBefore=c.pawn.AttributeSetBase.SpiritShadow.CurrentValue
         -- This primitive takes a concrete target; it does not consult the old
         -- health/red-light window or the player's currently selected enemy.
         N.completedPair=nil -- A new native request supersedes the previous completion.
+        if N.trace then N.trace:event(c,'play_exact_before',nil,'offset=0 serial='..tostring(r.serial))end
         ec:PlayExactExecution(data,target,0)
+        if N.trace then N.trace:event(c,'play_exact_after')end
         local after=c.pawn.AttributeSetBase.SpiritShadow.CurrentValue
         local observed=ec.CurrentExecutionInfo
         local captured,why=pcall(function()
@@ -311,13 +316,15 @@ function M.new(cfg,PursuitModule)
         local value=a['Execution Info']
         return {target=N.object(value.Target),executor=N.object(value.Executor),isTarget=value.IsTarget==true,activation=a.ActivationCount}
     end
-    local function abilityEvent(event,context,cancelled)
-        local r=pursuit.pending;if not r then return end
+    local function abilityEvent(event,context,cancelled,detail)
+        local r=pursuit.pending;if not r and not(N.trace and N.trace.active)then return end
         local ok,err=pcall(function()
             local a=N.unwrap(context)
             if not N.valid(a)then return end
-            if not N.sameRef(r.edge.execution,a:GetClass())then return end
+            if r and not N.sameRef(r.edge.execution,a:GetClass())then return end
             local c=N.context();if not c then return end
+            if N.trace then N.trace:event(c,event,a,detail or('cancelled='..tostring(N.unwrap(cancelled))))end
+            if not r then return end
             if event=='end'then
                 pursuit:ended(c,a,{activation=a.ActivationCount},N.unwrap(cancelled)==true)
             else
@@ -368,7 +375,12 @@ function M.new(cfg,PursuitModule)
         local timelinePath='/Script/LegoAbility.LegoAbility:PlayTimeline'
         if not N.hooks[timelinePath]and N.find(timelinePath)then
             assert((N.find(timelinePath):GetFunctionFlags()&0x400)~=0,'PlayTimeline native ABI changed')
-            local pre=function(context)abilityEvent('timeline',context)end
+            local pre=function(context,timeline,rate,sync,start)
+                abilityEvent('timeline',context,nil,function()
+                    return 'timeline='..tostring(N.path(N.unwrap(timeline)))..' rate='..tostring(N.unwrap(rate))
+                        ..' sync='..tostring(N.unwrap(sync))..' offset='..tostring(N.unwrap(start))
+                end)
+            end
             local post=function()end
             N.callbacks[#N.callbacks+1]=pre;N.callbacks[#N.callbacks+1]=post
             RegisterHook(timelinePath,pre,post);N.hooks[timelinePath]=true
@@ -386,6 +398,7 @@ function M.new(cfg,PursuitModule)
         return pursuit:request(c,token,edge,done)
     end
     function N.update(c)
+        if N.trace then N.trace:update(c)end
         if N.completedPair and (not c or not c.alive or c.scope~=N.completedPair.scope or c.now<N.completedPair.endedAt)then N.completedPair=nil end
         pursuit:update(c)
     end
