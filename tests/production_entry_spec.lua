@@ -32,6 +32,8 @@ return function(source,Logging,Recovery)
         EngineTickAvailable=false,
     },{__index=_G})
     assert(load(source,'@fixture/Scripts/main.lua','t',env))()
+    local version=assert(source:match('^%-%- ([^\r\n]+)'))
+    eq(output[1]:find(version..' loaded',1,true)~=nil,true)
     eq(createdArgs.dodge_tuning[1]:match('ProjectPBZ/Content/Paks/~mods/PBZSlitheringDodge.txt$')~=nil,true)
     eq(createdArgs.dodge_tuning[2],objects.pursuit_native.log)
     eq(createdArgs.pursuit_trace[1],objects.pursuit_native)

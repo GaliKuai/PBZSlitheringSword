@@ -1,10 +1,10 @@
 {
   "date": "2026-12-08",
-  "version": "0.2.110-thunderspear-trace",
+  "version": "0.2.111-thunderspear-start",
   "core": {
     "passed": true,
-    "scenarios": 255,
-    "assertions": 5335,
+    "scenarios": 258,
+    "assertions": 5381,
     "config_checks": 6,
     "syntax_count": 30
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "沿用0.2.102已构建且152自检通过的GUI，本轮未重建或重跑GUI"
   },
-  "native_new_boundaries": "雷霆枪专项只读详细日志，实际字段/回调与停顿待玩家复现；未修复或更改追击动作与偏移",
+  "native_new_boundaries": "0.2.110实机确认主动画前原地空档；0.2.111仅雷霆枪起点对齐1.2160954，离线通过，非零起点轨道与命中待实机",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
@@ -90,5 +90,13 @@
     "new_hooks": 0,
     "new_scans": 0,
     "live_verified": false
+  },
+  "thunderspear_start": {
+    "previous": 0,
+    "current": 1.2160954,
+    "class_source_type_guard": true,
+    "baseline_idle_live_verified": true,
+    "new_seek_live_verified": false,
+    "other_weapon_start_unchanged": true
   }
 }

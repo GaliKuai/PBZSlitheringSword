@@ -3,6 +3,12 @@
 local M={}
 local EXECUTION_CLASS='/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C'
 local ROOT=EXECUTION_CLASS..':'
+local THUNDER_CLASS='/PBZCombatAsset/ActorData/Players/Hun/Abilities/ShachiAbility/ThunderSpear/GA_ThunderSpear_Execution.GA_ThunderSpear_Execution_C'
+local THUNDER_CONFIG='/PBZCombatAsset/ActorData/Players/Hun/ShaqiWeapon/ThunderSpear/Weapon_ThunderSpear.Weapon_ThunderSpear'
+-- Current native ExecutionTimeline row 9 begins this montage at 1.2160954.
+-- Live trace confirmed a zero-offset request idles without a montage until
+-- that row. Keep the native timeline and all animation-local times intact.
+local THUNDER_START=1.2160954
 function M.new(cfg,PursuitModule)
     local dir=debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])')
     local N={callbacks={},hooks={},profiles={},diagnostics={},equipmentEvents={}}
@@ -254,6 +260,13 @@ function M.new(cfg,PursuitModule)
     function N.dispatch(c,target,edge,r)
         if N.trace then N.trace:begin(c,edge,target,'dispatch');N.trace:event(c,'dispatch_begin')end
         local ec,data=dispatchInputs(c,target,edge)
+        local start=0
+        if N.path(data.ExecutionAbility)==THUNDER_CLASS then
+            assert(N.path(data.SourceObject)==THUNDER_CONFIG
+                and edge.type=='Execution.Type.Combat.ShachiWeapon.ThunderSpear'
+                and not N.valid(data.ExecutedAbility),'Thunder Spear pursuit profile differs')
+            start=THUNDER_START
+        end
         if r.token and r.token.interruptCurrent then
             if N.trace then N.trace:event(c,'interrupt_before')end
             interruptCurrent(c,ec,r)
@@ -264,8 +277,8 @@ function M.new(cfg,PursuitModule)
         -- This primitive takes a concrete target; it does not consult the old
         -- health/red-light window or the player's currently selected enemy.
         N.completedPair=nil -- A new native request supersedes the previous completion.
-        if N.trace then N.trace:event(c,'play_exact_before',nil,'offset=0 serial='..tostring(r.serial))end
-        ec:PlayExactExecution(data,target,0)
+        if N.trace then N.trace:event(c,'play_exact_before',nil,'offset='..tostring(start)..' serial='..tostring(r.serial))end
+        ec:PlayExactExecution(data,target,start)
         if N.trace then N.trace:event(c,'play_exact_after')end
         local after=c.pawn.AttributeSetBase.SpiritShadow.CurrentValue
         local observed=ec.CurrentExecutionInfo

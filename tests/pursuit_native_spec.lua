@@ -444,5 +444,37 @@ return function(Native,P,cfg)
         eq(joined:find('end:cancelled=false',1,true)~=nil,true)
         eq(updates,1);eq(#calls,1);eq(calls[1].start,0);eq(n.pursuit.pending,nil)
     end)
+    local function thunderSetup()
+        local n,c,t,w,d,calls,ec,h,make,param,asc,world,weapons,back=setup()
+        local cls=w.ExecutionAnims[1].ExecutionAbility
+        cls.GetFullName=function()return 'Class /PBZCombatAsset/ActorData/Players/Hun/Abilities/ShachiAbility/ThunderSpear/GA_ThunderSpear_Execution.GA_ThunderSpear_Execution_C'end
+        w.GetFullName=function()return 'Config /PBZCombatAsset/ActorData/Players/Hun/ShaqiWeapon/ThunderSpear/Weapon_ThunderSpear.Weapon_ThunderSpear'end
+        w.ExecutionAnims[1].ExecutionType.TagName=FName('Execution.Type.Combat.ShachiWeapon.ThunderSpear')
+        back.ShaqiWeapons[1]='ThunderSpear'
+        return n,c,t,w,calls,ec,h,make,param
+    end
+    test('雷霆枪指定追击从已核对主动画起点发起，保留同目标来源及原生确认',function()
+        local n,c,t,w,calls,ec,h,make,param=thunderSetup();local edge,known=n.profile(c);eq(known,true)
+        local events={}
+        eq(n.activate(c,{kind='pursuit',target=n.ref(t)},edge,function(v)events[#events+1]=v end),'pending')
+        eq(#calls,1);eq(calls[1].start,1.2160954);eq(calls[1].target,t);eq(calls[1].data.SourceObject,w)
+        eq(#events,0);eq(c.pawn.AttributeSetBase.SpiritShadow.CurrentValue,8)
+        local a=make();h['/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C:K2_ActivateAbility'](param(a))
+        eq(events[1],'started')
+    end)
+    test('雷霆枪偏移只允许已核对配置类型与无受方组合，异常不取消当前动作',function()
+        for _,kind in ipairs({'source','type','executed'})do
+            local n,c,t,w,calls=thunderSetup()
+            if kind=='source'then w.GetFullName=function()return 'Config another weapon'end end
+            if kind=='type'then w.ExecutionAnims[1].ExecutionType.TagName=FName('Execution.Type.Combat.ShachiWeapon.Other')end
+            if kind=='executed'then w.ExecutionAnims[1].ExecutedAbility=w end
+            local edge=n.profile(c);local cancelled=0
+            c.asc.LocalAnimMontageInfo={AnimatingAbility={}}
+            n.forceCancelAction=function()cancelled=cancelled+1;return true end
+            local reason
+            eq(n.activate(c,{kind='pursuit',target=n.ref(t),interruptCurrent=true},edge,function(_,_,v)reason=v end),false)
+            eq(#calls,0);eq(cancelled,0);eq(type(reason),'string')
+        end
+    end)
     return results,count
 end
