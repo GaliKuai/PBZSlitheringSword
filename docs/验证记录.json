@@ -1,12 +1,12 @@
 {
   "date": "2026-12-08",
-  "version": "0.2.113-passive-attack-speed",
+  "version": "0.2.114-ultimate-choice",
   "core": {
     "passed": true,
-    "scenarios": 259,
-    "assertions": 5427,
+    "scenarios": 269,
+    "assertions": 5507,
     "config_checks": 6,
-    "syntax_count": 29
+    "syntax_count": 30
   },
   "gui": {
     "passed": true,
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "沿用0.2.102已构建且152自检通过的GUI，本轮未重建或重跑GUI"
   },
-  "native_new_boundaries": "新增势能>100被动攻速×1.2，与转红乘算1.8；离线适配边界通过，未安装或实机",
+  "native_new_boundaries": "被动攻速、独立处决恢复和LT紫色转色选择均离线通过，实际新原生回调与输入、速率仍待用户实机",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
@@ -103,6 +103,24 @@
     "default_combined": 1.8,
     "new_hooks": 0,
     "new_scans": 0,
+    "live_verified": false
+  },
+  "ultimate_choice": {
+    "resource": "purple300",
+    "red_blue_choice": true,
+    "during_native_ability": true,
+    "after_end_seconds": 1,
+    "b_cancels_to_red": true,
+    "switch_cancels_to_blue": true,
+    "scans": 0,
+    "activation_hook": "GA_Hun_SlitheringSword_C_C:K2_ActivateAbility",
+    "live_verified": false
+  },
+  "execution_reward": {
+    "simple_timeline_coverage": true,
+    "paired_timeline_fallback": true,
+    "per_activation_deduplication": true,
+    "default_gain": 50,
     "live_verified": false
   }
 }

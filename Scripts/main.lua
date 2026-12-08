@@ -1,5 +1,5 @@
--- 0.2.113-passive-attack-speed
-local VERSION='0.2.113-passive-attack-speed'
+-- 0.2.114-ultimate-choice
+local VERSION='0.2.114-ultimate-choice'
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -11,6 +11,8 @@ local Bridge=dofile(dir..'bridge.lua')
 local protection=dofile(dir..'pursuit_protection.lua').new(Native,dofile(dir..'spec_bridge.lua'))
 local red=dofile(dir..'red.lua').new(Native,protection,playCue)
 local window=dofile(dir..'counter_window.lua').new(Native,Core,Bridge,cfg,protection,core,red)
+local ultimate=dofile(dir..'ultimate_choice.lua').new(Native,core,window,playCue)
+red.ultimate=ultimate;window.ultimate=ultimate
 local blue=dofile(dir..'blue.lua').new(Native,window)
 local Equipment=dofile(dir..'hud_equipment.lua')
 local gold=dofile(dir..'gold.lua').new(Native,core,window,blue,Equipment,playCue)
@@ -66,6 +68,7 @@ LoopInGameThreadWithDelay(50,function()
         c=Native.context()
         gold:update(c)
         protection:update(c)
+        ultimate:update(c)
         if window.armed then window:update(c)end
         red:update(c,window)
         Native.update(c)
@@ -136,7 +139,7 @@ LoopInGameThreadWithDelay(1000,function()
             if not momentum.ready then momentum:install() end
             momentum:syncPassive(c)
         end)
-        if not red.ready or not red.executionReady then
+        if not red.ready or not red.executionReady or not red.ultimateReady then
             local redOK,redWhy=pcall(function()red:install(window,core)end)
             if not redOK and redWhy~=red.installError then
                 red.installError=redWhy

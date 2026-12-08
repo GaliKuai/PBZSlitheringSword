@@ -1,0 +1,105 @@
+return function(U,Core,W,B,cfg)
+    local rows,count={},0
+    local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
+    local function test(name,fn)local ok,why=pcall(fn);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(why)or nil}end
+    local function setup()
+        local c={now=1,scope='local',alive=true,pawn={valid=true},world={valid=true}}
+        local state=Core.new(cfg);state:reset('test',c.scope);state:advance(c.now)
+        local inputDown,paused,cancels,cues=false,false,0,0
+        local a={valid=true,ActivationCount=1,bIsActive=true,
+            GetClass=function()return {valid=true,path=U.class}end,GetAvatarActorFromActorInfo=function()return c.pawn end}
+        local timeline={valid=true,GetFName=function()return {ToString=function()return 'Main'end}end}
+        local s,window
+        local nextConfig={valid=true,path='OtherWeapon'}
+        local weapons={valid=true,index=0,cooldown=0,next=1,
+            GetCurrentChangeWeaponCooldown=function(self)return self.cooldown end,
+            GetCurrentWeaponIndex=function(self)return self.index end,GetNextWeaponIndex=function(self)return self.next end,
+            GetSlotWeapons=function()return 2 end,GetSlotWeapon=function(self,tag,index,data)data.WeaponConfig=nextConfig;return self.present~=false end,
+            SetCurrentWeapon=function(self,tag,index)
+                local offer=window:offerBlueSwitch(c);self.index=index
+                if offer then return window:commitBlueSwitch(c,state,offer,'OtherWeapon')end
+                return false
+            end}
+        function c.pawn:GetComponentByClass()return weapons end
+        local n={valid=function(o)return type(o)=='table'and o.valid==true end,
+            path=function(o)return o.path end,object=function(o)return o end,ref=function(o)return o end,
+            resolve=function(o)return o and o.valid and o or nil end,sameRef=function(r,o)return r==o end,
+            softSword=function()return weapons.index==0 end,log=function()end,restore=function()end,
+            find=function(path)
+                if path=='/Script/Engine.Default__GameplayStatics'then return {valid=true,IsGamePaused=function()return paused end}end
+                if path=='/Script/SGameInputSystem.Default__SGameInputUtils'then return {valid=true,GetSGameInputComponent=function()
+                    return {valid=true,IsHolding=function()return inputDown end}end}end
+                return {valid=true,path=path}
+            end}
+        n.forceCancelAction=function()
+            cancels=cancels+1
+            if a.refuse then return false end
+            a.bIsActive=false;s:ended(c,a);return true
+        end
+        local red={ready=true,clear=function()end,activate=function(_,context,live,token,done)
+            eq(a.bIsActive,false);done('started',true);return 'pending'end}
+        window=W.new(n,Core,B,cfg,{},state,red);window.blueReady=true
+        s=U.new(n,state,window,function()cues=cues+1 end);window.ultimate=s
+        FName=function(v)return v end
+        return s,c,state,a,timeline,window,weapons,
+            function(down,pause)inputDown=down;paused=pause==true end,
+            function()return cancels,cues end
+    end
+    test('LT实际成功时间线补满紫色并开放同一红蓝选择，长绝技不被一秒窗口过期',function()
+        local s,c,state,a,tl,w,weapon,input,stats=setup()
+        s:begin(c,a,tl);eq(state.energy,300);eq(state.mode,'purple');eq(state.window.ultimateHeld,true)
+        local offer=state.window;eq(state:redOffer(c.now),offer.redChoice);eq(state:blueOffer(),offer.blueChoice)
+        c.now=15;state:advance(c.now);s:update(c)
+        eq(state.window,offer);eq(state.energy,300);eq(state:redOffer(c.now),offer.redChoice)
+        eq(state:requestChoice('pursuit',true),nil)
+        s:begin(c,a,tl);local cancels,cues=stats();eq(cues,1);eq(cancels,0)
+    end)
+    test('绝技结束后从真实结束时刻精确保留一秒选择，不按原技能起手时间计算',function()
+        local s,c,state,a,tl=setup();s:begin(c,a,tl)
+        c.now=8;a.bIsActive=false;s:ended(c,a)
+        eq(state.window.untilTime,9);eq(state.window.ultimateHeld,false)
+        c.now=8.999;s:update(c);eq(state:redOffer(c.now)~=nil,true)
+        c.now=9;s:update(c);eq(state.window,nil);eq(s.active,nil);eq(state.energy,300)
+    end)
+    test('B选择先打断同一绝技再发起剑舞，确认起手后转红，迟到结束不覆盖新颜色',function()
+        local s,c,state,a,tl,w,weapon,input,stats=setup();s:begin(c,a,tl)
+        local offer=state.window
+        eq(w:chooseRed(c,offer.redChoice,'B'),true)
+        eq(a.bIsActive,false);eq(state.mode,'red_dance');eq(state.energy,300)
+        s:ended(c,a);s:update(c);eq(state.mode,'red_dance');eq(state.window,nil);eq(s.active,nil)
+        s:begin(c,a,tl);eq(s.active,nil)
+        local cancels=stats();eq(cancels,1)
+    end)
+    test('切刀按键上升沿打断绝技并走原生切刀确认转蓝，长按不重复切换',function()
+        local s,c,state,a,tl,w,weapon,input,stats=setup();s:begin(c,a,tl)
+        input(true);c.now=1.1;s:update(c)
+        eq(a.bIsActive,false);eq(weapon.index,1);eq(state.mode,'blue_pending');eq(state.energy,300)
+        s:update(c);eq(state.mode,'blue_pending');eq(weapon.index,1);local cancels=stats();eq(cancels,1)
+    end)
+    test('预先按住切刀不算新输入，暂停和冷却不取消绝技',function()
+        local s,c,state,a,tl,w,weapon,input,stats=setup();input(true);s:begin(c,a,tl);s:update(c)
+        eq(a.bIsActive,true);eq(weapon.index,0)
+        input(false);s:update(c);input(true,true);s:update(c);eq(a.bIsActive,true)
+        input(false);s:update(c);weapon.cooldown=1;input(true);s:update(c);eq(a.bIsActive,true)
+        local cancels=stats();eq(cancels,0)
+    end)
+    test('绝技取消拒绝时不释放剑舞也不切刀，保留原选择和势能',function()
+        local s,c,state,a,tl,w,weapon,input=setup();s:begin(c,a,tl);a.refuse=true
+        eq(w:chooseRed(c,state.window.redChoice,'B'),false);eq(state.mode,'purple');eq(state.energy,300)
+        input(true);s:update(c);eq(weapon.index,0);eq(a.bIsActive,true);eq(state.window.ultimateHeld,true)
+    end)
+    test('失败时间线外来角色旧代次不授权满条，死亡换世界和换代次撤销旧选择',function()
+        for _,kind in ipairs({'failed','foreign','death','world','activation'})do
+            local s,c,state,a,tl=setup()
+            if kind=='failed'then tl.GetFName=function()return {ToString=function()return 'Failed'end}end end
+            if kind=='foreign'then a.GetAvatarActorFromActorInfo=function()return {}end end
+            s:begin(c,a,tl)
+            if kind=='failed'or kind=='foreign'then eq(state.energy,0);eq(s.active,nil)
+            else
+                if kind=='death'then c.alive=false elseif kind=='world'then c.scope='other'else a.ActivationCount=2 end
+                s:update(c);eq(s.active,nil);eq(state.window,nil)
+            end
+        end
+    end)
+    return rows,count
+end

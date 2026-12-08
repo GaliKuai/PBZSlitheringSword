@@ -438,5 +438,15 @@ return function(Core,Red,Bridge,cfg,Protection)
         attack.IsA=function()return false end
         hooks[TIMELINE](attack,timeline);eq(state.energy,170)
     end)
+    test('LT精确激活与既有结束Hook实际接线，不从失败时间线猜测成功',function()
+        local c,state,_,hooks,_,attack,phase,task,red,window=setup()
+        local starts,ends=0,0
+        red.ultimate={active=true,begin=function(_,ctx,a,timeline)eq(ctx,c);eq(a,attack);eq(timeline,task.Timeline);starts=starts+1 end,
+            ended=function(_,ctx,a)eq(ctx,c);eq(a,attack);ends=ends+1 end}
+        red:install(window,state);eq(red.ultimateReady,true)
+        hooks[path('C')..':K2_ActivateAbility'](attack);eq(starts,1)
+        hooks['/MagCombatAbilities/Abilities/BP_ActionAbilityBase.BP_ActionAbilityBase_C:K2_OnEndAbility'](attack,false)
+        eq(ends,1)
+    end)
     return rows,count
 end

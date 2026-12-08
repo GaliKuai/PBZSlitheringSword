@@ -15,6 +15,7 @@ local SHACHI_EXEC=ATTACK_ROOT..'PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponEx
 local SIMPLE='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/ExE/GA_SimpleExecution_SlitheringSword.GA_SimpleExecution_SlitheringSword_C'
 local SIMPLE_TIMELINES={SlitheringSwordSingle_1=true,SlitheringSwordSingle_2=true,
     SlitheringSwordMulti_1=true,SlitheringSwordMulti_2=true,SlitheringSwordFrontBack_1=true,SlitheringSword360_1=true}
+local ULTIMATE=move('C')
 local TIMELINE='/Script/LegoAbility.LegoAbility:PlayTimeline'
 local ATTACK_PHASE='/MagCombatAbilities/Actions/GAAction_ActionPhase.GAAction_ActionPhase_C:Received_ActionBegin'
 local SWITCH=move('SWT')
@@ -442,6 +443,7 @@ function M.new(N,protection,playFilledSegments)
             observeAttack(c,state,ability,timeline)
         end)
         local function ended(context,cancelled)
+            if self.ultimate and self.ultimate.active then self.ultimate:ended(N.context(),N.object(context))end
             local entry=self.dance
             if not entry or not entry.ability then return end
             local ability=N.object(context)
@@ -456,6 +458,14 @@ function M.new(N,protection,playFilledSegments)
         end
         local endHeavy=hook(HEAVY..':K2_OnEndAbility',false,ended)
         local endAction=hook(ACTION..':K2_OnEndAbility',false,ended)
+        if self.ultimate then
+            self.ultimateReady=hook(ULTIMATE..':K2_ActivateAbility',false,function(context)
+                local a=N.object(context);local c=N.context()
+                if not owner(c,a)or not a.bIsActive then return end
+                local task=a:GetPlayTimelineTask()
+                if N.valid(task)then self.ultimate:begin(c,a,N.object(task.Timeline))end
+            end)
+        end
         local function cost(context)
             if s.readingCost then return end
             local state=window.core

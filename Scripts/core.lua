@@ -97,7 +97,7 @@ function M.new(config)
         local offer=w and w.redChoice or self.counter and self.counter.redChoice
         if self.mode=='purple' and offer and not (w and w.buffered)
             and not self.selection and self.energy>=M.CAPACITY and now>=offer.showAt
-            and (not offer.untilTime or now<offer.untilTime) then
+            and (w and w.ultimateHeld or not offer.untilTime or now<offer.untilTime) then
             return offer
         end
     end
@@ -107,7 +107,7 @@ function M.new(config)
         local redOffer=w and w.redChoice or active and active.redChoice
         if self.mode~='purple' or self.energy<M.CAPACITY or self.selection or self.pursuitPayment
             or redOffer and redOffer.input then return end
-        if w and w.blueChoice and self.now<w.untilTime and self.now<w.blueChoice.untilTime then return w.blueChoice end
+        if w and w.blueChoice and (w.ultimateHeld or self.now<w.untilTime and self.now<w.blueChoice.untilTime)then return w.blueChoice end
         return active and active.blueChoice
     end
     function s:confirmBlueSwitch(offer,weapon)
@@ -124,8 +124,9 @@ function M.new(config)
     -- without extending the original deadline.
     function s:requestChoice(kind,targetValid,weapon)
         local w=self.window
-        if not w or self.selection or self.now>=w.untilTime then return end
+        if not w or self.selection or not w.ultimateHeld and self.now>=w.untilTime then return end
         if kind~='pursuit'and kind~='red'and kind~='blue'then return end
+        if w.ultimateChoice and kind=='pursuit'then return end
         if w.redOnly and kind~='red' then return end
         if kind~='pursuit'and(w.tier~=3 or self.energy<300)then return end
         if kind=='pursuit'and not targetValid then
@@ -280,7 +281,7 @@ function M.new(config)
         local dt=now-self.now
         local charging=self:canChargeGold() and self:goldHeld()
         self.now=now
-        if self.window and now>=self.window.untilTime and not self.selection then
+        if self.window and not self.window.ultimateHeld and now>=self.window.untilTime and not self.selection then
             self:settlePursuitPayment(self.window,false)
             self.window=nil
         end

@@ -61,6 +61,7 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
             return true
         end
         offer.input=nil
+        if self.ultimate and not self.ultimate:interrupt(c,offer)then return false end
         N.log('RED input received source='..source)
         red.lastActivationFailure=nil
         local accepted=self.bridge:choice(c,'red')
@@ -81,7 +82,9 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
     end
     function s:offerBlueSwitch(c)
         if not self.blueReady or not self:touch(c) then return end
-        return self.core:blueOffer()
+        local offer=self.core:blueOffer()
+        if offer and self.ultimate and not self.ultimate:interrupt(c,offer)then return end
+        return offer
     end
     function s:commitBlueSwitch(c,state,offer,weapon)
         if self.core~=state or not c or not c.alive or c.scope~=self.scope then return false end
