@@ -23,6 +23,9 @@ return function(NativeDodge)
             sameRef=function(x,y)return x==y end,object=function(x)return x end,unwrap=function(x)return type(x)=='table'and x.param and x.value or x end,
             path=function(x)return x.name end,text=function(x)return x end,log=function(x)logs[#logs+1]=x end}
         n.find=function(path)
+            if options.traceHookUnavailable and path:match(':OnEvadeDamage$')then
+                return o('native changed event',{GetFunctionFlags=function()return 0x400 end})
+            end
             assert(not path:find('MakeSpecHandle',1,true)and not path:find('GE_Cost_',1,true),'cost API must be removed')
             if path=='/Script/GameplayAbilities.Default__AbilitySystemBlueprintLibrary'then
                 return {GetActiveGameplayEffectTotalDuration=function(_,h)return c.effectDuration or .15 end,
@@ -58,7 +61,7 @@ return function(NativeDodge)
         local tuning=options.liveTiming and{snapshot=function()
             return {slow=c.liveSlow or .7,blendOut=c.liveBlend or .18/.7}
         end}
-        local s=NativeDodge.new(n,stance,dodge,tuning);eq(s:install(),true);s:update(c)
+        local s=NativeDodge.new(n,stance,dodge,tuning,options.trace);eq(s:install(),true);s:update(c)
         local function run(value,ability,timeline)
             local rate={param=true,value=value or 1,set=function(self,v)self.value=v end}
             hooks.PlayTimeline[1](ability or a,timeline or t,rate);c.rate=rate.value
@@ -66,6 +69,26 @@ return function(NativeDodge)
         local function finish()hooks.K2_OnEndAbility[1](a);a.bIsActive=false end
         return s,c,a,t,action,stock,run,finish,created,logs,nil,hooks
     end
+    test('定点完闪观察参数按蓝图ABI解包，观察失败不撤销闪身或改变判定',function()
+        local seen={}
+        local trace={reset=function()end,update=function()end,presented=function(_,c,r)seen.r=r end,
+            ended=function(_,c,a,g)seen.ending=g end,
+            evaded=function(_,c,a,perfect)seen.perfect=perfect;if seen.fail then error('observer rejected')end end}
+        local s,c,a,t,action,stock,run,finish,created,logs,_,hooks=setup({trace=trace})
+        eq(s.traceReady,true);run();eq(seen.r,s.cast)
+        hooks.OnEvadeDamage[1](a,nil,nil,{param=true,value=true});eq(seen.perfect,true)
+        seen.fail=true;hooks.OnEvadeDamage[1](a,nil,nil,false)
+        eq(seen.perfect,false);eq(s.cast.failed,nil);eq(action.MontageToPlay.name,'private left')
+        eq(math.abs(a['Invulnerable Duration']-.25/.7)<.000001,true)
+        finish();eq(seen.ending,1);eq(action.MontageToPlay,stock)
+    end)
+    test('诊断入口缺失最多五次尝试，不阻止原有闪身就绪和播放',function()
+        local trace={reset=function()end,update=function()end,presented=function()end,ended=function()end}
+        local s,c,a,t,action,stock,run=setup({trace=trace,traceHookUnavailable=true})
+        for i=1,10 do eq(s:install(),true)end
+        eq(s.traceAttempts,5);eq(s.traceReady,nil);eq(s.ready,true)
+        run();eq(action.MontageToPlay.name,'private left');eq(c.rate,.7)
+    end)
     test('热调速冻结本次动画与判定，下一次使用新速度，过期预加载不复用',function()
         for _,speed in ipairs({.35,1.4})do
             local s,c,a,t,action,stock,run,finish,created,logs,_,hooks=setup({liveTiming=true})

@@ -26,7 +26,7 @@ end
 local STOCK={Backward='AM_Hun_Tang_Dodge_B',Forward='AM_Hun_Tang_Dash_F',Leftward='AM_Hun_Tang_Dodge_L',
     Rightward='AM_Hun_Tang_Dodge_R',NonRot='Hun_Tang_Dash_BS_Montage',Roll_B='AM_Hun_Tang_Roll_B',
     Roll_F='AM_Hun_Tang_Roll_F',Roll_L='AM_Hun_Tang_Roll_L',Roll_R='AM_Hun_Tang_Roll_R'}
-function M.new(N,stance,dodge,tuning)
+function M.new(N,stance,dodge,tuning,trace)
     local s={hooks={},nextSide='left'}
     local function settings()return tuning and tuning:snapshot()or{slow=.7,blendOut=.18/.7}end
     local function owns(c,a)
@@ -82,10 +82,12 @@ function M.new(N,stance,dodge,tuning)
         assert(#failures==0,table.concat(failures,' | '))
     end
     function s:reset()
+        if trace then trace:reset()end
         restore(self.cast);self.cast=nil;self.scope=nil;self.nextSide='left'
         self.preparedMontage=nil;self.preparedSide=nil;self.preparedTiming=nil
     end
     function s:update(c)
+        if trace then trace:update(c)end
         if not c or not c.alive or self.scope~=c.scope or self.time and c.now<self.time then
             self:reset();self.scope=c and c.alive and c.scope or nil
         end
@@ -177,6 +179,7 @@ function M.new(N,stance,dodge,tuning)
         -- montage actions inherit this timeline rate; do not slow their asset twice.
         rawRate:set(rate*r.timing.slow)
         r.rate={timeline=N.ref(t),applied=rate*r.timing.slow}
+        if trace then trace:presented(c,r)end
         s.nextSide=r.side=='left'and'right'or'left'
         s.announced=(s.announced or 0)+1
         if s.announced<=12 then
@@ -184,6 +187,22 @@ function M.new(N,stance,dodge,tuning)
         end
     end
     function s:install()
+        local evaded=BASE..'OnEvadeDamage'
+        if trace and not self.traceReady and(self.traceAttempts or 0)<5 then
+            self.traceAttempts=(self.traceAttempts or 0)+1
+            local installed,why=pcall(function()
+                local f=N.find(evaded);assert(f and(f:GetFunctionFlags()&0x400)==0,'trace event unavailable')
+                RegisterHook(evaded,function(context,source,bullet,perfect)
+                    local ok,reason=pcall(function()
+                        local a=N.object(context)
+                        if s:isOrdinary(a)then trace:evaded(N.context(),a,N.unwrap(perfect))end
+                    end)
+                    if not ok and not s.traceError then s.traceError=true;N.log('DODGE trace hook failed: '..tostring(reason))end
+                end)
+            end)
+            if installed then self.hooks[evaded]=true;self.traceReady=true
+            elseif not self.traceReported then self.traceReported=true;N.log('DODGE trace hook deferred: '..tostring(why))end
+        end
         if not self.hooks[APPLY]then
             local f=N.find(APPLY);if not f or(f:GetFunctionFlags()&0x400)==0 then return false end
             RegisterHook(APPLY,function()end,function(context,result,rawClass)
@@ -237,6 +256,7 @@ function M.new(N,stance,dodge,tuning)
             RegisterHook(ending,function(context)
                 local r=s.cast;local ability=N.object(context)
                 if not r or not N.sameRef(r.ability,ability)or ability.ActivationCount~=r.activation then return end
+                if trace then trace:ended(N.context(),ability,r.activation)end
                 local ok,why=pcall(restore,r)
                 if ok then
                     s.cast=nil

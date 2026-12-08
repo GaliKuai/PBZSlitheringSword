@@ -456,6 +456,14 @@ function M.new(N,core,onGuard)
     function s:watchDodge()
         return self.ready==true and(self.pollSword==true or core.locked or self.guardHandoff~=nil)
     end
+    function s:diagnoseDodge(c)
+        local a=activeStance()
+        return ('locked=%s held=%s hold_dodge=%s stance=%s stance_key=%s return_loop=%s queued=%s in_dodge=%s attempts=%s layer=%s')
+            :format(tostring(core.locked),tostring(self.rawGuard),tostring(self.holdDodge),
+                tostring(a and N.path(a)or'-'),tostring(a and a['Stance Key Down']),tostring(self.returnToLoop~=nil),
+                tostring(self.returnQueued~=nil),tostring(inDodge(c)),tostring(self.resumeAttempts),
+                tostring(has(c,'CharacterState.AbilityState.SlitheringSword.StanceLoop')))
+    end
     function s:pollDodge(c)
         -- Input hooks remain available even while this fallback sleeps. The
         -- existing state-update cadence refreshes weapon eligibility on load,
