@@ -12,6 +12,9 @@ local AIR=ATTACK_ROOT..'BP_HeavyAttack_Air_Base.BP_HeavyAttack_Air_Base_C'
 local ACTION='/MagCombatAbilities/Abilities/BP_ActionAbilityBase.BP_ActionAbilityBase_C'
 local EXEC='/SGameExecution/GA/GA_ExecutionAbilityBase.GA_ExecutionAbilityBase_C'
 local SHACHI_EXEC=ATTACK_ROOT..'PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C'
+local SIMPLE='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/ExE/GA_SimpleExecution_SlitheringSword.GA_SimpleExecution_SlitheringSword_C'
+local SIMPLE_TIMELINES={SlitheringSwordSingle_1=true,SlitheringSwordSingle_2=true,
+    SlitheringSwordMulti_1=true,SlitheringSwordMulti_2=true,SlitheringSwordFrontBack_1=true,SlitheringSword360_1=true}
 local TIMELINE='/Script/LegoAbility.LegoAbility:PlayTimeline'
 local ATTACK_PHASE='/MagCombatAbilities/Actions/GAAction_ActionPhase.GAAction_ActionPhase_C:Received_ActionBegin'
 local SWITCH=move('SWT')
@@ -346,6 +349,7 @@ function M.new(N,protection,playFilledSegments)
     end
     function s:install(window,live)
         self.live=live
+        local executionStarted
         local function hook(path,native,callback)
             if self.hooks[path] then return true end
             local fn=N.find(path)
@@ -404,6 +408,7 @@ function M.new(N,protection,playFilledSegments)
             N.log('RED native five-hit activated energy='..entry.state.energy..' activation='..entry.activation)
         end)
         local timeline=hook(TIMELINE,true,function(context,rawTimeline)
+            if executionStarted then executionStarted(context,true,rawTimeline)end
             if not self.dance then return end
             local state=window.core
             local ability=N.object(context)
@@ -475,7 +480,7 @@ function M.new(N,protection,playFilledSegments)
         end
         local groundCost=hook(HEAVY..':Get Shachi Cost',false,cost)
         hook(AIR..':Get Shachi Cost',false,cost)
-        local function executionStarted(context)
+        executionStarted=function(context,fromTimeline,rawTimeline)
             local c=N.context()
             local ability=N.object(context)
             if not owner(c,ability) or not ability.bIsActive or not N.softSword(c)
@@ -483,16 +488,26 @@ function M.new(N,protection,playFilledSegments)
             local state=window.scope==c.scope and window.core or live
             if not state or state.scope~=c.scope or c.now<state.now then return end
             if state.mode~='purple' and state.mode~='red_active' then return end
+            local path=class(ability)
+            local simple=path==SIMPLE
+            if simple then
+                local timeline=N.object(rawTimeline)
+                if fromTimeline~=true or not N.valid(timeline)or not SIMPLE_TIMELINES[timeline:GetFName():ToString()]then return end
+            elseif fromTimeline==true then
+                local executionClass=N.find(EXEC)
+                if not N.valid(executionClass)or not ability:IsA(executionClass)then return end
+            end
             -- Scripted Shadow Weapon pursuits share the native combat execution base.
             local shachiClass=N.find(SHACHI_EXEC)
             if state.mode~='red_active' and shachiClass and ability:IsA(shachiClass) then return end
-            local info=ability['Execution Info']
-            local target=info and N.object(info.Target)
-            if not info or info.IsTarget~=false or not N.sameRef(N.ref(c.pawn),N.object(info.Executor))
-                or not N.valid(target) or N.sameRef(N.ref(c.pawn),target)
-                or not N.sameRef(N.ref(c.world),target:GetWorld()) then return end
+            if not simple then
+                local info=ability['Execution Info']
+                local target=info and N.object(info.Target)
+                if not info or info.IsTarget~=false or not N.sameRef(N.ref(c.pawn),N.object(info.Executor))
+                    or not N.valid(target) or N.sameRef(N.ref(c.pawn),target)
+                    or not N.sameRef(N.ref(c.world),target:GetWorld()) then return end
+            end
             state:advance(c.now)
-            local path=class(ability)
             local id=path..'@'..ability:GetAddress()..'/'..ability.ActivationCount
             local before=state.energy
             local restored,previousTier,tier=state:execution(id,true)

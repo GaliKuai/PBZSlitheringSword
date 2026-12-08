@@ -24,7 +24,7 @@ return function(Core,Red,Bridge,cfg,Protection)
         local dance,attack=ability('Potential',1),ability('B',2)
         local execution=ability('Execution',3)
         function execution:GetClass() return 'GA_Hun_BEx_SlitheringSword_M_01' end
-        function execution:IsA(cls) return self.shadow==true and cls==SHACHI_EXEC end
+        function execution:IsA(cls) return cls==EXEC or self.shadow==true and cls==SHACHI_EXEC end
         execution['Execution Info']={Executor=c.pawn,Target={GetWorld=function()return c.world end},IsTarget=false}
         local timeline={GetFName=function()return {ToString=function()return 'Main'end}end}
         function dance:GetTimelineByName(name) eq(name,'Main');return timeline end
@@ -41,6 +41,7 @@ return function(Core,Red,Bridge,cfg,Protection)
             log=function()end,find=function(name)
                 if name==path('Potential') then return name end
                 if name==SHACHI_EXEC then return name end
+                if name==EXEC then return name end
                 if name=='/Script/SGameUtils.Default__AbilityUtils' then
                     return {FindAbilityByClass=function()return {Handle=1}end}
                 end
@@ -414,6 +415,28 @@ return function(Core,Red,Bridge,cfg,Protection)
         state.energy=100
         for i=1,6 do pcall(red.update,red,c,window)end
         eq(attempts,3);eq(red.speed~=nil,true);eq(red.speed.restoreAttempts,3)
+    end)
+    test('灵蛇独立普通处决时间线起手在红色补50，同代次不同回调只奖励一次',function()
+        local c,state,_,hooks,_,attack,phase,task,red,window,_,_,execution=setup()
+        state.mode='red_active';state.energy=120;state.window=nil
+        execution.GetClass=function()return '/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/ExE/GA_SimpleExecution_SlitheringSword.GA_SimpleExecution_SlitheringSword_C'end
+        execution['Execution Info']=nil
+        local timeline={GetFName=function()return {ToString=function()return 'SlitheringSwordSingle_1'end}end}
+        hooks[TIMELINE](execution,timeline);eq(state.energy,170)
+        hooks[TIMELINE](execution,timeline);eq(state.energy,170)
+        execution.ActivationCount=2;hooks[TIMELINE](execution,timeline);eq(state.energy,220)
+        state.energy=285;execution.ActivationCount=3;hooks[TIMELINE](execution,timeline);eq(state.energy,300)
+        execution.ActivationCount=4;execution.GetAvatarActorFromActorInfo=function()return {}end
+        state.energy=100;hooks[TIMELINE](execution,timeline);eq(state.energy,100)
+    end)
+    test('配对处决时间线兜底与PlayExecution去重，普通攻击不读处决字段',function()
+        local c,state,_,hooks,_,attack,phase,task,red,window,_,_,execution=setup()
+        state.mode='red_active';state.energy=120;state.window=nil
+        local timeline=task.Timeline
+        hooks[TIMELINE](execution,timeline);eq(state.energy,170)
+        hooks[EXEC_START](execution,0);eq(state.energy,170)
+        attack.IsA=function()return false end
+        hooks[TIMELINE](attack,timeline);eq(state.energy,170)
     end)
     return rows,count
 end
