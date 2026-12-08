@@ -1,5 +1,5 @@
--- 0.2.115-lt-blue-switch
-local VERSION='0.2.115-lt-blue-switch'
+-- 0.2.116-lt-blue-context
+local VERSION='0.2.116-lt-blue-context'
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)

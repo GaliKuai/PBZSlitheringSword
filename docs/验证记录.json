@@ -1,10 +1,10 @@
 {
   "date": "2026-12-08",
-  "version": "0.2.115-lt-blue-switch",
+  "version": "0.2.116-lt-blue-context",
   "core": {
     "passed": true,
-    "scenarios": 274,
-    "assertions": 5553,
+    "scenarios": 276,
+    "assertions": 5576,
     "config_checks": 6,
     "syntax_count": 30
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "沿用0.2.102已构建且152自检通过的GUI，本轮未重建或重跑GUI"
   },
-  "native_new_boundaries": "LT转蓝清空修复已静态核对原生完整Change Weapon与冷却检查，真实Blue生产接线及旧模块失败回归通过；现场重复切刀和新版效果待用户实机，有界日志保留",
+  "native_new_boundaries": "0.2.115实机确认UFunction少传Context导致参数数量异常并撤销选择；0.2.116补CDO Context和异常隔离，严格ABI模拟及Blue接线通过，实际修正调用待玩家复测",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
@@ -129,5 +129,10 @@
     "old_module_cases": 12,
     "live_verified": false,
     "evidence": "workspaces/lingshe-lt-blue-fix-20261208"
+  },
+  "lt_blue_context": {
+    "old_cases_failed": 6,
+    "offline_passed": true,
+    "live_verified": false
   }
 }

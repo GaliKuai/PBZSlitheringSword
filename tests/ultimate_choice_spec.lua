@@ -12,6 +12,7 @@ return function(U,Core,W,B,cfg,Blue)
         local s,window,blue
         local hooks={}
         local logs={}
+        local helperOwner={valid=true,path='/PBZCombatAsset/Prototypes/BPL_PBZCombatUtils.Default__BPL_PBZCombatUtils_C'}
         local nextConfig={valid=true,path='OtherWeapon'}
         local swordConfig={valid=true,path='/PBZCombatAsset/ActorData/Players/Hun/Weapon/SlitheringSword/Weapon_Hun_SlitheringSword.Weapon_Hun_SlitheringSword'}
         local weapons={valid=true,index=0,cooldown=0,next=1,
@@ -41,12 +42,20 @@ return function(U,Core,W,B,cfg,Blue)
             find=function(path)
                 if path=='/PBZCombatAsset/Prototypes/BPL_PBZCombatUtils.BPL_PBZCombatUtils_C:Change Weapon'then
                     if weapons.noHelper then return end
-                    return function(avatar,tag,index,armed,world)
+                    -- UE4SS UFunction __call consumes the first argument as
+                    -- Context even for static functions. Match its arity check.
+                    return setmetatable({valid=true},{__call=function(_,context,...)
+                        local args=table.pack(...)
+                        assert(args.n==5,'UFunction expected 5 parameters, received '..args.n)
+                        eq(context,helperOwner)
+                        local avatar,tag,index,armed,world=table.unpack(args,1,5)
                         eq(avatar,c.pawn);eq(world,c.pawn);eq(armed,true)
+                        if weapons.helperError then error('native helper execution failed')end
                         weapons:SetCurrentWeapon(tag,index)
                         if weapons.index==index then weapons.cooldown=.5;weapons.armed=armed end
-                    end
+                    end})
                 end
+                if path==helperOwner.path then return not weapons.noOwner and helperOwner or nil end
                 if path=='/Script/Engine.Default__GameplayStatics'then return {valid=true,IsGamePaused=function()return paused end}end
                 if path=='/Script/SGameInputSystem.Default__SGameInputUtils'then return {valid=true,GetSGameInputComponent=function()
                     return {valid=true,IsHolding=function()return inputDown end}end}end
@@ -118,6 +127,19 @@ return function(U,Core,W,B,cfg,Blue)
         local s,c,state,a,tl,w,weapon,input,stats=setup();s:begin(c,a,tl);weapon.noHelper=true
         input(true);s:update(c);eq(a.bIsActive,true);eq(weapon.index,0);eq(state.energy,300)
         local cancels=stats();eq(cancels,0)
+    end)
+    test('原生静态函数所属默认对象缺失时不取消LT、不丢选择或势能',function()
+        local s,c,state,a,tl,w,weapon,input,stats=setup();s:begin(c,a,tl);weapon.noOwner=true
+        input(true);s:update(c);eq(a.bIsActive,true);eq(weapon.index,0);eq(state.energy,300)
+        eq(state:blueOffer()~=nil,true);local cancels=stats();eq(cancels,0)
+    end)
+    test('原生调用异常隔离于LT切刀，不冒泡清理转蓝窗口，原生稍后切刀仍能确认蓝色',function()
+        local s,c,state,a,tl,w,weapon,input,stats,blue=setup(true);s:begin(c,a,tl);weapon.helperError=true
+        input(true);local ok=pcall(s.update,s,c);eq(ok,true)
+        eq(a.bIsActive,false);eq(weapon.index,0);eq(state.energy,300);eq(w.armed,true)
+        eq(state:blueOffer()~=nil,true)
+        weapon:SetCurrentWeapon({TagName='Weapon.Slot.Main'},1)
+        eq(state.mode,'blue_pending');eq(blue:activeState(),state);eq(state.energy,300)
     end)
     test('实际Blue与选择模块接线：LT原生切刀后保留蓝色300，缓冲输入不能立刻切回',function()
         local s,c,state,a,tl,w,weapon,input,stats,blue=setup(true)

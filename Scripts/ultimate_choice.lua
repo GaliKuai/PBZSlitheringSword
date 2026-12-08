@@ -5,6 +5,7 @@ local CLASS='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/Att
 local SWITCH='/SGameCombatSystem/Weapon/Input/IA_ChangeWeapon.IA_ChangeWeapon'
 local SWORD='/PBZCombatAsset/ActorData/Players/Hun/Weapon/SlitheringSword/Weapon_Hun_SlitheringSword.Weapon_Hun_SlitheringSword'
 local CHANGE='/PBZCombatAsset/Prototypes/BPL_PBZCombatUtils.BPL_PBZCombatUtils_C:Change Weapon'
+local CHANGE_OWNER='/PBZCombatAsset/Prototypes/BPL_PBZCombatUtils.Default__BPL_PBZCombatUtils_C'
 M.class=CLASS
 function M.new(N,core,window,playCue)
     local s={traceCount=0}
@@ -99,12 +100,20 @@ function M.new(N,core,window,playCue)
         -- buffered native switch eligible to run again and cancel blue.
         local change=N.find(CHANGE)
         if not change then N.log('LT switch failed: native Change Weapon unavailable');return end
+        local changeOwner=N.find(CHANGE_OWNER)
+        if not N.valid(changeOwner)then N.log('LT switch failed: Change Weapon default object unavailable');return end
         trace(r,'switch requested '..current..'->'..nextIndex)
         if not s:interrupt(c,r.offer)then return end
         if component:GetCurrentWeaponIndex(tag,false)~=current then
             trace(r,'native switch already changed during cancellation');return
         end
-        change(c.pawn,tag,nextIndex,true,c.pawn)
+        -- UE4SS's callable UFunction consumes Context before the five reflected
+        -- parameters, including for static Blueprint library functions.
+        local ok,why=pcall(change,changeOwner,c.pawn,tag,nextIndex,true,c.pawn)
+        if not ok then
+            N.log('LT switch failed: native Change Weapon call: '..tostring(why))
+            return -- Preserve the ended LT choice for native/buffered switching.
+        end
         local actual=component:GetCurrentWeaponIndex(tag,false)
         local cooldown=component:GetCurrentChangeWeaponCooldown(tag)
         trace(r,'switch returned current='..actual..' cooldown='..cooldown..' mode='..core.mode..' energy='..core.energy)
