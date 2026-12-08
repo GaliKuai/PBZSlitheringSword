@@ -3,19 +3,21 @@ return function(NativeDodge)
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
     local function test(name,fn)local ok,why=pcall(fn);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(why)or nil}end
     local CLASS='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/GA_Hun_AdvancedDash_SlitheringSword.GA_Hun_AdvancedDash_SlitheringSword_C'
-    local function setup()
+    local function setup(options)
+        options=options or{}
         local function o(name,t)local v=t or{};v.name=name;return v end
         local hooks,logs={},{}
         local pawn=o('pawn',{AttributeSetBase={Shachi={CurrentValue=50},Shachi_Max={CurrentValue=100}}})
         local c={scope='world',alive=true,now=1,pawn=pawn,asc=o('asc')}
-        local a=o('dodge',{bIsActive=true,ActivationCount=1,['Invulnerable Duration']=.25,GetClass=function()return o(CLASS)end,
+        local a=o('dodge',{bIsActive=true,ActivationCount=1,['Invulnerable Duration']=.25,GetClass=function()return o(c.className or CLASS)end,
             GetAvatarActorFromActorInfo=function()return pawn end})
-        local stock=o('/PBZCombatAsset/ActorData/Players/Hun/Montage/TangBlade/Dash/AM_Hun_Tang_Dodge_L.AM_Hun_Tang_Dodge_L')
-        local t=o('timeline',{GetOuter=function()return c.wrongOwner and o('foreign')or a end,GetFName=function()return 'Leftward'end,
+        local stock=o(options.stock or '/PBZCombatAsset/ActorData/Players/Hun/Montage/TangBlade/Dash/AM_Hun_Tang_Dodge_L.AM_Hun_Tang_Dodge_L')
+        c.className=options.className
+        local t=o('timeline',{GetOuter=function()return c.wrongOwner and o('foreign')or a end,GetFName=function()return options.timeline or 'Leftward'end,
             Actions={}})
         local action=o('montage action',{GetClass=function()return o('/Script/LegoAbility.LGAAction_PlayMontage')end,
             GetOuter=function()return t end,GetAbility=function()return a end,MontageToPlay=stock,PlayRate=1})
-        for i=1,7 do t.Actions[i]={StartTime=i/1000,duration=.25,Action=i==5 and action or o('native'..i)}end
+        for i=1,7 do t.Actions[i]={StartTime=i/1000,duration=.25,Action=i==(options.row or 5)and action or o('native'..i)}end
         local n={context=function()return c end,valid=function(x)return type(x)=='table'and x.name~=nil and not x.invalid end,
             ref=function(x)return x end,resolve=function(x)return x and not x.invalid and x or nil end,
             sameRef=function(x,y)return x==y end,object=function(x)return x end,unwrap=function(x)return type(x)=='table'and x.param and x.value or x end,
@@ -45,21 +47,111 @@ return function(NativeDodge)
         function c.asc:BP_ApplyGameplayEffectSpecToSelf()error('manual dodge must not apply specs')end
         local stance={retains=function()return not c.unlocked end}
         function stance:consumeManualDodge()return not c.noManual end
-        function stance:dodgeStarted(ability)eq(ability,a);c.nativeStarts=(c.nativeStarts or 0)+1 end
-        function stance:dodgeEnded(ability,activation)eq(ability,a);eq(activation,a.ActivationCount);c.nativeEnds=(c.nativeEnds or 0)+1 end
+        function stance:dodgeStarted(ability)eq(ability,c.expectedAbility or a);c.nativeStarts=(c.nativeStarts or 0)+1 end
+        function stance:dodgeEnded(ability,activation)eq(ability,c.expectedAbility or a);eq(activation,ability.ActivationCount);c.nativeEnds=(c.nativeEnds or 0)+1 end
         local created={}
         local dodge={createStanceMontage=function(_,context,side)
             eq(context,c);if c.badMontage then error('missing package')end
             created[#created+1]=side;return o('private '..side)
         end}
         local s=NativeDodge.new(n,stance,dodge);eq(s:install(),true);s:update(c)
-        local function run(value)
+        local function run(value,ability,timeline)
             local rate={param=true,value=value or 1,set=function(self,v)self.value=v end}
-            hooks.PlayTimeline[1](a,t,rate);c.rate=rate.value
+            hooks.PlayTimeline[1](ability or a,timeline or t,rate);c.rate=rate.value
         end
         local function finish()hooks.K2_OnEndAbility[1](a);a.bIsActive=false end
         return s,c,a,t,action,stock,run,finish,created,logs,nil,hooks
     end
+    local function continuousClass(stage)
+        local name='GA_Hun_AdvancedDash_Continuous_0'..stage..'_Common'
+        return '/PBZCombatAsset/ActorData/Players/Hun/Abilities/Common/'..name..'.'..name..'_C'
+    end
+    local function continuousStock(stage)
+        local name='Hun_TangBlade_Dash_F_Continuous_0'..stage..'_Montage'
+        return '/HuaShira/Characters/Hero/Hero_Hun/Animation/Dash/'..name..'.'..name
+    end
+    test('连续02和03五方向使用各自原包第5行，替换及恢复不叠乘',function()
+        for _,stage in ipairs({2,3})do
+            for _,direction in ipairs({'Forward','Backward','Leftward','Rightward','NonRot'})do
+                local s,c,a,t,action,stock,run,finish,created,logs,_,hooks=setup({className=continuousClass(stage),
+                    timeline=direction,row=5,stock=continuousStock(stage)})
+                run();run(.7)
+                eq(action.MontageToPlay.name,'private left');eq(c.rate,.7);eq(#created,1)
+                eq(math.abs(a['Invulnerable Duration']-.25/.7)<.000001,true)
+                eq(s.nextSide,'right');eq(c.nativeStarts,1)
+                local perfect={name='/PBZDeflectSystem/GameplayEffects/GE_PerfectDash.GE_PerfectDash_C'}
+                hooks.BP_ApplyGameplayEffectToOwner[2](a,{Handle=9},perfect)
+                hooks.BP_ApplyGameplayEffectToOwner[2](a,{Handle=9},perfect)
+                eq(math.abs(c.extra-.15*(1/.7-1))<.000001,true)
+                finish();eq(action.MontageToPlay,stock);eq(a['Invulnerable Duration'],.25)
+                eq(c.pawn.AttributeSetBase.Shachi.CurrentValue,50)
+            end
+        end
+    end)
+    test('短间隔首段到02到03跨实例交替，迟到旧结束不还原当前动作',function()
+        local s,c,a,t,action,stock,run,finish,created,logs,_,hooks=setup()
+        local previous={ability=a,action=action,stock=stock}
+        run();eq(action.MontageToPlay.name,'private left')
+        for _,stage in ipairs({2,3})do
+            c.now=c.now+.06
+            local ability={name='continuous '..stage,bIsActive=true,ActivationCount=1,['Invulnerable Duration']=.25,
+                GetClass=function()return{name=continuousClass(stage)}end,GetAvatarActorFromActorInfo=function()return c.pawn end}
+            local timeline={name='timeline '..stage,GetOuter=function()return ability end,GetFName=function()return 'Backward'end,Actions={}}
+            local original={name=continuousStock(stage)}
+            local montage={name='action '..stage,GetClass=function()return{name='/Script/LegoAbility.LGAAction_PlayMontage'}end,
+                GetOuter=function()return timeline end,GetAbility=function()return ability end,MontageToPlay=original}
+            for i=1,5 do timeline.Actions[i]={Action=i==5 and montage or{name='native '..i}}end
+            c.expectedAbility=ability
+            run(1,ability,timeline)
+            local side=stage==2 and'right'or'left'
+            eq(montage.MontageToPlay.name,'private '..side);eq(c.rate,.7)
+            eq(previous.action.MontageToPlay,previous.stock);eq(previous.ability['Invulnerable Duration'],.25)
+            hooks.K2_OnEndAbility[1](previous.ability)
+            eq(s.cast.ability,ability);eq(montage.MontageToPlay.name,'private '..side)
+            run(.7,ability,timeline);eq(c.rate,.7);eq(math.abs(ability['Invulnerable Duration']-.25/.7)<.000001,true)
+            previous={ability=ability,action=montage,stock=original}
+        end
+        hooks.K2_OnEndAbility[1](previous.ability)
+        eq(previous.action.MontageToPlay,previous.stock);eq(previous.ability['Invulnerable Duration'],.25)
+        eq(c.nativeStarts,3);eq(#created,3);eq(c.nativeEnds,1)
+        c.now=c.now+2;c.expectedAbility=a;a.ActivationCount=2
+        run();eq(action.MontageToPlay.name,'private right');eq(c.rate,.7);finish()
+    end)
+    test('连续段错段资源、首段资源、未知资源和错误动作行仍拒绝，不消费左右交替',function()
+        for _,stage in ipairs({2,3})do
+            for _,failure in ipairs({'otherStage','firstStage','unknown','wrongRow','wrongOwner'})do
+                local source=failure=='otherStage'and continuousStock(5-stage)
+                    or failure=='firstStage'and '/PBZCombatAsset/ActorData/Players/Hun/Montage/TangBlade/Dash/AM_Hun_Tang_Dash_F.AM_Hun_Tang_Dash_F'
+                    or failure=='unknown'and continuousStock(stage)..'_unknown'or continuousStock(stage)
+                local s,c,a,t,action,stock,run=setup({className=continuousClass(stage),timeline='Backward',
+                    row=failure=='wrongRow'and 1 or 5,stock=source})
+                c.wrongOwner=failure=='wrongOwner';run()
+                eq(action.MontageToPlay,stock);eq(a['Invulnerable Duration'],.25);eq(c.rate,1);eq(s.nextSide,'left')
+            end
+        end
+        local s,c,a,t,action,stock,run=setup({stock=continuousStock(2)})
+        run();eq(action.MontageToPlay,stock);eq(c.rate,1);eq(s.nextSide,'left')
+    end)
+    test('连续段滚翻保留各方向精确资源和原包动作位置',function()
+        for _,stage in ipairs({2,3})do
+            for _,direction in ipairs({'B','F','L','R'})do
+                local name='AM_Hun_Tang_Roll_'..direction
+                local s,c,a,t,action,stock,run,finish=setup({className=continuousClass(stage),timeline='Roll_'..direction,
+                    row=direction=='F'and 1 or 3,stock='/PBZCombatAsset/ActorData/Players/Hun/Montage/TangBlade/Dash/'..name..'.'..name})
+                run();eq(action.MontageToPlay.name,'private left');eq(c.rate,.7)
+                finish();eq(action.MontageToPlay,stock);eq(a['Invulnerable Duration'],.25)
+            end
+        end
+    end)
+    test('长间隔首段五方向仍使用各自资源与原动作位置',function()
+        for _,row in ipairs({{'Backward',1,'AM_Hun_Tang_Dodge_B'},{'Forward',5,'AM_Hun_Tang_Dash_F'},
+            {'Leftward',5,'AM_Hun_Tang_Dodge_L'},{'Rightward',5,'AM_Hun_Tang_Dodge_R'},{'NonRot',1,'Hun_Tang_Dash_BS_Montage'}})do
+            local s,c,a,t,action,stock,run,finish=setup({timeline=row[1],row=row[2],
+                stock='/PBZCombatAsset/ActorData/Players/Hun/Montage/TangBlade/Dash/'..row[3]..'.'..row[3]})
+            c.now=30;run();eq(action.MontageToPlay.name,'private left');eq(c.rate,.7)
+            finish();eq(action.MontageToPlay,stock);eq(a['Invulnerable Duration'],.25)
+        end
+    end)
     test('恢复静默拒绝和抛错保留租约，不以残留值扩大下一代；恢复后读回才释放',function()
         for _,kind in ipairs({'silent','throw','foreign','invalid'})do
             local s,c,a,t,action,stock,run,finish=setup()

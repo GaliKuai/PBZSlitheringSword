@@ -1,10 +1,10 @@
 {
   "date": "2026-12-08",
-  "version": "0.2.102-review-remediation",
+  "version": "0.2.103-continuous-dodge",
   "core": {
     "passed": true,
-    "scenarios": 233,
-    "assertions": 4370,
+    "scenarios": 238,
+    "assertions": 4759,
     "config_checks": 6,
     "syntax_count": 27
   },
@@ -13,9 +13,9 @@
     "fields": 24,
     "checks": 152,
     "live_window_review": false,
-    "note": "本轮并发提交/回滚与跨线程互斥新增6项自检，重建GUI；界面布局未改"
+    "note": "沿用0.2.102已构建且152自检通过的GUI，本轮未重建或重跑GUI"
   },
-  "native_new_boundaries": "复审8项整改离线通过；保护失败清理、金蓝伤害精确回滚、持键安全归还、无敌/完闪恢复租约均待新实机。未测实际帧耗，未把潜在剑舞早到Failed当事实。",
+  "native_new_boundaries": "连续02/03五方向精确资源和第5行映射已原包只读核对、离线通过，短间隔连续闪身及衔接待玩家实测；未重新验收复审整改其他项。",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
@@ -38,5 +38,13 @@
     "powershell_51": true,
     "powershell_7": true,
     "real_game_modified_by_test": false
+  },
+  "continuous_dodge": {
+    "old_module_reproduced": true,
+    "offline_passed": true,
+    "live_verified": false,
+    "log_rejections": 5,
+    "stage02": 4,
+    "stage03": 1
   }
 }

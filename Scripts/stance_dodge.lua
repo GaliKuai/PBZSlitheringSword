@@ -8,13 +8,22 @@ local PERFECT='/PBZDeflectSystem/GameplayEffects/GE_PerfectDash.GE_PerfectDash_C
 local APPLY='/Script/GameplayAbilities.GameplayAbility:BP_ApplyGameplayEffectToOwner'
 local function finite(x)return type(x)=='number'and x==x and math.abs(x)<math.huge end
 local CLASSES={}
-for _,p in ipairs({'SlitheringSword/GA_Hun_AdvancedDash_SlitheringSword',
+for stage,p in ipairs({'SlitheringSword/GA_Hun_AdvancedDash_SlitheringSword',
     'Common/GA_Hun_AdvancedDash_Continuous_02_Common','Common/GA_Hun_AdvancedDash_Continuous_03_Common'})do
-    CLASSES[ROOT..p..'.'..p:match('[^/]+$')..'_C']=true
+    CLASSES[ROOT..p..'.'..p:match('[^/]+$')..'_C']=stage
 end
 -- Exact montage rows in retained offline timelines. No action-table search.
 local ROWS={Backward=1,Forward=5,Leftward=5,Rightward=5,NonRot=1,
     Roll_B=3,Roll_F=1,Roll_L=3,Roll_R=3,Short_B=1,Short_F=5,Short_L=1,Short_R=1,Short_NonRot=1}
+-- Continuous Common inherits all five dash timelines from Continuous Unarm.
+-- Unlike the first dash, Backward/NonRot also play their montage in row 5.
+local CONTINUOUS_ROWS={Backward=5,Forward=5,Leftward=5,Rightward=5,NonRot=5,
+    Roll_B=3,Roll_F=1,Roll_L=3,Roll_R=3}
+local CONTINUOUS={}
+for stage=2,3 do
+    local asset=('Hun_TangBlade_Dash_F_Continuous_%02d_Montage'):format(stage)
+    CONTINUOUS[stage]='/HuaShira/Characters/Hero/Hero_Hun/Animation/Dash/'..asset..'.'..asset
+end
 local STOCK={Backward='AM_Hun_Tang_Dodge_B',Forward='AM_Hun_Tang_Dash_F',Leftward='AM_Hun_Tang_Dodge_L',
     Rightward='AM_Hun_Tang_Dodge_R',NonRot='Hun_Tang_Dash_BS_Montage',Roll_B='AM_Hun_Tang_Roll_B',
     Roll_F='AM_Hun_Tang_Roll_F',Roll_L='AM_Hun_Tang_Roll_L',Roll_R='AM_Hun_Tang_Roll_R'}
@@ -24,7 +33,7 @@ function M.new(N,stance,dodge)
         return c and N.valid(a)and N.valid(a:GetClass())and CLASSES[N.path(a:GetClass())]
             and N.sameRef(N.ref(c.pawn),a:GetAvatarActorFromActorInfo())
     end
-    function s:isOrdinary(a)return N.valid(a)and N.valid(a:GetClass())and CLASSES[N.path(a:GetClass())]==true end
+    function s:isOrdinary(a)return N.valid(a)and N.valid(a:GetClass())and CLASSES[N.path(a:GetClass())]~=nil end
     local function restorePerfect(r)
         local p=r and r.perfect
         if not p or not p.restorePending then return end
@@ -127,7 +136,8 @@ function M.new(N,stance,dodge)
             if r.rate and N.sameRef(r.rate.timeline,t)then rawRate:set(r.rate.applied)end
             return
         end
-        local name=N.text(t:GetFName());local index=ROWS[name]
+        local stage=CLASSES[N.path(ability:GetClass())]
+        local name=N.text(t:GetFName());local index=(stage==1 and ROWS or CONTINUOUS_ROWS)[name]
         assert(index and #t.Actions>=index,'ordinary dodge timeline layout differs')
         local row=N.unwrap(t.Actions[index]);local action=N.object(row.Action)
         assert(N.valid(action)and N.valid(action:GetClass())and N.path(action:GetClass())=='/Script/LegoAbility.LGAAction_PlayMontage'
@@ -137,7 +147,10 @@ function M.new(N,stance,dodge)
         assert(not N.valid(N.object(action.OnBlendOutAction))and not N.valid(N.object(action.OnCompletedAction)),
             'ordinary dodge montage completion actions differ')
         local expected=STOCK[name]
-        if expected then
+        if stage>1 and index==5 then
+            assert(N.path(original)==CONTINUOUS[stage],
+                'continuous dodge montage source differs: '..N.path(original))
+        elseif expected then
             assert(N.path(original)=='/PBZCombatAsset/ActorData/Players/Hun/Montage/TangBlade/Dash/'..expected..'.'..expected,
                 'ordinary dodge montage source differs: '..N.path(original))
         else
