@@ -1,10 +1,10 @@
 {
   "date": "2026-12-08",
-  "version": "0.2.114-ultimate-choice",
+  "version": "0.2.115-lt-blue-switch",
   "core": {
     "passed": true,
-    "scenarios": 269,
-    "assertions": 5507,
+    "scenarios": 274,
+    "assertions": 5553,
     "config_checks": 6,
     "syntax_count": 30
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "沿用0.2.102已构建且152自检通过的GUI，本轮未重建或重跑GUI"
   },
-  "native_new_boundaries": "被动攻速、独立处决恢复和LT紫色转色选择均离线通过，实际新原生回调与输入、速率仍待用户实机",
+  "native_new_boundaries": "LT转蓝清空修复已静态核对原生完整Change Weapon与冷却检查，真实Blue生产接线及旧模块失败回归通过；现场重复切刀和新版效果待用户实机，有界日志保留",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
@@ -122,5 +122,12 @@
     "per_activation_deduplication": true,
     "default_gain": 50,
     "live_verified": false
+  },
+  "lt_blue_switch": {
+    "native_asset_contract": true,
+    "old_module_failed_cases": 5,
+    "old_module_cases": 12,
+    "live_verified": false,
+    "evidence": "workspaces/lingshe-lt-blue-fix-20261208"
   }
 }

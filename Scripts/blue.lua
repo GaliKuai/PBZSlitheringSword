@@ -16,7 +16,12 @@ local SWITCH_CLASSES={
 local SWORD='/PBZCombatAsset/ActorData/Players/Hun/Weapon/SlitheringSword/Weapon_Hun_SlitheringSword.Weapon_Hun_SlitheringSword'
 
 function M.new(N,window)
-    local s={hooks={},callbacks={},attackBases={}}
+    local s={hooks={},callbacks={},attackBases={},ltTraceCount=0}
+    local function trace(message)
+        if s.ltTraceCount>=24 then return end
+        s.ltTraceCount=s.ltTraceCount+1
+        N.log('LT BLUE TRACE '..message)
+    end
     local mainTag
     local function configAt(component,index)
         if index~=0 and index~=1 and (index~=2 or component:GetSlotWeapons(mainTag)~=3) then return end
@@ -75,6 +80,7 @@ function M.new(N,window)
     end
     local function cancel(reason)
         if not s.binding then return end
+        if s.binding.ultimateChoice then trace('clear reason='..reason..' mode='..s.binding.state.mode..' energy='..s.binding.state.energy)end
         if ownsColor(s.binding) then s.binding.state:clearColor(reason) end
         s.binding=nil
         N.log('BLUE ended reason='..reason)
@@ -109,6 +115,7 @@ function M.new(N,window)
         local current=component:GetCurrentWeaponIndex(mainTag,false)
         if current==frame.old then return end
         if s.binding then
+            if s.binding.ultimateChoice then trace('native switch '..frame.old..'->'..current..' requested='..frame.asked..' blue_index='..s.binding.index)end
             if current~=s.binding.index then cancel('weapon changed') end
             return
         end
@@ -119,10 +126,11 @@ function M.new(N,window)
         if not c or c.scope~=frame.scope or not config or not N.sameRef(frame.nextConfig,N.resolve(config)) then return end
         if not window:commitBlueSwitch(c,frame.state,frame.offer,config.path) then return end
         s.binding={state=frame.state,generation=frame.generation,scope=c.scope,component=frame.component,
-            index=current,config=config,originIndex=frame.old,originConfig=frame.oldConfig}
+            index=current,config=config,originIndex=frame.old,originConfig=frame.oldConfig,ultimateChoice=frame.offer.ultimateChoice}
         frame.state.swordEquipment={scope=c.scope,generation=frame.generation,component=frame.component,
             index=frame.old,config=frame.oldConfig}
         N.log('BLUE switch confirmed weapon='..config.path..' energy='..frame.state.energy)
+        if s.binding.ultimateChoice then trace('confirmed '..frame.old..'->'..current..' mode='..frame.state.mode..' energy='..frame.state.energy)end
     end
     local function replaced(context,slot,index)
         local binding=s.binding

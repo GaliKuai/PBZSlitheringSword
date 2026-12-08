@@ -12,6 +12,7 @@ return function(M)
         'QTE rejected native Shadow Arm eligibility for the local pursuit'})do log(s)end
     eq(#output,0)
     log('PURSUIT TRACE id=1 stage=sample dt=0.1');eq(#output,0)
+    log('LT BLUE TRACE activation=1 switch returned current=1 cooldown=0.5 mode=blue_pending energy=300');eq(#output,1)
     for _,s in ipairs({'0.2.63 loaded','RED activation rejected ability lookup: native exception',
         'GOLD native attack calculation readback differs','PROTECTION cleanup failed',
         'BLUE hook failed native exception','Startup hooks deferred: not ready',

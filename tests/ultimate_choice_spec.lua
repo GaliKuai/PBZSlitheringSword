@@ -1,21 +1,33 @@
-return function(U,Core,W,B,cfg)
+return function(U,Core,W,B,cfg,Blue)
     local rows,count={},0
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
     local function test(name,fn)local ok,why=pcall(fn);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(why)or nil}end
-    local function setup()
-        local c={now=1,scope='local',alive=true,pawn={valid=true},world={valid=true}}
+    local function setup(integrated)
+        local c={now=1,scope='local',alive=true,pawn={valid=true},world={valid=true},asc={LocalAnimMontageInfo={}}}
         local state=Core.new(cfg);state:reset('test',c.scope);state:advance(c.now)
         local inputDown,paused,cancels,cues=false,false,0,0
         local a={valid=true,ActivationCount=1,bIsActive=true,
             GetClass=function()return {valid=true,path=U.class}end,GetAvatarActorFromActorInfo=function()return c.pawn end}
         local timeline={valid=true,GetFName=function()return {ToString=function()return 'Main'end}end}
-        local s,window
+        local s,window,blue
+        local hooks={}
+        local logs={}
         local nextConfig={valid=true,path='OtherWeapon'}
+        local swordConfig={valid=true,path='/PBZCombatAsset/ActorData/Players/Hun/Weapon/SlitheringSword/Weapon_Hun_SlitheringSword.Weapon_Hun_SlitheringSword'}
         local weapons={valid=true,index=0,cooldown=0,next=1,
+            GetOwner=function()return c.pawn end,
             GetCurrentChangeWeaponCooldown=function(self)return self.cooldown end,
             GetCurrentWeaponIndex=function(self)return self.index end,GetNextWeaponIndex=function(self)return self.next end,
-            GetSlotWeapons=function()return 2 end,GetSlotWeapon=function(self,tag,index,data)data.WeaponConfig=nextConfig;return self.present~=false end,
+            GetSlotWeapons=function()return 2 end,GetSlotWeapon=function(self,tag,index,data)data.WeaponConfig=index==0 and swordConfig or nextConfig;return self.present~=false end,
             SetCurrentWeapon=function(self,tag,index)
+                if integrated then
+                    local hook=hooks['/Script/SGameCombatSystem.CharacterWeaponsComponent:SetCurrentWeapon']
+                    hook.pre(self,tag,index)
+                    local accepted=not self.refuse and self.index~=index
+                    if accepted then self.index=index end
+                    hook.post(self,accepted,tag,index)
+                    return accepted
+                end
                 local offer=window:offerBlueSwitch(c);self.index=index
                 if offer then return window:commitBlueSwitch(c,state,offer,'OtherWeapon')end
                 return false
@@ -23,13 +35,25 @@ return function(U,Core,W,B,cfg)
         function c.pawn:GetComponentByClass()return weapons end
         local n={valid=function(o)return type(o)=='table'and o.valid==true end,
             path=function(o)return o.path end,object=function(o)return o end,ref=function(o)return o end,
+            unwrap=function(o)return o end,text=function(o)return o end,context=function()return c end,
             resolve=function(o)return o and o.valid and o or nil end,sameRef=function(r,o)return r==o end,
-            softSword=function()return weapons.index==0 end,log=function()end,restore=function()end,
+            softSword=function()return weapons.index==0 end,log=function(line)logs[#logs+1]=line end,restore=function()end,
             find=function(path)
+                if path=='/PBZCombatAsset/Prototypes/BPL_PBZCombatUtils.BPL_PBZCombatUtils_C:Change Weapon'then
+                    if weapons.noHelper then return end
+                    return function(avatar,tag,index,armed,world)
+                        eq(avatar,c.pawn);eq(world,c.pawn);eq(armed,true)
+                        weapons:SetCurrentWeapon(tag,index)
+                        if weapons.index==index then weapons.cooldown=.5;weapons.armed=armed end
+                    end
+                end
                 if path=='/Script/Engine.Default__GameplayStatics'then return {valid=true,IsGamePaused=function()return paused end}end
                 if path=='/Script/SGameInputSystem.Default__SGameInputUtils'then return {valid=true,GetSGameInputComponent=function()
                     return {valid=true,IsHolding=function()return inputDown end}end}end
-                return {valid=true,path=path}
+                return {valid=true,path=path,GetFunctionFlags=function()
+                    if path:find(':K2_',1,true)or path:find(':Received_ActionBegin',1,true)then return 0 end
+                    return 0x400
+                end}
             end}
         n.forceCancelAction=function()
             cancels=cancels+1
@@ -41,9 +65,14 @@ return function(U,Core,W,B,cfg)
         window=W.new(n,Core,B,cfg,{},state,red);window.blueReady=true
         s=U.new(n,state,window,function()cues=cues+1 end);window.ultimate=s
         FName=function(v)return v end
+        if integrated then
+            RegisterHook=function(path,pre,post)hooks[path]={pre=pre,post=post}end
+            blue=Blue.new(n,window);blue:install();eq(blue.ready,true)
+        end
+        weapons.logs=logs
         return s,c,state,a,timeline,window,weapons,
             function(down,pause)inputDown=down;paused=pause==true end,
-            function()return cancels,cues end
+            function()return cancels,cues end,blue
     end
     test('LT实际成功时间线补满紫色并开放同一红蓝选择，长绝技不被一秒窗口过期',function()
         local s,c,state,a,tl,w,weapon,input,stats=setup()
@@ -74,7 +103,54 @@ return function(U,Core,W,B,cfg)
         local s,c,state,a,tl,w,weapon,input,stats=setup();s:begin(c,a,tl)
         input(true);c.now=1.1;s:update(c)
         eq(a.bIsActive,false);eq(weapon.index,1);eq(state.mode,'blue_pending');eq(state.energy,300)
+        eq(weapon.cooldown,.5);eq(weapon.armed,true)
         s:update(c);eq(state.mode,'blue_pending');eq(weapon.index,1);local cancels=stats();eq(cancels,1)
+    end)
+    test('完整原生切刀开始冷却，阻止同一次缓冲输入立即切回并清空蓝色',function()
+        local s,c,state,a,tl,w,weapon,input=setup();s:begin(c,a,tl)
+        input(true);c.now=1.1;s:update(c)
+        -- Native Can Active Switch Attack requires cooldown <= 0. Without
+        -- Change Weapon's paired cooldown the still-buffered input can pass.
+        if weapon.cooldown<=0 then weapon.index=0;state:switchWeapon('SlitheringSword')end
+        eq(weapon.index,1);eq(state.mode,'blue_pending');eq(state.energy,300)
+    end)
+    test('完整切刀入口未就绪时保留紫色和绝技，不先取消再执行半套切刀',function()
+        local s,c,state,a,tl,w,weapon,input,stats=setup();s:begin(c,a,tl);weapon.noHelper=true
+        input(true);s:update(c);eq(a.bIsActive,true);eq(weapon.index,0);eq(state.energy,300)
+        local cancels=stats();eq(cancels,0)
+    end)
+    test('实际Blue与选择模块接线：LT原生切刀后保留蓝色300，缓冲输入不能立刻切回',function()
+        local s,c,state,a,tl,w,weapon,input,stats,blue=setup(true)
+        s:begin(c,a,tl);input(true);c.now=1.1;s:update(c)
+        eq(a.bIsActive,false);eq(weapon.index,1);eq(state.mode,'blue_pending');eq(state.energy,300)
+        eq(blue:activeState(),state);eq(w.armed,false);eq(weapon.armed,true)
+        if weapon.cooldown<=0 then weapon:SetCurrentWeapon({TagName='Weapon.Slot.Main'},0)end
+        c.now=1.2;s:update(c);blue:update(c)
+        eq(weapon.index,1);eq(state.mode,'blue_pending');eq(state.energy,300)
+        -- A subsequent real switch still cancels blue. Do not paper over a
+        -- real equipment change by blindly restoring the purple balance.
+        weapon.cooldown=0;weapon:SetCurrentWeapon({TagName='Weapon.Slot.Main'},0)
+        eq(weapon.index,0);eq(state.mode,'purple');eq(state.energy,0)
+    end)
+    test('实际Blue与选择模块接线：原生切刀拒绝不转蓝不清空紫色、不强设冷却或武装',function()
+        local s,c,state,a,tl,w,weapon,input,stats,blue=setup(true)
+        weapon.refuse=true;s:begin(c,a,tl);input(true);s:update(c)
+        eq(weapon.index,0);eq(state.mode,'purple');eq(state.energy,300)
+        eq(blue:activeState(),nil);eq(weapon.cooldown,0);eq(weapon.armed,nil)
+    end)
+    test('LT专项日志仅前六次施放、每次十二事件封顶，不持续刷屏',function()
+        local function traces(logs)
+            local n=0;for _,line in ipairs(logs)do if line:match('^LT BLUE TRACE ')then n=n+1 end end;return n
+        end
+        local s,c,state,a,tl,w,weapon=setup()
+        for activation=1,10 do
+            a.ActivationCount=activation;a.bIsActive=true;c.now=activation
+            s:begin(c,a,tl);a.bIsActive=false;s:ended(c,a)
+        end
+        eq(traces(weapon.logs),12)
+        s,c,state,a,tl,w,weapon=setup();s:begin(c,a,tl);a.refuse=true
+        for i=1,20 do s:interrupt(c,state.window)end
+        eq(traces(weapon.logs),12);eq(state.energy,300)
     end)
     test('预先按住切刀不算新输入，暂停和冷却不取消绝技',function()
         local s,c,state,a,tl,w,weapon,input,stats=setup();input(true);s:begin(c,a,tl);s:update(c)

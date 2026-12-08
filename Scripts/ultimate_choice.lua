@@ -4,9 +4,15 @@ local M={}
 local CLASS='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/Attack/GA_Hun_SlitheringSword_C.GA_Hun_SlitheringSword_C_C'
 local SWITCH='/SGameCombatSystem/Weapon/Input/IA_ChangeWeapon.IA_ChangeWeapon'
 local SWORD='/PBZCombatAsset/ActorData/Players/Hun/Weapon/SlitheringSword/Weapon_Hun_SlitheringSword.Weapon_Hun_SlitheringSword'
+local CHANGE='/PBZCombatAsset/Prototypes/BPL_PBZCombatUtils.BPL_PBZCombatUtils_C:Change Weapon'
 M.class=CLASS
 function M.new(N,core,window,playCue)
-    local s={}
+    local s={traceCount=0}
+    local function trace(r,message)
+        if not r or not r.trace or (r.traceEvents or 0)>=12 then return end
+        r.traceEvents=(r.traceEvents or 0)+1
+        N.log('LT BLUE TRACE activation='..r.activation..' '..message)
+    end
     local function owns(c,r)
         return c and c.alive and c.scope==r.scope and core.generation==r.generation and c.now>=r.at
     end
@@ -40,10 +46,12 @@ function M.new(N,core,window,playCue)
         core:advance(c.now);core:clearColor('LT purple choice');core.energy=300
         window:enableLive(c)
         local offer={tier=3,showAt=c.now,untilTime=c.now+1,ultimateChoice=true,ultimateHeld=true,pursuitUnavailable=true,
-            redChoice={showAt=c.now,untilTime=c.now+1},blueChoice={untilTime=c.now+1}}
+            redChoice={showAt=c.now,untilTime=c.now+1},blueChoice={untilTime=c.now+1,ultimateChoice=true}}
         core.window=offer
         self.active={scope=c.scope,generation=core.generation,at=c.now,ability=N.ref(a),activation=activation,offer=offer,
-            switchDown=input(c)}
+            switchDown=input(c),trace=self.traceCount<6}
+        self.traceCount=self.traceCount+1
+        trace(self.active,'begin purple energy='..core.energy)
         if playCue then playCue(1,3)end
     end
     function s:ended(c,a)
@@ -52,6 +60,7 @@ function M.new(N,core,window,playCue)
         core:advance(c.now)
         r.endedAt=c.now;r.offer.ultimateHeld=false
         r.offer.untilTime=c.now+1;r.offer.redChoice.untilTime=c.now+1;r.offer.blueChoice.untilTime=c.now+1
+        trace(r,'native end mode='..core.mode..' energy='..core.energy)
     end
     function s:interrupt(c,offer)
         local r=self.active
@@ -61,8 +70,11 @@ function M.new(N,core,window,playCue)
         local a=N.resolve(r.ability)
         if not owner(c,a)or a.ActivationCount~=r.activation then return false end
         if a.bIsActive then
+            trace(r,'cancel requested')
             local accepted=N.forceCancelAction(c,a)
-            if not accepted or N.valid(a)and a.bIsActive and a.ActivationCount==r.activation then return false end
+            if not accepted or N.valid(a)and a.bIsActive and a.ActivationCount==r.activation then
+                trace(r,'cancel refused');return false
+            end
         end
         self:ended(c,a)
         return owns(c,r)and core.window==r.offer and core.mode=='purple'
@@ -82,7 +94,21 @@ function M.new(N,core,window,playCue)
         if not component:GetSlotWeapon(tag,nextIndex,nextData)then return end
         local config=N.object(nextData.WeaponConfig)
         if not N.valid(config)or N.path(config)==SWORD then return end
-        if s:interrupt(c,r.offer)then component:SetCurrentWeapon(tag,nextIndex)end
+        -- Native Change Weapon pairs SetCurrentWeapon with SetArmed and
+        -- StartChangeWeaponCooldown. A bare index write leaves this press's
+        -- buffered native switch eligible to run again and cancel blue.
+        local change=N.find(CHANGE)
+        if not change then N.log('LT switch failed: native Change Weapon unavailable');return end
+        trace(r,'switch requested '..current..'->'..nextIndex)
+        if not s:interrupt(c,r.offer)then return end
+        if component:GetCurrentWeaponIndex(tag,false)~=current then
+            trace(r,'native switch already changed during cancellation');return
+        end
+        change(c.pawn,tag,nextIndex,true,c.pawn)
+        local actual=component:GetCurrentWeaponIndex(tag,false)
+        local cooldown=component:GetCurrentChangeWeaponCooldown(tag)
+        trace(r,'switch returned current='..actual..' cooldown='..cooldown..' mode='..core.mode..' energy='..core.energy)
+        if actual~=nextIndex then N.log('LT switch failed: native Change Weapon did not select requested index')end
     end
     function s:update(c)
         local r=self.active;if not r then return end
