@@ -1,12 +1,12 @@
 {
   "date": "2026-12-08",
-  "version": "0.2.111-thunderspear-start",
+  "version": "0.2.112-pursuit-cleanup",
   "core": {
     "passed": true,
-    "scenarios": 258,
-    "assertions": 5381,
+    "scenarios": 250,
+    "assertions": 5328,
     "config_checks": 6,
-    "syntax_count": 30
+    "syntax_count": 29
   },
   "gui": {
     "passed": true,
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "沿用0.2.102已构建且152自检通过的GUI，本轮未重建或重跑GUI"
   },
-  "native_new_boundaries": "0.2.110实机确认主动画前原地空档；0.2.111仅雷霆枪起点对齐1.2160954，离线通过，非零起点轨道与命中待实机",
+  "native_new_boundaries": "玩家验收雷霆枪追击通过，清理临时诊断，保留正式起点修复；清理版待信号安装及重启",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
@@ -83,20 +83,17 @@
     "errors_preserved": true
   },
   "pursuit_trace": {
-    "max_attempts": 6,
-    "seconds": 8,
-    "samples": 80,
-    "events": 32,
-    "new_hooks": 0,
-    "new_scans": 0,
-    "live_verified": false
+    "removed": true,
+    "samples_enabled": false,
+    "temporary_event_logging": false
   },
   "thunderspear_start": {
     "previous": 0,
     "current": 1.2160954,
     "class_source_type_guard": true,
     "baseline_idle_live_verified": true,
-    "new_seek_live_verified": false,
-    "other_weapon_start_unchanged": true
+    "new_seek_live_verified": true,
+    "other_weapon_start_unchanged": true,
+    "verification_scope": "玩家本次雷霆枪追击验收及一段原生派发/正常结束日志，不扩展至所有敌人"
   }
 }

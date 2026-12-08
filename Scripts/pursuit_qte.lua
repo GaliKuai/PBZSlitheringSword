@@ -41,7 +41,6 @@ function M.new(N,window,UI,schedule)
     function s:handoff(w)
         local c=N.context()
         if not w.buffered then return end
-        if N.trace then N.trace:event(c,'handoff_begin')end
         if self:active(c)~=w then
             window:rejectPursuit(w,'pursuit conditions changed before handoff')
             return
@@ -53,7 +52,6 @@ function M.new(N,window,UI,schedule)
         if not w.untilTime then
             window:interrupt(c,w)
             c=N.context()
-            if N.trace then N.trace:event(c,'counter_interrupt_return')end
         end
         if w.untilTime and self:active(c)==w then
             if not self:choose(c,'synchronized counter handoff',true) then
@@ -73,7 +71,6 @@ function M.new(N,window,UI,schedule)
         s.down=true
         s.claimScope=c.scope
         local w=s.window
-        if N.trace then N.trace:begin(c,window.cast and window.cast.edge or window.bridge and window.bridge.edge,w.target,'input '..source)end
         if not s:choose(c,source) then return false end
         schedule(function()
             local ok,why=pcall(s.handoff,s,w)

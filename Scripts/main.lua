@@ -1,10 +1,9 @@
--- 0.2.111-thunderspear-start
-local VERSION='0.2.111-thunderspear-start'
+-- 0.2.112-pursuit-cleanup
+local VERSION='0.2.112-pursuit-cleanup'
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
 Native.log=dofile(dir..'logging.lua').new(print)
-Native.trace=dofile(dir..'pursuit_trace.lua').new(Native)
 local playCue=dofile(dir..'momentum_audio.lua').new(dir..'../Audio/MomentumAudio.dll',Native.log)
 local palette=dofile(dir..'ui_colors.lua').new()
 local Core=dofile(dir..'core.lua');local core=Core.new(cfg)

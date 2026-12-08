@@ -16,8 +16,6 @@ pursuit,pursuit_count=module('tests/pursuit_spec.lua')(module('Scripts/pursuit.l
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in pursuit.values());count+=pursuit_count
 native,native_count=module('tests/pursuit_native_spec.lua')(module('Scripts/pursuit_native.lua'),module('Scripts/pursuit.lua'),values)
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in native.values());count+=native_count
-trace,trace_count=module('tests/pursuit_trace_spec.lua')(module('Scripts/pursuit_trace.lua'))
-rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in trace.values());count+=trace_count
 validation,validation_count=module('tests/pursuit_validation_spec.lua')(module('tests/support/pursuit_validation.lua'),module('Scripts/core.lua'),module('Scripts/bridge.lua'),values)
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in validation.values());count+=validation_count
 window,window_count=module('tests/counter_window_spec.lua')(module('Scripts/counter_window.lua'),module('Scripts/core.lua'),module('Scripts/bridge.lua'),values,module('tests/support/counter_window_harness.lua'))
