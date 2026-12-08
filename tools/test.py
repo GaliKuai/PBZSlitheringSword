@@ -50,6 +50,8 @@ tuning,tuning_count=module('tests/dodge_tuning_spec.lua')(module('Scripts/dodge_
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in tuning.values());count+=tuning_count
 trace,trace_count=module('tests/dodge_trace_spec.lua')(module('Scripts/dodge_trace.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in trace.values());count+=trace_count
+pose,pose_count=module('tests/dodge_pose_spec.lua')(module('Scripts/dodge_pose.lua'))
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in pose.values());count+=pose_count
 syntax=[]
 entry,entry_count=module('tests/production_entry_spec.lua')((ROOT/'Scripts/main.lua').read_text('utf-8'),module('Scripts/logging.lua'),module('Scripts/ui_recovery.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in entry.values());count+=entry_count

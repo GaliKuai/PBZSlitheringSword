@@ -466,6 +466,13 @@ function M.new(N,core,onGuard)
                 tostring(has(c,'CharacterState.AbilityState.InSpecialPerform')),tostring(has(c,'CharacterState.Hitreact.Phase.Act')),
                 tostring(has(c,'CharacterState.Hitreact.Phase.Combo')),tostring(has(c,'CharacterState.Stand.Break')))
     end
+    function s:canHoldDodgePose(c,a,activation)
+        local r=self.returnToLoop
+        return r and c and c.scope==self.scope and c.scope==r.scope and self:retains(c)
+            and N.sameRef(r.ability,a)and r.activation==activation and owns(c,a)
+            and a.bIsActive and a.ActivationCount==activation and not gameBlocked(c)
+            and has(c,'CharacterState.Space.Ground')and not(self.selectionBusy and self.selectionBusy(c))or false
+    end
     function s:pollDodge(c)
         -- Input hooks remain available even while this fallback sleeps. The
         -- existing state-update cadence refreshes weapon eligibility on load,

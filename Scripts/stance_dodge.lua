@@ -26,7 +26,7 @@ end
 local STOCK={Backward='AM_Hun_Tang_Dodge_B',Forward='AM_Hun_Tang_Dash_F',Leftward='AM_Hun_Tang_Dodge_L',
     Rightward='AM_Hun_Tang_Dodge_R',NonRot='Hun_Tang_Dash_BS_Montage',Roll_B='AM_Hun_Tang_Roll_B',
     Roll_F='AM_Hun_Tang_Roll_F',Roll_L='AM_Hun_Tang_Roll_L',Roll_R='AM_Hun_Tang_Roll_R'}
-function M.new(N,stance,dodge,tuning,trace)
+function M.new(N,stance,dodge,tuning,trace,pose)
     local s={hooks={},nextSide='left'}
     local function settings()return tuning and tuning:snapshot()or{slow=.7,blendOut=.18/.7}end
     local function owns(c,a)
@@ -79,6 +79,7 @@ function M.new(N,stance,dodge,tuning,trace)
             r.patch=nil
         end)
         attempt(function()restorePerfect(r)end)
+        attempt(function()if pose then pose:release(r)end end)
         assert(#failures==0,table.concat(failures,' | '))
     end
     function s:reset()
@@ -94,9 +95,22 @@ function M.new(N,stance,dodge,tuning,trace)
         self.time=c and c.now
         local r=self.cast;local a=r and N.resolve(r.ability)
         if r and r.perfect and r.perfect.restorePending then restorePerfect(r)end
-        if r and (not a or not a.bIsActive or a.ActivationCount~=r.activation)then restore(r);self.cast=nil end
+        if r and (not a or not a.bIsActive or a.ActivationCount~=r.activation)then restore(r);self.cast=nil
+        elseif pose and r and r.patch and not r.failed then
+            local ok,why=pcall(function()
+                if r.poseDisabled then pose:release(r)else pose:update(c,r,a)end
+            end)
+            if not ok then
+                r.poseDisabled=true;pcall(pose.release,pose,r)
+                if not r.poseError then r.poseError=true;N.log('STANCE return pose failed: '..tostring(why))end
+            end
+        end
     end
     function s:preload(c)
+        if pose then
+            local ok,why=pcall(pose.prepare,pose,c)
+            if not ok and not self.posePrepareError then self.posePrepareError=true;N.log('STANCE return pose preload failed: '..tostring(why))end
+        end
         self.preparedTiming=settings()
         self.preparedMontage=N.ref(dodge:createStanceMontage(c,self.nextSide,self.preparedTiming))
         self.preparedSide=self.nextSide

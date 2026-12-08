@@ -44,6 +44,9 @@ return function(source,Logging,Recovery)
     eq(createdArgs.dodge_trace[1],objects.pursuit_native)
     eq(createdArgs.dodge_trace[2],objects.stance_lock)
     eq(createdArgs.stance_dodge[5],objects.dodge_trace)
+    eq(createdArgs.dodge_pose[1],objects.pursuit_native)
+    eq(createdArgs.dodge_pose[2],objects.stance_lock)
+    eq(createdArgs.stance_dodge[6],objects.dodge_pose)
     eq(calls['dodge_tuning.update'],1)
     -- Invoke the production closure with all earlier branches clear. A stubbed
     -- stance module alone cannot catch a misspelled native dependency here.

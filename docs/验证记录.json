@@ -1,12 +1,12 @@
 {
   "date": "2026-12-08",
-  "version": "0.2.107-trace-from-timeline",
+  "version": "0.2.108-stance-pose-gap",
   "core": {
     "passed": true,
-    "scenarios": 252,
-    "assertions": 6671,
+    "scenarios": 259,
+    "assertions": 7045,
     "config_checks": 6,
-    "syntax_count": 29
+    "syntax_count": 30
   },
   "gui": {
     "passed": true,
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "沿用0.2.102已构建且152自检通过的GUI，本轮未重建或重跑GUI"
   },
-  "native_new_boundaries": "0.2.106回调观察未生成跟踪，当前诊断改从已实测触发的时间线开始；仍未修复放剑，等待新实机交接记录。",
+  "native_new_boundaries": "0.2.107实机已确认完闪后的动画/能力时长空档；0.2.108视觉补位已离线验证，真实画面及原生能力不被打断待玩家复测。",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
@@ -70,8 +70,17 @@
     "samples_max": 64,
     "hook_attempts_max": 5,
     "offline_passed": true,
-    "live_verified": false,
+    "live_verified": true,
     "trigger": "authenticated_manual_timeline_pre",
     "previous_live_trace_absent": true
+  },
+  "dodge_pose_gap": {
+    "cause_live_confirmed": true,
+    "montage_inactive_at_game_seconds": 0.369,
+    "native_end_at_game_seconds": 1.552,
+    "implementation": true,
+    "offline_passed": true,
+    "live_fix_verified": false,
+    "changes_native_window_duration": false
   }
 }

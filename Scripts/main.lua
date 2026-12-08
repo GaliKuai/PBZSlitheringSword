@@ -1,4 +1,4 @@
--- 0.2.107-trace-from-timeline
+-- 0.2.108-stance-pose-gap
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -25,7 +25,8 @@ local dodgeTuning=dofile(dir..'dodge_tuning.lua').new(
 dodgeTuning:update(0)
 local dodge=dofile(dir..'elegant_dodge.lua').new(Native,dodgeTuning)
 local dodgeTrace=dofile(dir..'dodge_trace.lua').new(Native,stance)
-local nativeStanceDodge=dofile(dir..'stance_dodge.lua').new(Native,stance,dodge,dodgeTuning,dodgeTrace)
+local dodgePose=dofile(dir..'dodge_pose.lua').new(Native,stance)
+local nativeStanceDodge=dofile(dir..'stance_dodge.lua').new(Native,stance,dodge,dodgeTuning,dodgeTrace,dodgePose)
 stance.nativeDodge=nativeStanceDodge
 stance.selectionBusy=function()
     return window.cast~=nil or core.window~=nil or core.selection~=nil or Native.pursuit and Native.pursuit.pending~=nil
@@ -197,4 +198,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.107-trace-from-timeline B/held-stance dodge=alternating F6/F8=preview loaded')
+Native.log('0.2.108-stance-pose-gap B/held-stance dodge=alternating F6/F8=preview loaded')

@@ -108,6 +108,23 @@ return function(Stance,Core,cfg)
         local function toggle()press(B);flush();s:update(c)end
         return s,core,c,hooks,stance,passive,ability,press,flush,toggle,tags,movement,logs,guards,instances,inputs
     end
+    test('姿态补位仅授权同次活动闪身，松手攻击演出受击与换世界不续持',function()
+        for _,kind in ipairs({'normal','release','attack','sequence','hit','qte','scope','generation','ended'})do
+            local s,core,c,h,a,p,d,press,flush,toggle,tags=setup()
+            if kind=='release'then p['On Stance Key Down'](p);a.bIsActive=true;h.K2_ActivateAbility(a)else toggle()end
+            press(DODGE);flush();local generation=d.ActivationCount
+            eq(s:canHoldDodgePose(c,d,generation),true)
+            if kind=='release'then p['On Stance Key Release'](p)
+            elseif kind=='attack'then h.TryActivateAbilitiesByTagAndInput(nil,c.asc,{name='/PBZInput/InputActions/IA_AttackL_Press.IA_AttackL_Press'})
+            elseif kind=='sequence'then tags['CharacterState.Native.Sequence']=1
+            elseif kind=='hit'then tags['CharacterState.Hitreact.Phase.Act']=1
+            elseif kind=='qte'then c.choice=true
+            elseif kind=='scope'then c.scope='new'
+            elseif kind=='generation'then d.ActivationCount=generation+1
+            elseif kind=='ended'then d.bIsActive=false end
+            eq(s:canHoldDodgePose(c,d,generation),kind=='normal')
+        end
+    end)
     test('B点按常驻开关，长按和旧印记不重复切换，不依赖LB长按',function()
         local s,core,c,h,a,p,d,press,flush,toggle=setup()
         h['On Stance Key Down'](p);c.now=2;s:update(c);eq(core.locked,false)

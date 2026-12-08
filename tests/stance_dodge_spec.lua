@@ -61,7 +61,7 @@ return function(NativeDodge)
         local tuning=options.liveTiming and{snapshot=function()
             return {slow=c.liveSlow or .7,blendOut=c.liveBlend or .18/.7}
         end}
-        local s=NativeDodge.new(n,stance,dodge,tuning,options.trace);eq(s:install(),true);s:update(c)
+        local s=NativeDodge.new(n,stance,dodge,tuning,options.trace,options.pose);eq(s:install(),true);s:update(c)
         local function run(value,ability,timeline)
             local rate={param=true,value=value or 1,set=function(self,v)self.value=v end}
             hooks.PlayTimeline[1](ability or a,timeline or t,rate);c.rate=rate.value
@@ -69,6 +69,20 @@ return function(NativeDodge)
         local function finish()hooks.K2_OnEndAbility[1](a);a.bIsActive=false end
         return s,c,a,t,action,stock,run,finish,created,logs,nil,hooks
     end
+    test('原生闪避活动期间执行姿态补位，原生结束恢复；姿态失败不取消闪避或撤销判定',function()
+        for _,fail in ipairs({false,true})do
+            local seen={}
+            local pose={prepare=function()seen.prepared=true end,
+                update=function(_,c,r,a)seen.updated=true;if fail then error('pose fixture failed')end end,
+                release=function()seen.released=true end}
+            local s,c,a,t,action,stock,run,finish=setup({pose=pose})
+            s:preload(c);eq(seen.prepared,true);run();s:update(c)
+            eq(seen.updated,true);eq(a.bIsActive,true);eq(s.cast.failed,nil);eq(s.nextSide,'right')
+            eq(math.abs(a['Invulnerable Duration']-.25/.7)<.000001,true)
+            eq(s.cast.poseDisabled,fail and true or nil)
+            finish();eq(seen.released,true);eq(action.MontageToPlay,stock);eq(a['Invulnerable Duration'],.25)
+        end
+    end)
     test('定点完闪观察参数按蓝图ABI解包，观察失败不撤销闪身或改变判定',function()
         local seen={}
         local trace={reset=function()end,update=function()end,presented=function(_,c,r)seen.r=r end,
