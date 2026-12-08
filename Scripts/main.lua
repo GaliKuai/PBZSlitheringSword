@@ -1,4 +1,4 @@
--- 0.2.108-stance-pose-gap
+-- 0.2.109-debug-cleanup
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -24,30 +24,13 @@ local dodgeTuning=dofile(dir..'dodge_tuning.lua').new(
     dir..'../../../../../../ProjectPBZ/Content/Paks/~mods/PBZSlitheringDodge.txt',Native.log)
 dodgeTuning:update(0)
 local dodge=dofile(dir..'elegant_dodge.lua').new(Native,dodgeTuning)
-local dodgeTrace=dofile(dir..'dodge_trace.lua').new(Native,stance)
 local dodgePose=dofile(dir..'dodge_pose.lua').new(Native,stance)
-local nativeStanceDodge=dofile(dir..'stance_dodge.lua').new(Native,stance,dodge,dodgeTuning,dodgeTrace,dodgePose)
+local nativeStanceDodge=dofile(dir..'stance_dodge.lua').new(Native,stance,dodge,dodgeTuning,dodgePose)
 stance.nativeDodge=nativeStanceDodge
 stance.selectionBusy=function()
     return window.cast~=nil or core.window~=nil or core.selection~=nil or Native.pursuit and Native.pursuit.pending~=nil
         or red.dance~=nil
 end
--- Temporary direct animation preview, independent of combat hook readiness.
-local function previewDodge(direction)
-    ExecuteInGameThread(function()
-        local ok,why=pcall(function()
-            local c=assert(Native.context(),'local player unavailable')
-            assert(c.alive,'local player is not alive')
-            local play=assert(dodge:preparePreview(c,direction),'native animation preparation failed')
-            assert(play(),'native montage playback failed')
-            Native.log('MANUAL SIDESTEP KEY playback requested side='..direction)
-        end)
-        if not ok then Native.log('MANUAL SIDESTEP KEY failed side='..direction..': '..tostring(why))end
-    end)
-end
-RegisterKeyBind(Key.F6,function()previewDodge('left')end)
-RegisterKeyBind(Key.F7,function()previewDodge('right')end)
-RegisterKeyBind(Key.F8,function()previewDodge('right')end)
 local qteUI=dofile(dir..'pursuit_qte_ui.lua').new(Native,palette)
 local qte=dofile(dir..'pursuit_qte.lua').new(Native,window,qteUI,function(callback)
     if EngineTickAvailable then ExecuteInGameThread(callback,EGameThreadMethod.EngineTick)
@@ -138,7 +121,7 @@ LoopInGameThreadWithDelay(1000,function()
             scope=c.scope;attempts=0
         end
         Native.update(c)
-        if not nativeStanceDodge.ready or not nativeStanceDodge.traceReady and(nativeStanceDodge.traceAttempts or 0)<5 then
+        if not nativeStanceDodge.ready then
             nativeStanceDodge:install()
         end
         if not stance.ready or not stance.breakHookReady or not stance.dodgeHooksReady then
@@ -198,4 +181,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.108-stance-pose-gap B/held-stance dodge=alternating F6/F8=preview loaded')
+Native.log('0.2.109-debug-cleanup loaded')

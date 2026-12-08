@@ -237,12 +237,6 @@ function M.new(cfg,PursuitModule)
     local function interruptCurrent(c,ec,r)
         local paired,owner,reason
         if N.executionBusy(c) then paired,owner,reason=executionPair(c,ec) end
-        if reason=='execution_ability_unresolved'then
-            N.diagnostics.unresolvedPair=(N.diagnostics.unresolvedPair or 0)+1
-            if N.diagnostics.unresolvedPair<=12 then
-                N.log('PURSUIT unresolved executor allowed serial='..tostring(r and r.serial)..' reason='..reason)
-            end
-        end
         if paired and not owner then
             -- A montage owner is not enough to identify who owns a paired execution.
             N.log('PURSUIT pair failure serial='..tostring(r and r.serial)..' reason='..tostring(reason))

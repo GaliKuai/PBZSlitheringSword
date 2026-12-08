@@ -280,7 +280,7 @@ return function(Stance,Core,cfg)
         c.physical={};c.now=c.now+.3;s:pollDodge(c);flush()
         eq(core.locked,false);eq(core.rawLB,false)
         for i=1,120 do c.physical={[B]=i%2==0};c.now=c.now+.01;s:pollDodge(c)end
-        eq((s.traceCount or 0)<=96,true);eq(core.locked,false);eq(c.asc.resumes,nil)
+        eq(s.traceCount,nil);eq(core.locked,false);eq(c.asc.resumes,nil)
     end)
     test('非软剑空闲逐帧兜底休眠，首次B原生输入与装备恢复后的兜底均可用',function()
         local s,core,c,h,a,p,d,press,flush,toggle=setup();c.otherWeapon=true;s:update(c)

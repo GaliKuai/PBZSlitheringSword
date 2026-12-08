@@ -48,8 +48,6 @@ auto,auto_count=module('tests/stance_dodge_spec.lua')(module('Scripts/stance_dod
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in auto.values());count+=auto_count
 tuning,tuning_count=module('tests/dodge_tuning_spec.lua')(module('Scripts/dodge_tuning.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in tuning.values());count+=tuning_count
-trace,trace_count=module('tests/dodge_trace_spec.lua')(module('Scripts/dodge_trace.lua'))
-rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in trace.values());count+=trace_count
 pose,pose_count=module('tests/dodge_pose_spec.lua')(module('Scripts/dodge_pose.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in pose.values());count+=pose_count
 syntax=[]

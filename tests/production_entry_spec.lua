@@ -11,11 +11,6 @@ return function(source,Logging,Recovery)
             s[method]=function()local key=name..'.'..method;calls[key]=(calls[key]or 0)+1;return true end
         end
         s.context=function()return c end
-        s.preparePreview=function(_,context,direction)
-            eq(context,c);calls.previewDirection=direction
-            if c.missingAnimation then return end
-            return function()calls.previewPlayed=(calls.previewPlayed or 0)+1;return true end
-        end
         s.activeState=function()end;s.hasWork=function()return false end;s.watchDodge=function()return false end
         s.profile=function()error('production must not poll equipment only for diagnostics')end
         objects[name]=s
@@ -41,12 +36,9 @@ return function(source,Logging,Recovery)
     eq(createdArgs.dodge_tuning[2],objects.pursuit_native.log)
     eq(createdArgs.elegant_dodge[2],objects.dodge_tuning)
     eq(createdArgs.stance_dodge[4],objects.dodge_tuning)
-    eq(createdArgs.dodge_trace[1],objects.pursuit_native)
-    eq(createdArgs.dodge_trace[2],objects.stance_lock)
-    eq(createdArgs.stance_dodge[5],objects.dodge_trace)
     eq(createdArgs.dodge_pose[1],objects.pursuit_native)
     eq(createdArgs.dodge_pose[2],objects.stance_lock)
-    eq(createdArgs.stance_dodge[6],objects.dodge_pose)
+    eq(createdArgs.stance_dodge[5],objects.dodge_pose)
     eq(calls['dodge_tuning.update'],1)
     -- Invoke the production closure with all earlier branches clear. A stubbed
     -- stance module alone cannot catch a misspelled native dependency here.
@@ -69,15 +61,9 @@ return function(source,Logging,Recovery)
     eq(calls['counter_window.enableLive'],1);eq(#output,1)
     eq(loaded.stance_sidestep,nil)
     eq(calls['elegant_dodge.install'],nil)
-    keys.F6();eq(calls.previewPlayed,nil);gameQueue[1]();eq(calls.previewDirection,'left');eq(calls.previewPlayed,1)
-    keys.F7();gameQueue[2]();eq(calls.previewDirection,'right');eq(calls.previewPlayed,2)
-    c.alive=false;keys.F6();gameQueue[3]();eq(calls.previewPlayed,2)
-    eq(output[#output]:find('KEY failed side=left',1,true)~=nil,true)
-    c.alive=true;c.missingAnimation=true;keys.F7();gameQueue[4]();eq(calls.previewPlayed,2)
-    eq(output[#output]:find('preparation failed',1,true)~=nil,true)
-    c.missingAnimation=false;keys.F8();gameQueue[5]();eq(calls.previewDirection,'right');eq(calls.previewPlayed,3)
+    eq(next(keys),nil);eq(loaded.dodge_trace,nil);eq(#gameQueue,0)
     local polled=calls['dodge_tuning.update']
     objects.pursuit_native.context=function()return nil end
     loops[1000]();eq(calls['dodge_tuning.update'],polled+1)
-    return {{name='生产入口实际调用架势占用判断，隔离QTE及预览调度并保留错误诊断',passed=true}},count
+    return {{name='生产入口实际调用架势占用判断，隔离QTE、撤下调试键与跟踪并保留错误诊断',passed=true}},count
 end

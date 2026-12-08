@@ -40,7 +40,6 @@ function M.new(N,tuning)
             local softRef=k:Conv_SoftObjPathToSoftObjRef(softPath)
             assert(type(softRef)=='userdata','animation soft reference is not native')
             assert(N.text(k:Conv_SoftObjectReferenceToString(softRef))==path,'animation soft reference path differs')
-            N.log('MANUAL SIDESTEP KEY loading package side='..direction..' path='..path)
             original=k:LoadAsset_Blocking(softRef)
         end
         assert(N.valid(original),'baked animation load returned invalid: '..path)
@@ -67,31 +66,7 @@ function M.new(N,tuning)
             error('baked animation private copy readback differs')
         end
         self.assets[key]={ref=N.ref(animation),length=length}
-        N.log('MANUAL SIDESTEP baked crescent body and stance arms prepared side='..direction)
         return animation,length
-    end
-
-    function self:preparePreview(c,previewDirection)
-        updateScope(c)
-        assert(previewDirection=='left'or previewDirection=='right','explicit preview direction required')
-        local direction=previewDirection
-        local anim=N.valid(c.pawn.Mesh)and c.pawn.Mesh:GetAnimInstance()
-        if not N.valid(anim)then return end
-        local animation=donor(c,direction)
-        if not animation then return N.log('MANUAL SIDESTEP native animation unavailable side='..direction)end
-        local actorRef,animRef,assetRef=N.ref(c.pawn),N.ref(anim),N.ref(animation)
-        local ownerScope=c.scope
-        local timing=tuning and tuning:snapshot()or{slow=.7,blendOut=.18/.7}
-        return function()
-            local current=N.context()
-            if not current or not current.alive or current.scope~=ownerScope
-                or not N.sameRef(actorRef,current.pawn)then return false end
-            local instance,asset=N.resolve(animRef),N.resolve(assetRef)
-            if not instance or not asset then return false end
-            -- Begin handing weight back to the live stance/locomotion pose
-            -- before the truncated dodge clip ends; trigger=0 waits to the end.
-            return N.valid(instance:PlaySlotAnimationAsDynamicMontage(asset,FName('FullBody'),.035,timing.blendOut,.9*timing.slow,1,.18,0))
-        end
     end
 
     -- Build without playing: the native dodge timeline keeps ownership of its

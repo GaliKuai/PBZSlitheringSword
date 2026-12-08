@@ -2,7 +2,7 @@ return function(M)
     local count=0
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
     local output={};local log=M.new(function(s)output[#output+1]=s end)
-    for _,s in ipairs({'STANCE INPUT guard_pressed','GOLD damage confirmed segment=1',
+    for _,s in ipairs({'STANCE INPUT guard_pressed','MANUAL SIDESTEP native ordinary side=left activation=1','GOLD damage confirmed segment=1',
         'RED native five-hit activated','MOMENTUM award=guard',
         'PURSUIT completed pair recorded serial=1 handle=206',
         'PURSUIT stale pair matched confirmed completion handle=206',

@@ -68,8 +68,6 @@ function M.new(N,stance)
         assert(type(duration)=='number'and duration>0,'return pose play rejected')
         assert(r.poseLease==p and N.valid(a)and a.bIsActive and a.ActivationCount==r.activation,'return pose changed native dodge lifetime')
         assert(N.sameRef(p.montage,N.object(anim:GetCurrentActiveMontage())),'return pose montage play readback differs')
-        self.reports=(self.reports or 0)+1
-        if self.reports<=8 then N.log('MANUAL SIDESTEP return pose filled native-active gap activation='..tostring(r.activation))end
     end
     return s
 end

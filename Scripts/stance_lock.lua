@@ -23,16 +23,6 @@ function M.new(N,core,onGuard)
     local function class(a)return N.valid(a)and N.valid(a:GetClass())and N.path(a:GetClass())end
     local function has(c,name)return c.asc:GetGameplayTagCount({TagName=FName(name)})>0 end
     local function log(what)N.log('STANCE '..what)end
-    -- Temporary, bounded diagnostics for the player-reported input failure.
-    -- Prefix passes the production logger; observing never dispatches input.
-    local function trace(event,detail)
-        if (s.traceCount or 0)>=96 then return end
-        s.traceEvents=s.traceEvents or{}
-        if (s.traceEvents[event]or 0)>=12 then return end
-        s.traceEvents[event]=(s.traceEvents[event]or 0)+1
-        s.traceCount=(s.traceCount or 0)+1
-        N.log('MANUAL SIDESTEP INPUT '..event..' '..tostring(detail or ''))
-    end
     local function activeStance()
         local a=N.resolve(s.stance);return a and a.bIsActive and a or nil
     end
@@ -134,7 +124,6 @@ function M.new(N,core,onGuard)
             if playExit and not held and a.bIsActive then a['Go To Stance Or End'](a,false,true)end
         end
         log('exit reason='..tostring(reason))
-        trace('B_exit',reason)
     end
     function s:clearScope(reason)
         if self.scope then self:unlock(reason,true,false)end
@@ -156,8 +145,8 @@ function M.new(N,core,onGuard)
         return self.scope~=nil
     end
     function s:toggle(c)
-        local allowed,reason=self:canToggle(c)
-        if not allowed then trace('B_toggle_rejected',reason);return false end
+        local allowed=self:canToggle(c)
+        if not allowed then return false end
         if core.locked then self:unlock('B_toggle',true,true);return true end
         local a=activeStance()
         local info=c.asc.LocalAnimMontageInfo;local current=info and N.object(info.AnimatingAbility)
@@ -170,13 +159,12 @@ function M.new(N,core,onGuard)
         self.nextResume=c.now
         if a then a['Stance Key Down']=true end
         log('enter B toggle')
-        trace('B_enter','locked=true')
         return true
     end
     local function scheduleToggle(c,stamp)
         if s.toggleQueued then return false end
-        local allowed,reason=s:canToggle(c)
-        if not allowed then trace('B_schedule_rejected',reason);return false end
+        local allowed=s:canToggle(c)
+        if not allowed then return false end
         local request={scope=c.scope,stamp=stamp};s.claim=request;s.toggleQueued=request
         ExecuteInGameThread(function()
             if s.toggleQueued~=request then return end
@@ -184,7 +172,7 @@ function M.new(N,core,onGuard)
             local current=N.context()
             if current and current.scope==request.scope and current.now>=request.stamp
                 and current.now-request.stamp<=.12 then s:toggle(current)
-            else trace('B_queue_expired','scope_or_age')end
+            end
         end)
         return true
     end
@@ -229,7 +217,7 @@ function M.new(N,core,onGuard)
         local holding=has(c,'CharacterState.AbilityState.Stance.HoldingStanceKey')
         local passive=N.resolve(self.passive)
         if holding and not owns(c,passive)then
-            trace('dodge_rejected','holding_tag_without_local_passive');return false
+            return false
         end
         self.holdDodge=self.rawGuard==true
         local request={scope=c.scope,untilTime=c.now+.12};self.dodgePending=request
@@ -248,11 +236,6 @@ function M.new(N,core,onGuard)
         local accepted=N.valid(component)and same(N.object(component.AbilitySystem),c.asc)and N.valid(cls)
             and component:ForceActivateExternalActionAbilityByClass(cls,action,-1)==true
         if not accepted then self.dodgePending=nil;self.nextResume=c.now+.10;self:restoreGuard(c)end
-        N.log('MANUAL SIDESTEP native dodge request accepted='..tostring(accepted)
-            ..' component='..tostring(N.valid(component))..' component_asc='..tostring(N.valid(component)and same(N.object(component.AbilitySystem),c.asc))
-            ..' class='..tostring(N.valid(cls))..' holding='..tostring(has(c,'CharacterState.AbilityState.Stance.HoldingStanceKey'))
-            ..' cooldown='..tostring(has(c,'CharacterState.AbilityState.Dash.Cooldown'))
-            ..' forbid='..tostring(has(c,'CharacterState.AbilityState.Dash.Forbid')))
         return accepted
     end
     local function scheduleDodge(c,action)
@@ -279,7 +262,7 @@ function M.new(N,core,onGuard)
         if not s:trackScope(c)then return end
         if path==B then
             local _,stamp=fresh(c,B)
-            if stamp then trace('B_fresh','stamp='..tostring(stamp));scheduleToggle(c,stamp)end
+            if stamp then scheduleToggle(c,stamp)end
         elseif path==DODGE then
             local action=fresh(c,DODGE)
             if action then scheduleDodge(c,action)end
@@ -292,8 +275,6 @@ function M.new(N,core,onGuard)
     function s:dodgeStarted(a)
         local c=N.context()
         if not self:retains(c)or not owns(c,a)then return end
-        self.dodgeStartReports=(self.dodgeStartReports or 0)+1
-        if self.dodgeStartReports<=12 then N.log('MANUAL SIDESTEP dodge activation observed class='..tostring(class(a)))end
         if not self.nativeDodge or not self.nativeDodge:isOrdinary(a)then self:unlock('other_dodge_action',true,false);return end
         self.dodgeAction=N.ref(a);self.dodgeActivation=a.ActivationCount;self.dodgePending=nil;self.nextResume=nil
         self.returnToLoop={scope=c.scope,ability=N.ref(a),activation=a.ActivationCount}
@@ -330,7 +311,6 @@ function M.new(N,core,onGuard)
             s.guardHandoff=nil
             if not core.locked then s.holdDodge=nil;s.nextResume=nil;s.returnToLoop=nil;s.returnQueued=nil end
         end
-        if changed then trace('native_guard_event',tostring(down))end
         if onGuard and changed then onGuard(c,down)end
     end
     local function parryOpen(c)
@@ -367,7 +347,6 @@ function M.new(N,core,onGuard)
             if class(a)~=SWORD or not owns(c,a)or not s:trackScope(c)then return end
             s.stance=N.ref(a)
             s.returnToLoop=nil;s.returnQueued=nil
-            trace('native_stance_started','activation='..tostring(a.ActivationCount))
             if s.holdDodge and not inDodge(c)then s.holdDodge=nil end
             if core.locked then a['Stance Key Down']=true end
         end)
@@ -375,7 +354,6 @@ function M.new(N,core,onGuard)
             local a=N.object(context);local c=N.context()
             if not c or c.scope~=s.scope or not N.sameRef(s.stance,a)then return end
             s.stance=nil
-            trace('native_stance_ended','locked='..tostring(core.locked))
             if core.locked or s.holdDodge and s.rawGuard then s.nextResume=c.now+.10 end
         end)
         local release=hook(STANCE..'On Stance Key Up',function(context)
@@ -388,7 +366,6 @@ function M.new(N,core,onGuard)
             if not c or c.scope~=s.scope or c.scope~=r.scope or class(a)~=SWORD or not owns(c,a)
                 or not c.alive or not N.softSword(c)or not(core.locked or s.holdDodge and s.rawGuard)
                 or inDodge(c)or gameBlocked(c)or not has(c,'CharacterState.Space.Ground')or selectionBlocked(c)then return end
-            trace('dodge_return_loop','skip repeated stance enter')
             return false
         end)
         local stanceGate=hook(SWORD..':K2_CanActivateAbility',function(context,rawInfo)
@@ -422,7 +399,6 @@ function M.new(N,core,onGuard)
         local flower=hook(ACTION..'K2_CanActivateAbility',function(context)
             local a=N.object(context);if class(a)~=FLOWER then return end
             local c=N.context();if not owns(c,a)or not s:trackScope(c)then return end
-            trace('flower_eligibility_hook','native flower check')
             if gameBlocked(c)or selectionBlocked(c)then return end
             if s.claim and s.claim.scope==c.scope and c.now-s.claim.stamp<=.2 then return false end
             if s:canToggle(c)then
@@ -437,7 +413,6 @@ function M.new(N,core,onGuard)
                 local c=N.context()
                 if c and same(N.object(asc),c.asc)then
                     local path=N.path(N.object(rawInput))
-                    if path==B or path==DEFLECT_INPUT or path==STANCE_INPUT then trace('native_input_dispatch',path)end
                     input(c,path)
                 end
             end,true)
@@ -447,24 +422,10 @@ function M.new(N,core,onGuard)
         self.ready=down and up and give and begin and ended and release and loopReturn and stanceGate
             and passiveGate and activeGate and dodgeGate and flower and inputHooks
         self.breakHookReady=self.ready;self.dodgeHooksReady=self.ready
-        if self.ready and not self.announced then
-            self.announced=true
-            N.log('MANUAL SIDESTEP stance input hooks ready B=toggle guard=tap dodge=native alternating')
-        end
         return self.ready
     end
     function s:watchDodge()
         return self.ready==true and(self.pollSword==true or core.locked or self.guardHandoff~=nil)
-    end
-    function s:diagnoseDodge(c)
-        local a=activeStance()
-        return ('locked=%s held=%s hold_dodge=%s stance=%s stance_key=%s return_loop=%s queued=%s in_dodge=%s attempts=%s layer=%s special=%s hit_act=%s hit_combo=%s break=%s')
-            :format(tostring(core.locked),tostring(self.rawGuard),tostring(self.holdDodge),
-                tostring(a and N.path(a)or'-'),tostring(a and a['Stance Key Down']),tostring(self.returnToLoop~=nil),
-                tostring(self.returnQueued~=nil),tostring(inDodge(c)),tostring(self.resumeAttempts),
-                tostring(has(c,'CharacterState.AbilityState.SlitheringSword.StanceLoop')),
-                tostring(has(c,'CharacterState.AbilityState.InSpecialPerform')),tostring(has(c,'CharacterState.Hitreact.Phase.Act')),
-                tostring(has(c,'CharacterState.Hitreact.Phase.Combo')),tostring(has(c,'CharacterState.Stand.Break')))
     end
     function s:canHoldDodgePose(c,a,activation)
         local r=self.returnToLoop
@@ -529,9 +490,8 @@ function M.new(N,core,onGuard)
         self.resumeAttempts=(self.resumeAttempts or 0)+1;self.nextResume=c.now+.20
         local cls=N.find(SWORD)or LoadAsset(SWORD)
         if N.valid(cls)then
-            local accepted=c.asc:TryActivateAbilityByClass(cls,false)
-            trace('stance_activate_return','accepted='..tostring(accepted)..' attempt='..self.resumeAttempts)
-        else trace('stance_class_unavailable',SWORD)end
+            c.asc:TryActivateAbilityByClass(cls,false)
+        end
     end
     return s
 end

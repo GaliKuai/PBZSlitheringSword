@@ -112,65 +112,32 @@ return function(Dodge)
         end
         return c,ability,bullet,driver,anim,played,activate,evade,flush,stage,dodge
     end
-    test('显式手动预览准备私有动画且播放前重验玩家归属',function()
+    test('正式工厂只创建蒙太奇不提前播放，不暴露预览或注册自动替换钩子',function()
         local c,a,b,driver,anim,played,activate,evade,flush,stage,dodge=setup()
-        anim.autoMode=true
-        local present=dodge:preparePreview(c,'left')
-        eq(type(present),'function');eq(#played,0)
-        eq(present(),true);eq(#played,1)
-        eq(played[1],'native_L')
-        driver.move.Y=1;eq(dodge:preparePreview(c,'right')(),true);eq(played[2],'native_R')
-        c.alive=false;eq(present(),false);eq(#played,2)
-        c.alive=true
-        c.soft=true;c.scope='other';eq(present(),false);eq(#played,2)
+        eq(dodge:createStanceMontage(c,'left').name,'unplayed native montage');eq(#played,0)
+        eq(dodge.preparePreview,nil);eq(dodge.install,nil)
     end)
-    test('手动预览拒绝异骨架或不符长度的动画资源',function()
+    test('工厂拒绝异骨架和错误长度，软引用加载按路径核验并复用私有资源',function()
         local c,a,b,driver,anim,played,activate,evade,flush,stage,dodge=setup()
-        c.badSkeleton=true;eq(pcall(dodge.preparePreview,dodge,c,'left'),false)
-        c.badSkeleton=false;c.badLength=true;eq(pcall(dodge.preparePreview,dodge,c,'left'),false)
-        c.badLength=false;anim.autoMode=true
-        eq(dodge:preparePreview(c,'left')(),true);eq(played[1],'native_L')
+        c.badSkeleton=true;eq(pcall(dodge.createStanceMontage,dodge,c,'left'),false)
+        c.badSkeleton=false;c.badLength=true;eq(pcall(dodge.createStanceMontage,dodge,c,'left'),false)
+        c.badLength=false;c.useSoftLoader=true
+        eq(dodge:createStanceMontage(c,'left').name,'unplayed native montage');eq(c.softLoads,1)
+        dodge:createStanceMontage(c,'left');eq(c.softLoads,1)
+        c.badSoftPath=true;eq(pcall(dodge.createStanceMontage,dodge,c,'right'),false)
+        c.badSoftPath=false;c.missingAsset=true;eq(pcall(dodge.createStanceMontage,dodge,c,'right'),false)
+        eq(#played,0)
     end)
-    test('强制预览绕过武器和输入方向但仍拒绝失效玩家作用域',function()
-        local c,a,b,driver,anim,played,activate,evade,flush,stage,dodge=setup()
-        c.soft=false;driver.move={X=1,Y=0};anim.autoMode=true
-        local present=dodge:preparePreview(c,'right')
-        eq(type(present),'function');eq(present(),true);eq(played[1],'native_R')
-        c.alive=false;eq(present(),false);eq(#played,1)
-        c.alive=true;c.scope='different';eq(present(),false)
-    end)
-    test('未加载的新增包走原生软引用，路径及无效返回有明确失败且不播放',function()
-        local c,a,b,driver,anim,played,activate,evade,flush,stage,dodge=setup()
-        c.useSoftLoader=true;anim.autoMode=true
-        eq(dodge:preparePreview(c,'left')(),true);eq(c.softLoads,1);eq(played[1],'native_L')
-        eq(dodge:preparePreview(c,'left')(),true);eq(c.softLoads,1)
-        c.badSoftPath=true;local ok,why=pcall(dodge.preparePreview,dodge,c,'right')
-        eq(ok,false);eq(tostring(why):find('reference path differs',1,true)~=nil,true)
-        c.badSoftPath=false;c.missingAsset=true;ok,why=pcall(dodge.preparePreview,dodge,c,'right')
-        eq(ok,false);eq(tostring(why):find('load returned invalid',1,true)~=nil,true);eq(#played,2)
-    end)
-    test('原生闪避工厂只创建蒙太奇不提前播放，避免中断GAS能力',function()
-        local c,a,b,driver,anim,played,activate,evade,flush,stage,dodge=setup()
-        local montage=dodge:createStanceMontage(c,'left')
-        eq(montage.name,'unplayed native montage');eq(#played,0)
-    end)
-    test('回正热配置只改变混合时长，预览冻结准备时速度，战斗资产速率不重复缩放',function()
+    test('热配置仅改变回正混合，资产速率不重复缩放；调用者快照优先',function()
         local state={slow=.35,blendOut=.18/.7*2}
         local tuning={snapshot=function()return{slow=state.slow,blendOut=state.blendOut}end}
         local c,a,b,driver,anim,played,activate,evade,flush,stage,dodge=setup(tuning)
-        anim.autoMode=true;c.expectedBlend=state.blendOut;c.expectedRate=.9*state.slow
-        local preview=dodge:preparePreview(c,'left')
-        state.slow=1.4;state.blendOut=.18/.7/2
-        eq(preview(),true)
-        c.expectedBlend=state.blendOut;c.expectedRate=.9*state.slow
-        eq(dodge:preparePreview(c,'right')(),true)
-        eq(dodge:createStanceMontage(c,'left').name,'unplayed native montage')
-        c.expectedBlend=.4
-        eq(dodge:createStanceMontage(c,'left',{slow=.7,blendOut=.4}).name,'unplayed native montage')
-    end)
-    test('无显式方向不允许准备动画，不注册敌方命中或完闪自动替换钩子',function()
-        local c,a,b,driver,anim,played,activate,evade,flush,stage,dodge=setup()
-        eq(pcall(dodge.preparePreview,dodge,c),false);eq(#played,0);eq(dodge.install,nil)
+        c.expectedBlend=state.blendOut
+        dodge:createStanceMontage(c,'left')
+        state.slow=1.4;state.blendOut=.18/.7/2;c.expectedBlend=state.blendOut
+        dodge:createStanceMontage(c,'right')
+        c.expectedBlend=.4;dodge:createStanceMontage(c,'left',{slow=.7,blendOut=.4})
+        eq(#played,0)
     end)
     return rows,count
 end

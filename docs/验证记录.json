@@ -1,12 +1,12 @@
 {
   "date": "2026-12-08",
-  "version": "0.2.108-stance-pose-gap",
+  "version": "0.2.109-debug-cleanup",
   "core": {
     "passed": true,
-    "scenarios": 259,
-    "assertions": 7045,
+    "scenarios": 248,
+    "assertions": 5287,
     "config_checks": 6,
-    "syntax_count": 30
+    "syntax_count": 29
   },
   "gui": {
     "passed": true,
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "沿用0.2.102已构建且152自检通过的GUI，本轮未重建或重跑GUI"
   },
-  "native_new_boundaries": "0.2.107实机已确认完闪后的动画/能力时长空档；0.2.108视觉补位已离线验证，真实画面及原生能力不被打断待玩家复测。",
+  "native_new_boundaries": "玩家已验收0.2.108普通完闪姿态衔接；0.2.109撤下临时诊断与预览，正式回归通过，未再次启动游戏或扩大验收范围。",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
@@ -62,25 +62,24 @@
     "menu_contract_passed": true,
     "live_verified": false
   },
-  "perfect_dodge_trace": {
-    "diagnostic_only": true,
-    "bug_fixed": false,
-    "episodes_max": 8,
-    "seconds_max": 3,
-    "samples_max": 64,
-    "hook_attempts_max": 5,
-    "offline_passed": true,
-    "live_verified": true,
-    "trigger": "authenticated_manual_timeline_pre",
-    "previous_live_trace_absent": true
-  },
   "dodge_pose_gap": {
     "cause_live_confirmed": true,
     "montage_inactive_at_game_seconds": 0.369,
     "native_end_at_game_seconds": 1.552,
     "implementation": true,
     "offline_passed": true,
-    "live_fix_verified": false,
-    "changes_native_window_duration": false
+    "live_fix_verified": true,
+    "changes_native_window_duration": false,
+    "player_accepted": true
+  },
+  "debug_cleanup": {
+    "trace_removed": true,
+    "preview_keys_removed": [
+      "F6",
+      "F7",
+      "F8"
+    ],
+    "temporary_success_logs_removed": true,
+    "errors_preserved": true
   }
 }

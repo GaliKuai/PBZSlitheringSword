@@ -362,8 +362,7 @@ return function(Native,P,cfg)
         c.asc.LocalAnimMontageInfo={AnimatingAbility=invalid,AnimMontage=invalid}
         local ok,why=pcall(n.dispatch,c,t,edge,{serial=45,target=n.ref(t),token={interruptCurrent=true}})
         eq(ok,true)
-        eq(unsafeReads,0);eq(#calls,1);eq(#output,1)
-        eq(output[1]:find('reason=execution_ability_unresolved',1,true)~=nil,true)
+        eq(unsafeReads,0);eq(#calls,1);eq(#output,0)
     end)
     test('拒绝路径不再读取蒙太奇类且不取消其他动作',function()
         local n,c,t,w,d,calls,ec,h,make=setup();local edge=n.profile(c)
@@ -393,8 +392,7 @@ return function(Native,P,cfg)
             c.now=c.now+1.01;n.update(c)
             eq(n.pursuit.pending,nil);eq(got[1][1],false);eq(got[1][3],'activation unconfirmed')
         end
-        eq(#output,3)
-        for _,line in ipairs(output)do eq(line:find('unresolved',1,true)~=nil,true)end
+        eq(#output,0)
     end)
     test('未解析句柄仅在显式追击交接放行，仍取消可确认本地动作且重验演出归属',function()
         for _,kind in ipairs({'local','foreign','refuses_cancel','becomes_target','becomes_resolved'})do
