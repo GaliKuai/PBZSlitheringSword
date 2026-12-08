@@ -248,11 +248,11 @@ return function(Native,P,cfg)
         a.IsValid=function()return false end -- Native end was observed before the instance expired.
         n.dispatch(c,t,edge,{serial=2,token={interruptCurrent=true}})
         eq(#calls,2);eq(calls[2].target,t);eq(n.completedPair,nil)
-        -- A new native request needs its own confirmed completion.
-        eq(pcall(n.dispatch,c,t,edge,{serial=3,token={interruptCurrent=true}}),false)
-        eq(#calls,2)
+        -- Missing handles are now permissive even without another completion.
+        eq(pcall(n.dispatch,c,t,edge,{serial=3,token={interruptCurrent=true}}),true)
+        eq(#calls,3)
     end)
-    test('结束记录不覆盖句柄时间组件受方或重新激活的变化',function()
+    test('未解析句柄不依赖旧结束记录，玩家受方仍拒绝',function()
         for _,change in ipairs({'handle','time','component','target','target_side','reactivated'})do
             local n,c,t,edge,calls,ec,a=completedSetup()
             if change=='handle'then ec.CurrentExecutionInfo.ExecutionHandle.Handle=207
@@ -262,7 +262,9 @@ return function(Native,P,cfg)
             elseif change=='target_side'then ec.CurrentExecutionInfo.IsTarget=true;ec.CurrentExecutionInfo.Executor=t;ec.CurrentExecutionInfo.Target=c.pawn
             else a.bIsActive=true;a.ActivationCount=a.ActivationCount+1 end
             local ok,why=pcall(n.dispatch,c,t,edge,{serial=2,token={interruptCurrent=true}})
-            eq(ok,false);eq(why,'active execution pair has no local executor ability');eq(#calls,1)
+            if change=='target_side'then
+                eq(ok,false);eq(why,'active execution pair has no local executor ability');eq(#calls,1)
+            else eq(ok,true);eq(#calls,2)end
         end
     end)
     test('原生结束早于派发返回且句柄随后写入时仍记录同一施放',function()
@@ -321,7 +323,7 @@ return function(Native,P,cfg)
         eq(results[2][1],true);eq(n.completedPair,nil)
     end)
     test('配对演出拒绝仅输出分支与序号且不取消或派发',function()
-        for _,reason in ipairs({'player_is_target','invalid_execution_handle','execution_ability_unresolved','execution_ability_avatar_mismatch'})do
+        for _,reason in ipairs({'player_is_target','invalid_execution_handle','execution_ability_avatar_mismatch'})do
             local n,c,t,w,d,calls,ec,h,make=setup();local edge=n.profile(c)
             local output={};n.log=function(s)output[#output+1]=s end
             c.asc.GetGameplayTagCount=function(_,tag)return tag.TagName:ToString()=='CharacterState.AbilityState.InSpecialPerform' and 1 or 0 end
@@ -342,7 +344,7 @@ return function(Native,P,cfg)
             eq(output[1]:find('serial=42',1,true)~=nil,true)
         end
     end)
-    test('配对诊断不读取失效能力或蒙太奇对象的成员',function()
+    test('未解析句柄放行仍不读取失效能力或蒙太奇对象的成员',function()
         local n,c,t,w,d,calls,ec=setup();local edge=n.profile(c)
         local unsafeReads=0
         local invalid=setmetatable({
@@ -358,9 +360,9 @@ return function(Native,P,cfg)
         gas.GetGameplayAbilityFromSpecHandle=function()return invalid end
         ec.CurrentExecutionInfo={Executor=c.pawn,Target=t,IsTarget=false,StartTime=-1,ExecutionHandle={Handle=7}}
         c.asc.LocalAnimMontageInfo={AnimatingAbility=invalid,AnimMontage=invalid}
-        local ok,why=pcall(n.dispatch,c,t,edge,{serial=45,token={interruptCurrent=true}})
-        eq(ok,false);eq(why,'active execution pair has no local executor ability')
-        eq(unsafeReads,0);eq(#calls,0);eq(#output,1)
+        local ok,why=pcall(n.dispatch,c,t,edge,{serial=45,target=n.ref(t),token={interruptCurrent=true}})
+        eq(ok,true)
+        eq(unsafeReads,0);eq(#calls,1);eq(#output,1)
         eq(output[1]:find('reason=execution_ability_unresolved',1,true)~=nil,true)
     end)
     test('拒绝路径不再读取蒙太奇类且不取消其他动作',function()
@@ -375,6 +377,51 @@ return function(Native,P,cfg)
         local ok,why=pcall(n.dispatch,c,t,edge,{serial=43,token={interruptCurrent=true}})
         eq(ok,false);eq(why,'active execution pair has no local executor ability');eq(#calls,0)
         eq(#output,1);eq(output[1]:find('reason=invalid_execution_handle',1,true)~=nil,true)
+    end)
+    test('未解析句柄连续三次仍可派发，缺原生起手确认不会当作成功',function()
+        local n,c,t,w,d,calls,ec=setup();local edge=n.profile(c)
+        c.asc.GetGameplayTagCount=function(_,tag)return tag.TagName:ToString()=='CharacterState.AbilityState.InSpecialPerform'and 1 or 0 end
+        n.find('/Script/GameplayAbilities.Default__AbilitySystemBlueprintLibrary').GetGameplayAbilityFromSpecHandle=function()return nil end
+        local record={Executor=c.pawn,Target=t,IsTarget=false,StartTime=0,ExecutionHandle={Handle=207}}
+        ec.CurrentExecutionInfo=record
+        local output={};n.log=function(s)output[#output+1]=s end
+        for i=1,3 do
+            local got={}
+            eq(n.activate(c,{kind='pursuit',target=n.ref(t),interruptCurrent=true},edge,function(...)got[#got+1]={...}end),'pending')
+            eq(#calls,i);eq(#got,0);eq(ec.CurrentExecutionInfo,record)
+            eq(n.executionBusy(c),true);eq(c.pawn.AttributeSetBase.SpiritShadow.CurrentValue,8)
+            c.now=c.now+1.01;n.update(c)
+            eq(n.pursuit.pending,nil);eq(got[1][1],false);eq(got[1][3],'activation unconfirmed')
+        end
+        eq(#output,3)
+        for _,line in ipairs(output)do eq(line:find('unresolved',1,true)~=nil,true)end
+    end)
+    test('未解析句柄仅在显式追击交接放行，仍取消可确认本地动作且重验演出归属',function()
+        for _,kind in ipairs({'local','foreign','refuses_cancel','becomes_target','becomes_resolved'})do
+            local n,c,t,w,d,calls,ec,h,make=setup();local edge=n.profile(c)
+            c.asc.GetGameplayTagCount=function(_,tag)return tag.TagName:ToString()=='CharacterState.AbilityState.InSpecialPerform'and 1 or 0 end
+            local gas=n.find('/Script/GameplayAbilities.Default__AbilitySystemBlueprintLibrary')
+            gas.GetGameplayAbilityFromSpecHandle=function()return nil end
+            ec.CurrentExecutionInfo={Executor=c.pawn,Target=t,IsTarget=false,StartTime=0,ExecutionHandle={Handle=207}}
+            local a=make();a.bIsActive=true;a.bIsCancelable=true
+            local cancelled=0
+            if kind=='foreign'then a.GetAvatarActorFromActorInfo=function()return t end end
+            a.K2_CancelAbility=function()
+                cancelled=cancelled+1
+                if kind~='refuses_cancel'then a.bIsActive=false end
+                if kind=='becomes_target'then ec.CurrentExecutionInfo={Executor=t,Target=c.pawn,IsTarget=true}end
+                if kind=='becomes_resolved'then
+                    local nextAbility=make();nextAbility.bIsActive=true
+                    gas.GetGameplayAbilityFromSpecHandle=function()return nextAbility end
+                end
+            end
+            c.asc.LocalAnimMontageInfo={AnimatingAbility=a}
+            eq(pcall(n.dispatch,c,t,edge,{}),false);eq(#calls,0);eq(cancelled,0)
+            local ok=pcall(n.dispatch,c,t,edge,{serial=1,token={interruptCurrent=true}})
+            if kind=='local'or kind=='foreign'then eq(ok,true);eq(#calls,1)
+            else eq(ok,false);eq(#calls,0)end
+            eq(cancelled,kind=='foreign'and 0 or 1)
+        end
     end)
     test('正常派发不产生追击调试日志',function()
         local n,c,t,edge,calls=completedSetup()

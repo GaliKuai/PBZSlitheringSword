@@ -228,11 +228,21 @@ function M.new(cfg,PursuitModule)
         if not N.valid(ability) and completedPair(c,ec,info,executor,target,handle.Handle) then
             return false
         end
-        return true,nil,N.valid(ability) and 'execution_ability_avatar_mismatch' or 'execution_ability_unresolved'
+        -- Player policy: an unresolvable executor handle does not veto an
+        -- explicit pursuit handoff. Leave the record/tag intact; the native
+        -- request and its activation callback still decide whether it starts.
+        if not N.valid(ability)then return false,nil,'execution_ability_unresolved'end
+        return true,nil,'execution_ability_avatar_mismatch'
     end
     local function interruptCurrent(c,ec,r)
         local paired,owner,reason
         if N.executionBusy(c) then paired,owner,reason=executionPair(c,ec) end
+        if reason=='execution_ability_unresolved'then
+            N.diagnostics.unresolvedPair=(N.diagnostics.unresolvedPair or 0)+1
+            if N.diagnostics.unresolvedPair<=12 then
+                N.log('PURSUIT unresolved executor allowed serial='..tostring(r and r.serial)..' reason='..reason)
+            end
+        end
         if paired and not owner then
             -- A montage owner is not enough to identify who owns a paired execution.
             N.log('PURSUIT pair failure serial='..tostring(r and r.serial)..' reason='..tostring(reason))

@@ -1,4 +1,4 @@
--- 0.2.103-continuous-dodge
+-- 0.2.104-unresolved-pursuit
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -190,4 +190,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.103-continuous-dodge B/held-stance dodge=alternating F6/F8=preview loaded')
+Native.log('0.2.104-unresolved-pursuit B/held-stance dodge=alternating F6/F8=preview loaded')
