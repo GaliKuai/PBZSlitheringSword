@@ -1,10 +1,10 @@
 {
   "date": "2026-12-08",
-  "version": "0.2.112-pursuit-cleanup",
+  "version": "0.2.113-passive-attack-speed",
   "core": {
     "passed": true,
-    "scenarios": 250,
-    "assertions": 5328,
+    "scenarios": 259,
+    "assertions": 5427,
     "config_checks": 6,
     "syntax_count": 29
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "沿用0.2.102已构建且152自检通过的GUI，本轮未重建或重跑GUI"
   },
-  "native_new_boundaries": "玩家验收雷霆枪追击通过，清理临时诊断，保留正式起点修复；清理版待信号安装及重启",
+  "native_new_boundaries": "新增势能>100被动攻速×1.2，与转红乘算1.8；离线适配边界通过，未安装或实机",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
@@ -95,5 +95,14 @@
     "new_seek_live_verified": true,
     "other_weapon_start_unchanged": true,
     "verification_scope": "玩家本次雷霆枪追击验收及一段原生派发/正常结束日志，不扩展至所有敌人"
+  },
+  "passive_attack_speed": {
+    "threshold_exclusive": 100,
+    "multiplier": 1.2,
+    "red_stacking": "multiplicative",
+    "default_combined": 1.8,
+    "new_hooks": 0,
+    "new_scans": 0,
+    "live_verified": false
   }
 }

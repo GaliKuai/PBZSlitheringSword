@@ -35,6 +35,9 @@ function M.new(config)
     end
     function s:wantsStance()return self.locked or self.rawLB end
     function s:tier()return math.floor((self.energy+1e-8)/100)end
+    function s:attackSpeed(redMultiplier)
+        return (self.energy>M.SEGMENT and 1.2 or 1)*(redMultiplier or 1)
+    end
     local function gainEnergy(amount)
         local previousTier=s:tier()
         s.energy=clamp(s.energy+amount,0,M.CAPACITY)
@@ -312,7 +315,8 @@ function M.new(config)
     end
     function s:buffs(weapon)
         local red=self.mode=='red_active'and weapon=='SlitheringSword'
-        return {speed=red and self.cfg.redSpeedMultiplier or 1,cost=red and self.cfg.redShachiCostMultiplier or 1,
+        return {speed=weapon=='SlitheringSword'and self:attackSpeed(red and self.cfg.redSpeedMultiplier or 1)or 1,
+            cost=red and self.cfg.redShachiCostMultiplier or 1,
             armor=self.protected,taken=self.protected and self.cfg.counterTakenMultiplier or 1}
     end
     s:reset('startup');return s

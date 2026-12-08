@@ -78,9 +78,9 @@ return function(C,config)
     end)
     test('剑舞不吃红色增益，演出长于待启动窗口不丢红色',function()
         local s=fresh();window(s,3,true);local t=s:requestChoice('red',true);s:confirmChoice(t,true)
-        s:advance(8);eq(s.mode,'red_dance');eq(s.energy,300);eq(s:buffs('SlitheringSword').speed,1)
+        s:advance(8);eq(s.mode,'red_dance');eq(s.energy,300);near(s:buffs('SlitheringSword').speed,1.2)
         s:finishDance(true);s:advance(8.5);eq(s.mode,'red_pending');s:attack('SlitheringSword',false,true)
-        eq(s.mode,'red_active');near(s:buffs('SlitheringSword').speed,1.5);eq(s:buffs('SlitheringSword').cost,0)
+        eq(s.mode,'red_active');near(s:buffs('SlitheringSword').speed,1.5*1.2);eq(s:buffs('SlitheringSword').cost,0)
     end)
     test('红色衰减与一次性处决恢复，不超上限',function()
         local s=fresh();red(s);s:attack('SlitheringSword',false,true);s:advance(3);near(s.energy,225)
@@ -163,6 +163,16 @@ return function(C,config)
         local s=fresh();window(s,3,true);local t=s:requestChoice('pursuit',true);s:confirmChoice(t,true)
         s:reset('map','new');s.energy=200;eq(s:finishPursuit(t,true,true),false);eq(s.energy,200)
         s:advance(5);s:advance(1);eq(s.energy,0);eq(s.reason,'time discontinuity')
+    end)
+    test('被动攻速严格大于100且只对灵蛇生效，与红色倍率乘算',function()
+        local s=fresh()
+        for _,energy in ipairs({0,99.999,100,100.001,199,200,300})do
+            s.energy=energy;s.mode='purple'
+            near(s:buffs('SlitheringSword').speed,energy>100 and 1.2 or 1)
+            near(s:buffs('OtherWeapon').speed,1)
+            s.mode='red_active'
+            near(s:buffs('SlitheringSword').speed,(energy>100 and 1.2 or 1)*config.redSpeedMultiplier)
+        end
     end)
     return results,count
 end

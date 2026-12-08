@@ -29,7 +29,7 @@ return function(Core,Red,Bridge,cfg,Protection)
         local timeline={GetFName=function()return {ToString=function()return 'Main'end}end}
         function dance:GetTimelineByName(name) eq(name,'Main');return timeline end
         local task={Timeline=timeline,SwapTimelinePlayRate=1.1,writes=0}
-        function task:SetPlayRate(rate) self.rate=rate;self.writes=self.writes+1 end
+        function task:SetPlayRate(rate) self.rate=rate;self.SwapTimelinePlayRate=rate;self.writes=self.writes+1 end
         function attack:GetPlayTimelineTask()return task end
         local phase={GetAbility=function()return attack end,GetTimeline=function()return timeline end}
         local hooks={}
@@ -140,7 +140,7 @@ return function(Core,Red,Bridge,cfg,Protection)
         eq(armor.entry,nil)
         eq(state.mode,'red_pending');eq(state.pending,cfg.pendingSeconds)
         c.now=5.25;eq(hooks[HEAVY..':Get Shachi Cost'](attack),0);eq(state.mode,'red_pending')
-        hooks[ATTACK_PHASE](phase);eq(state.mode,'red_active');eq(task.rate,1.1*cfg.redSpeedMultiplier)
+        hooks[ATTACK_PHASE](phase);eq(state.mode,'red_active');eq(task.rate,1.1*(cfg.redSpeedMultiplier*1.2))
         c.asc.LocalAnimMontageInfo={AnimatingAbility=attack}
         hooks[ATTACK_PHASE](phase);red:update(c,window);eq(task.writes,1)
         c.now=11;state:advance(c.now)
@@ -184,7 +184,7 @@ return function(Core,Red,Bridge,cfg,Protection)
         eq(state.charge>0 and state.charge<1,true)
         state:setGoldInput(false)
         red:update(c,window)
-        eq(state.mode,'red_active');eq(task.rate,1.1*cfg.redSpeedMultiplier)
+        eq(state.mode,'red_active');eq(task.rate,1.1*(cfg.redSpeedMultiplier*1.2))
     end)
     test('第五斩之后的原生取消允许预输入攻击带着红色衔接',function()
         local c,state,bridge,hooks,dance,attack,phase,task,red,window=setup()
@@ -202,18 +202,18 @@ return function(Core,Red,Bridge,cfg,Protection)
         hooks[HEAVY..':K2_OnEndAbility'](dance,true)
         eq(state.mode,'red_pending');eq(state.energy,300)
         red:update(c,window)
-        eq(state.mode,'red_active');eq(task.rate,1.1*cfg.redSpeedMultiplier)
+        eq(state.mode,'red_active');eq(task.rate,1.1*(cfg.redSpeedMultiplier*1.2))
     end)
     test('B 键接出的五连在施放期间加速，结束后进入待启动',function()
         local c,state,bridge,hooks,dance,_,_,_,red,window=setup()
         local timeline={GetFName=function()return {ToString=function()return 'Main' end}end}
         local task={Timeline=timeline,SwapTimelinePlayRate=1,writes=0}
-        function task:SetPlayRate(rate) self.rate=rate;self.writes=self.writes+1 end
+        function task:SetPlayRate(rate) self.rate=rate;self.SwapTimelinePlayRate=rate;self.writes=self.writes+1 end
         function dance:GetPlayTimelineTask()return task end
         local phase={GetAbility=function()return dance end,GetTimeline=function()return timeline end}
         eq(bridge:choice(c,'red'),true)
         hooks[ATTACK_PHASE](phase)
-        eq(task.rate,1.5);eq(task.writes,1)
+        eq(task.rate,1.5*1.2);eq(task.writes,1)
         c.now=2;red:update(c,window);eq(task.writes,1);eq(state.energy,300);eq(state.mode,'red_dance')
         c.now=3;hooks[HEAVY..':K2_OnEndAbility'](dance,false)
         red:update(c,window)
@@ -237,12 +237,12 @@ return function(Core,Red,Bridge,cfg,Protection)
         c.now=5;hooks[HEAVY..':K2_OnEndAbility'](dance,false)
         c.asc.LocalAnimMontageInfo={AnimatingAbility=attack}
         c.now=5.1;red:update(c,window)
-        eq(state.mode,'red_active');eq(task.rate,1.1*cfg.redSpeedMultiplier)
+        eq(state.mode,'red_active');eq(task.rate,1.1*(cfg.redSpeedMultiplier*1.2))
         c.now=5.6;red:update(c,window)
         eq(state.energy,300-300*.5/cfg.redDrainSeconds);eq(task.writes,1)
-        attack.ActivationCount=2
+        attack.ActivationCount=2;task.SwapTimelinePlayRate=1.1
         c.now=5.8;red:update(c,window)
-        eq(task.rate,1.1*cfg.redSpeedMultiplier);eq(task.writes,2)
+        eq(task.rate,1.1*(cfg.redSpeedMultiplier*1.2));eq(task.writes,2)
         red:clear(state);eq(task.rate,1.1);eq(task.writes,3);eq(state.mode,'purple')
     end)
     test('原生处决派生按键接入转红，忽略窗口前一直按住的按键',function()
@@ -326,6 +326,94 @@ return function(Core,Red,Bridge,cfg,Protection)
         n.find=function(p)if p~=path('Potential') then return find(p)end end
         eq(bridge:choice(c,'red'),false);eq(state.energy,300);eq(state.selection,nil)
         eq(red.dance,nil);eq(red.lastActivationFailure:find('class resolve',1,true)~=nil,true)
+    end)
+    test('紫色势能严格超过一格才给被动攻速，重复阶段不叠乘且降至一格恢复',function()
+        local c,state,_,hooks,_,attack,phase,task,red,window=setup()
+        state.window=nil;state.energy=100
+        hooks[ATTACK_PHASE](phase);eq(task.writes,0)
+        state.energy=100.01;hooks[ATTACK_PHASE](phase)
+        eq(task.rate,1.1*1.2);eq(task.writes,1);eq(state.mode,'purple')
+        for i=1,10 do hooks[ATTACK_PHASE](phase);red:update(c,window)end
+        eq(task.writes,1)
+        c.asc.LocalAnimMontageInfo=nil;state.energy=100;red:update(c,window)
+        eq(task.rate,1.1);eq(task.writes,2);eq(red.speed,nil)
+        state.energy=200;hooks[ATTACK_PHASE](phase);eq(task.rate,1.1*1.2)
+    end)
+    test('红色攻速与被动乘算，衰减跨过100时仅撤被动且补回后重算',function()
+        local c,state,_,hooks,_,attack,phase,task,red,window=setup()
+        state.mode='red_active';state.energy=101;state.window=nil
+        hooks[ATTACK_PHASE](phase);eq(task.rate,1.1*(cfg.redSpeedMultiplier*1.2));eq(task.writes,1)
+        c.now=c.now+cfg.redDrainSeconds/300*2
+        red:update(c,window);eq(state.energy<100,true);eq(task.rate,1.1*cfg.redSpeedMultiplier);eq(task.writes,2)
+        state.energy=150;red:update(c,window)
+        eq(task.rate,1.1*(cfg.redSpeedMultiplier*1.2));eq(task.writes,3)
+        state.mode='purple';red:update(c,window);eq(task.rate,1.1*1.2);eq(task.writes,4)
+        state.energy=0;red:update(c,window);eq(task.rate,1.1);eq(task.writes,5)
+    end)
+    test('被动在转红倍率设1时仍生效，没有窗口也使用当前实战势能',function()
+        local c,state,_,hooks,_,attack,phase,task,red,window=setup()
+        local changed={};for k,v in pairs(state.cfg)do changed[k]=v end
+        changed.redSpeedMultiplier=1;state.cfg=changed;state.mode='red_active';state.energy=200;window.core=nil
+        hooks[ATTACK_PHASE](phase);eq(task.rate,1.1*1.2)
+        state.energy=100;red:update(c,window);eq(task.rate,1.1);eq(red.speed,nil)
+    end)
+    test('被动只处理本地软剑攻击，不加速闪避处决外来动作与失败时间线',function()
+        for _,kind in ipairs({'foreign','other_weapon','dodge','execution','failed'})do
+            local c,state,_,hooks,_,attack,phase,task,red,window,_,_,_,n=setup()
+            state.window=nil;state.energy=200
+            if kind=='foreign'then attack.GetAvatarActorFromActorInfo=function()return {}end end
+            if kind=='other_weapon'then n.softSword=function()return false end end
+            if kind=='dodge'then attack.GetClass=function()return '/PBZDeflectSystem/Abilities/BP_PlayerDodge_Base'end end
+            if kind=='execution'then attack.GetClass=function()return 'GA_ThunderSpear_Execution'end end
+            if kind=='failed'then task.Timeline.GetFName=function()return {ToString=function()return 'Failed'end}end end
+            hooks[ATTACK_PHASE](phase);red:update(c,window);eq(task.writes,0)
+        end
+    end)
+    test('被动在切刀死亡换世界与重置时归还自有速率，外部改速不覆盖',function()
+        for _,kind in ipairs({'weapon','death','world','reset','foreign_rate'})do
+            local c,state,_,hooks,_,attack,phase,task,red,window,_,_,_,n=setup()
+            state.window=nil;state.energy=200;hooks[ATTACK_PHASE](phase);eq(task.rate,1.1*1.2)
+            if kind=='weapon'then n.softSword=function()return false end end
+            if kind=='death'then c.alive=false end
+            if kind=='world'then c.scope='other'end
+            if kind=='reset'then state:reset('test',c.scope)end
+            if kind=='foreign_rate'then task.SwapTimelinePlayRate=2;task.rate=2 end
+            red:update(c,window)
+            if kind=='foreign_rate'then
+                eq(task.rate,2);eq(task.writes,1);state.energy=100;red:update(c,window)
+                red:clear(state);eq(task.rate,2);eq(task.writes,1)
+            else eq(task.rate,1.1);eq(task.writes,2);eq(red.speed,nil)end
+        end
+    end)
+    test('同能力更换时间线不写旧任务并从新原生基线计被动，换代次不写旧任务',function()
+        local c,state,_,hooks,_,attack,phase,task,red,window=setup()
+        state.window=nil;state.energy=200;hooks[ATTACK_PHASE](phase);eq(task.rate,1.1*1.2)
+        local timeline={GetFName=function()return {ToString=function()return 'Next'end}end}
+        local nextTask={Timeline=timeline,SwapTimelinePlayRate=.8,writes=0}
+        function nextTask:SetPlayRate(rate)self.rate=rate;self.SwapTimelinePlayRate=rate;self.writes=self.writes+1 end
+        attack.GetPlayTimelineTask=function()return nextTask end;phase.GetTimeline=function()return timeline end
+        hooks[ATTACK_PHASE](phase);eq(nextTask.rate,.8*1.2);eq(task.writes,1)
+        attack.ActivationCount=2;state.energy=0;red:update(c,window)
+        eq(nextTask.writes,1);eq(red.speed,nil)
+    end)
+    test('动态加速setter写入后抛错仍登记所有权并可恢复，不重复乘当前值',function()
+        local c,state,_,hooks,_,attack,phase,task,red,window=setup()
+        state.window=nil;state.energy=200;hooks[ATTACK_PHASE](phase);eq(task.rate,1.1*1.2)
+        local setter=task.SetPlayRate
+        task.SetPlayRate=function(self,value)setter(self,value);error('after apply')end
+        state.mode='red_active';hooks[ATTACK_PHASE](phase)
+        eq(red.speed.cleanup,true);eq(task.rate,1.1*(cfg.redSpeedMultiplier*1.2))
+        task.SetPlayRate=setter;red:update(c,window)
+        eq(task.rate,1.1);eq(red.speed,nil)
+    end)
+    test('被动恢复setter拒绝最多三次后保留租约，不无限重写原生任务',function()
+        local c,state,_,hooks,_,attack,phase,task,red,window=setup()
+        state.window=nil;state.energy=200;hooks[ATTACK_PHASE](phase)
+        local attempts=0
+        task.SetPlayRate=function()attempts=attempts+1;error('restore refused')end
+        state.energy=100
+        for i=1,6 do pcall(red.update,red,c,window)end
+        eq(attempts,3);eq(red.speed~=nil,true);eq(red.speed.restoreAttempts,3)
     end)
     return rows,count
 end

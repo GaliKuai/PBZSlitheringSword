@@ -1,5 +1,5 @@
--- 0.2.112-pursuit-cleanup
-local VERSION='0.2.112-pursuit-cleanup'
+-- 0.2.113-passive-attack-speed
+local VERSION='0.2.113-passive-attack-speed'
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
