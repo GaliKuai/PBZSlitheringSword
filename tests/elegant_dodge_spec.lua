@@ -8,7 +8,7 @@ return function(Dodge)
         local ok,why=pcall(run)
         rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(why) or nil}
     end
-    local function setup()
+    local function setup(tuning)
         local function object(name,fields)
             local o=fields or {}
             o.name=name
@@ -22,18 +22,19 @@ return function(Dodge)
         local names={'SlitheringSword/GA_Hun_AdvancedDash_SlitheringSword',
             'Common/GA_Hun_AdvancedDash_Continuous_02_Common','Common/GA_Hun_AdvancedDash_Continuous_03_Common'}
         local stock=object('stock',{SequenceLength=.6})
+        local c
         local anim=object('anim',{current=stock,
             GetCurrentActiveMontage=function(self)return self.current end,
             Montage_GetEffectivePlayRate=function()return 1 end,Montage_GetPosition=function()return .2 end,
             PlaySlotAnimationAsDynamicMontage=function(instance,animation,slot,blendIn,blendOut,rate,loops,trigger,start)
                 eq(slot,instance.autoMode and 'FullBody'or'DefaultSlot');eq(loops,1);eq(#animation.Notifies,0)
                 if instance.autoMode then
-                    eq(blendIn,.035);eq(blendOut,.18/.7);eq(trigger,.18);eq(start,0)
+                    eq(blendIn,.035);eq(blendOut,c and c.expectedBlend or .18/.7);eq(trigger,.18);eq(start,0)
                     eq(trigger<animation:GetPlayLength(),true)
                 end
                 eq(animation.bEnableRootMotion,instance.autoMode==true)
                 eq(animation.bForceRootLock,instance.autoMode~=true)
-                eq(instance.autoMode and rate==.9*.7 or rate>2 and rate<3,true)
+                eq(instance.autoMode and rate==(c.expectedRate or .9*.7)or rate>2 and rate<3,true)
                 played[#played+1]=animation.name
                 return object('replacement')
             end})
@@ -47,7 +48,7 @@ return function(Dodge)
             ability.GetClass=function()return object(root..name..'.'..name:match('[^/]+$')..'_C')end
         end
         stage(1)
-        local c={scope='world',alive=true,now=10,pawn=pawn,soft=true,pc={},
+        c={scope='world',alive=true,now=10,pawn=pawn,soft=true,pc={},
             asc={LocalAnimMontageInfo={AnimatingAbility=ability,AnimMontage=stock}}}
         local bullet=object('bullet',{owner=object('enemy'),data=object('data',{BulletTags={}}),kind=1,
             GetSourceAction=function(self)return object('source',{DeflectBulletType=self.kind})end})
@@ -80,7 +81,7 @@ return function(Dodge)
             if path:find('KismetSystemLibrary',1,true)then return loader end
             if path=='/Script/Engine.Default__AnimMontage'then
                 return object('montage factory',{CreateSlotAnimationAsDynamicMontage_WithBlendSettings=function(_,asset,slot,bi,bo,rate,loops,trigger)
-                    eq(slot,'FullBody');eq(rate,.9);eq(loops,1);eq(bo.Blend.BlendTime,.18/.7);eq(trigger,.18)
+                    eq(slot,'FullBody');eq(rate,.9);eq(loops,1);eq(bo.Blend.BlendTime,c.expectedBlend or .18/.7);eq(trigger,.18)
                     eq(asset.bEnableRootMotion,true);eq(asset.bForceRootLock,false);eq(#asset.Notifies,0)
                     return object('unplayed native montage')
                 end})
@@ -100,7 +101,7 @@ return function(Dodge)
         FName=function(v)return v end
         RegisterHook=function(path,callback)hooks[path:match(':([^:]+)$')]=callback end
         ExecuteInGameThreadWithDelay=function(_,callback)queue[#queue+1]=callback end
-        local dodge=Dodge.new(natives)
+        local dodge=Dodge.new(natives,tuning)
         eq(dodge.install,nil)
         eq(next(hooks),nil)
         local function activate()hooks.K2_ActivateAbility(ability)end
@@ -152,6 +153,20 @@ return function(Dodge)
         local c,a,b,driver,anim,played,activate,evade,flush,stage,dodge=setup()
         local montage=dodge:createStanceMontage(c,'left')
         eq(montage.name,'unplayed native montage');eq(#played,0)
+    end)
+    test('回正热配置只改变混合时长，预览冻结准备时速度，战斗资产速率不重复缩放',function()
+        local state={slow=.35,blendOut=.18/.7*2}
+        local tuning={snapshot=function()return{slow=state.slow,blendOut=state.blendOut}end}
+        local c,a,b,driver,anim,played,activate,evade,flush,stage,dodge=setup(tuning)
+        anim.autoMode=true;c.expectedBlend=state.blendOut;c.expectedRate=.9*state.slow
+        local preview=dodge:preparePreview(c,'left')
+        state.slow=1.4;state.blendOut=.18/.7/2
+        eq(preview(),true)
+        c.expectedBlend=state.blendOut;c.expectedRate=.9*state.slow
+        eq(dodge:preparePreview(c,'right')(),true)
+        eq(dodge:createStanceMontage(c,'left').name,'unplayed native montage')
+        c.expectedBlend=.4
+        eq(dodge:createStanceMontage(c,'left',{slow=.7,blendOut=.4}).name,'unplayed native montage')
     end)
     test('无显式方向不允许准备动画，不注册敌方命中或完闪自动替换钩子',function()
         local c,a,b,driver,anim,played,activate,evade,flush,stage,dodge=setup()

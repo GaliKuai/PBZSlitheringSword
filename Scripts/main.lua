@@ -1,4 +1,4 @@
--- 0.2.104-unresolved-pursuit
+-- 0.2.105-live-dodge-speed
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
@@ -20,8 +20,11 @@ end,function(context)
     red:observeDanceBullet(context)
 end)
 local stance=dofile(dir..'stance_lock.lua').new(Native,core,function(c,held) gold:guard(c,held) end)
-local dodge=dofile(dir..'elegant_dodge.lua').new(Native)
-local nativeStanceDodge=dofile(dir..'stance_dodge.lua').new(Native,stance,dodge)
+local dodgeTuning=dofile(dir..'dodge_tuning.lua').new(
+    dir..'../../../../../../ProjectPBZ/Content/Paks/~mods/PBZSlitheringDodge.txt',Native.log)
+dodgeTuning:update(0)
+local dodge=dofile(dir..'elegant_dodge.lua').new(Native,dodgeTuning)
+local nativeStanceDodge=dofile(dir..'stance_dodge.lua').new(Native,stance,dodge,dodgeTuning)
 stance.nativeDodge=nativeStanceDodge
 stance.selectionBusy=function()
     return window.cast~=nil or core.window~=nil or core.selection~=nil or Native.pursuit and Native.pursuit.pending~=nil
@@ -124,6 +127,7 @@ local startupOK,startupWhy=pcall(Native.install) -- bind equipment before the fi
 if not startupOK then Native.log('Startup hooks deferred: '..tostring(startupWhy))end
 LoopInGameThreadWithDelay(1000,function()
     local ok,err=pcall(function()
+        dodgeTuning:update((dodgeTuning.checkedAt or 0)+1)
         local c=Native.context()
         if not c then dodge:reset();momentum:release();Native.update(nil);return end
         if scope~=c.scope then
@@ -190,4 +194,4 @@ LoopInGameThreadWithDelay(1000,function()
     if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
     return false
 end)
-Native.log('0.2.104-unresolved-pursuit B/held-stance dodge=alternating F6/F8=preview loaded')
+Native.log('0.2.105-live-dodge-speed B/held-stance dodge=alternating F6/F8=preview loaded')

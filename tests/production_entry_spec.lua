@@ -2,7 +2,7 @@ return function(source,Logging,Recovery)
     local count=0
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
     local c={alive=true,scope='player',now=1}
-    local loaded,calls,loops,output,keys,gameQueue,objects={},{},{},{},{},{},{}
+    local loaded,calls,loops,output,keys,gameQueue,objects,createdArgs={},{},{},{},{},{},{},{}
     local function object(name)
         local s={scope=c.scope,now=1,mode='purple',energy=50,armed=name=='counter_window',
             ready=true,executionReady=true,breakHookReady=true,dodgeHooksReady=true}
@@ -27,7 +27,7 @@ return function(source,Logging,Recovery)
             if name=='config' then return {load=function()return {}end} end
             if name=='logging' then return Logging end
             if name=='ui_recovery' then return Recovery end
-            return {new=function()return object(name)end}
+            return {new=function(...)createdArgs[name]={...};return object(name)end}
         end,
         Key={F6='F6',F7='F7',F8='F8'},
         RegisterKeyBind=function(key,callback)assert(not keys[key]);keys[key]=callback end,
@@ -37,6 +37,11 @@ return function(source,Logging,Recovery)
         EngineTickAvailable=false,
     },{__index=_G})
     assert(load(source,'@fixture/Scripts/main.lua','t',env))()
+    eq(createdArgs.dodge_tuning[1]:match('ProjectPBZ/Content/Paks/~mods/PBZSlitheringDodge.txt$')~=nil,true)
+    eq(createdArgs.dodge_tuning[2],objects.pursuit_native.log)
+    eq(createdArgs.elegant_dodge[2],objects.dodge_tuning)
+    eq(createdArgs.stance_dodge[4],objects.dodge_tuning)
+    eq(calls['dodge_tuning.update'],1)
     -- Invoke the production closure with all earlier branches clear. A stubbed
     -- stance module alone cannot catch a misspelled native dependency here.
     local busy=objects.stance_lock.selectionBusy
@@ -65,5 +70,8 @@ return function(source,Logging,Recovery)
     c.alive=true;c.missingAnimation=true;keys.F7();gameQueue[4]();eq(calls.previewPlayed,2)
     eq(output[#output]:find('preparation failed',1,true)~=nil,true)
     c.missingAnimation=false;keys.F8();gameQueue[5]();eq(calls.previewDirection,'right');eq(calls.previewPlayed,3)
+    local polled=calls['dodge_tuning.update']
+    objects.pursuit_native.context=function()return nil end
+    loops[1000]();eq(calls['dodge_tuning.update'],polled+1)
     return {{name='生产入口实际调用架势占用判断，隔离QTE及预览调度并保留错误诊断',passed=true}},count
 end

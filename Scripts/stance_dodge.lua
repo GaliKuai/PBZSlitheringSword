@@ -3,7 +3,6 @@
 local M={}
 local ROOT='/PBZCombatAsset/ActorData/Players/Hun/Abilities/'
 local BASE='/PBZDeflectSystem/Abilities/BP_PlayerDodge_Base.BP_PlayerDodge_Base_C:'
-local SLOW=.7
 local PERFECT='/PBZDeflectSystem/GameplayEffects/GE_PerfectDash.GE_PerfectDash_C'
 local APPLY='/Script/GameplayAbilities.GameplayAbility:BP_ApplyGameplayEffectToOwner'
 local function finite(x)return type(x)=='number'and x==x and math.abs(x)<math.huge end
@@ -27,8 +26,9 @@ end
 local STOCK={Backward='AM_Hun_Tang_Dodge_B',Forward='AM_Hun_Tang_Dash_F',Leftward='AM_Hun_Tang_Dodge_L',
     Rightward='AM_Hun_Tang_Dodge_R',NonRot='Hun_Tang_Dash_BS_Montage',Roll_B='AM_Hun_Tang_Roll_B',
     Roll_F='AM_Hun_Tang_Roll_F',Roll_L='AM_Hun_Tang_Roll_L',Roll_R='AM_Hun_Tang_Roll_R'}
-function M.new(N,stance,dodge)
+function M.new(N,stance,dodge,tuning)
     local s={hooks={},nextSide='left'}
+    local function settings()return tuning and tuning:snapshot()or{slow=.7,blendOut=.18/.7}end
     local function owns(c,a)
         return c and N.valid(a)and N.valid(a:GetClass())and CLASSES[N.path(a:GetClass())]
             and N.sameRef(N.ref(c.pawn),a:GetAvatarActorFromActorInfo())
@@ -83,7 +83,7 @@ function M.new(N,stance,dodge)
     end
     function s:reset()
         restore(self.cast);self.cast=nil;self.scope=nil;self.nextSide='left'
-        self.preparedMontage=nil;self.preparedSide=nil
+        self.preparedMontage=nil;self.preparedSide=nil;self.preparedTiming=nil
     end
     function s:update(c)
         if not c or not c.alive or self.scope~=c.scope or self.time and c.now<self.time then
@@ -95,7 +95,8 @@ function M.new(N,stance,dodge)
         if r and (not a or not a.bIsActive or a.ActivationCount~=r.activation)then restore(r);self.cast=nil end
     end
     function s:preload(c)
-        self.preparedMontage=N.ref(dodge:createStanceMontage(c,self.nextSide))
+        self.preparedTiming=settings()
+        self.preparedMontage=N.ref(dodge:createStanceMontage(c,self.nextSide,self.preparedTiming))
         self.preparedSide=self.nextSide
     end
     function s:started(ability,source)
@@ -106,7 +107,7 @@ function M.new(N,stance,dodge)
         if r and N.sameRef(r.ability,ability)and r.activation==ability.ActivationCount then return true end
         if not stance:consumeManualDodge(c)then return false end
         restore(r)
-        self.cast={ability=N.ref(ability),activation=ability.ActivationCount,scope=c.scope,side=self.nextSide}
+        self.cast={ability=N.ref(ability),activation=ability.ActivationCount,scope=c.scope,side=self.nextSide,timing=settings()}
         stance:dodgeStarted(ability)
         self.startReports=(self.startReports or 0)+1
         if self.startReports<=12 then
@@ -157,9 +158,11 @@ function M.new(N,stance,dodge)
             assert(N.path(original):find('/HuaShira/Characters/EliteBoss/HorseCart/Hun/Dodge/',1,true)==1,
                 'short ordinary dodge montage source differs')
         end
-        local replacement=s.preparedSide==r.side and N.resolve(s.preparedMontage)
-            or dodge:createStanceMontage(c,r.side)
-        s.preparedMontage=nil;s.preparedSide=nil
+        local cached=s.preparedTiming
+        local replacement=s.preparedSide==r.side and cached and cached.slow==r.timing.slow
+            and cached.blendOut==r.timing.blendOut and N.resolve(s.preparedMontage)
+            or dodge:createStanceMontage(c,r.side,r.timing)
+        s.preparedMontage=nil;s.preparedSide=nil;s.preparedTiming=nil
         r.patch={action=N.ref(action),original=N.ref(original),replacement=N.ref(replacement)}
         action.MontageToPlay=replacement
         assert(N.sameRef(r.patch.replacement,N.object(action.MontageToPlay)),'stance dodge montage write rejected')
@@ -167,13 +170,13 @@ function M.new(N,stance,dodge)
         assert(finite(rate)and rate>0,'native dodge timeline rate unavailable')
         local duration=ability['Invulnerable Duration']
         assert(finite(duration)and duration>0 and duration<=2,'native dodge invulnerable duration differs')
-        r.invulnerable={original=duration,applied=duration/SLOW}
+        r.invulnerable={original=duration,applied=duration/r.timing.slow}
         ability['Invulnerable Duration']=r.invulnerable.applied
         assert(math.abs(ability['Invulnerable Duration']-r.invulnerable.applied)<.00001,'dodge invulnerable duration write differs')
         -- Keep row coordinates intact and stretch their execution once. Native
         -- montage actions inherit this timeline rate; do not slow their asset twice.
-        rawRate:set(rate*SLOW)
-        r.rate={timeline=N.ref(t),applied=rate*SLOW}
+        rawRate:set(rate*r.timing.slow)
+        r.rate={timeline=N.ref(t),applied=rate*r.timing.slow}
         s.nextSide=r.side=='left'and'right'or'left'
         s.announced=(s.announced or 0)+1
         if s.announced<=12 then
@@ -199,13 +202,13 @@ function M.new(N,stance,dodge)
                     assert(finite(duration)and duration>0 and duration<=2 and finite(remaining)and remaining>0,
                         'perfect dodge effect duration differs')
                     assert(finite(start),'perfect dodge effect start unavailable')
-                    r.perfect={handle=handle.Handle,start=start,original=duration,extra=duration*(1/SLOW-1),restorePending=true}
+                    r.perfect={handle=handle.Handle,start=start,original=duration,extra=duration*(1/r.timing.slow-1),restorePending=true}
                     local utils=assert(N.find('/Script/SGameUtils.Default__AbilityUtils'))
                     utils:ModifyActiveEffectStartTime(c.asc,handle,r.perfect.extra)
                     local after=gas:GetActiveGameplayEffectRemainingDuration(c.pawn,handle)
                     assert(math.abs(after-remaining-r.perfect.extra)<.01,'perfect dodge extension readback differs')
                     r.perfect.restorePending=nil
-                    N.log(('MANUAL SIDESTEP windows invulnerable=%g perfect=%g'):format(r.invulnerable.applied,duration/SLOW))
+                    N.log(('MANUAL SIDESTEP windows invulnerable=%g perfect=%g'):format(r.invulnerable.applied,duration/r.timing.slow))
                 end)
                 if not ok then
                     local restored,reason=pcall(restorePerfect,r)

@@ -1,12 +1,12 @@
 {
   "date": "2026-12-08",
-  "version": "0.2.104-unresolved-pursuit",
+  "version": "0.2.105-live-dodge-speed",
   "core": {
     "passed": true,
-    "scenarios": 240,
-    "assertions": 4846,
+    "scenarios": 245,
+    "assertions": 5028,
     "config_checks": 6,
-    "syntax_count": 27
+    "syntax_count": 28
   },
   "gui": {
     "passed": true,
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "沿用0.2.102已构建且152自检通过的GUI，本轮未重建或重跑GUI"
   },
-  "native_new_boundaries": "未解析处决能力允许显式追击的用户策略已离线验证，原生请求是否接受及实际起手待玩家复测；保留原生激活确认和结算。",
+  "native_new_boundaries": "游戏内两项调速读取、冻结当前动作、预加载失效、判定同比缩放已离线验证；真实菜单保存/速度/回正混合及原生判定待玩家复测。",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
@@ -51,6 +51,15 @@
     "policy": "allow_when_valid_local_executor_handle_cannot_resolve",
     "old_module_reproduced": true,
     "offline_passed": true,
+    "live_verified": false
+  },
+  "dodge_live_tuning": {
+    "fields": 2,
+    "default_percent": 100,
+    "minimum": 50,
+    "maximum": 200,
+    "poll_seconds": 1,
+    "menu_contract_passed": true,
     "live_verified": false
   }
 }

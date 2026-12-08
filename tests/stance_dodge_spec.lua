@@ -50,11 +50,15 @@ return function(NativeDodge)
         function stance:dodgeStarted(ability)eq(ability,c.expectedAbility or a);c.nativeStarts=(c.nativeStarts or 0)+1 end
         function stance:dodgeEnded(ability,activation)eq(ability,c.expectedAbility or a);eq(activation,ability.ActivationCount);c.nativeEnds=(c.nativeEnds or 0)+1 end
         local created={}
-        local dodge={createStanceMontage=function(_,context,side)
+        local dodge={createStanceMontage=function(_,context,side,timing)
             eq(context,c);if c.badMontage then error('missing package')end
+            c.createdTiming=timing
             created[#created+1]=side;return o('private '..side)
         end}
-        local s=NativeDodge.new(n,stance,dodge);eq(s:install(),true);s:update(c)
+        local tuning=options.liveTiming and{snapshot=function()
+            return {slow=c.liveSlow or .7,blendOut=c.liveBlend or .18/.7}
+        end}
+        local s=NativeDodge.new(n,stance,dodge,tuning);eq(s:install(),true);s:update(c)
         local function run(value,ability,timeline)
             local rate={param=true,value=value or 1,set=function(self,v)self.value=v end}
             hooks.PlayTimeline[1](ability or a,timeline or t,rate);c.rate=rate.value
@@ -62,6 +66,23 @@ return function(NativeDodge)
         local function finish()hooks.K2_OnEndAbility[1](a);a.bIsActive=false end
         return s,c,a,t,action,stock,run,finish,created,logs,nil,hooks
     end
+    test('热调速冻结本次动画与判定，下一次使用新速度，过期预加载不复用',function()
+        for _,speed in ipairs({.35,1.4})do
+            local s,c,a,t,action,stock,run,finish,created,logs,_,hooks=setup({liveTiming=true})
+            s:preload(c);eq(#created,1)
+            c.liveSlow=speed;c.liveBlend=.5;run()
+            eq(#created,2);eq(c.createdTiming.slow,speed);eq(c.createdTiming.blendOut,.5)
+            eq(c.rate,speed);eq(math.abs(a['Invulnerable Duration']-.25/speed)<.000001,true)
+            c.liveSlow=.8;c.liveBlend=.2;run();eq(c.rate,speed)
+            local perfect={name='/PBZDeflectSystem/GameplayEffects/GE_PerfectDash.GE_PerfectDash_C'}
+            hooks.BP_ApplyGameplayEffectToOwner[2](a,{Handle=9},perfect)
+            eq(math.abs(c.extra-.15*(1/speed-1))<.000001,true)
+            eq(s.cast.timing.slow,speed);eq(s.cast.timing.blendOut,.5)
+            finish();eq(action.MontageToPlay,stock);eq(a['Invulnerable Duration'],.25)
+            a.bIsActive=true;a.ActivationCount=2;run()
+            eq(c.rate,.8);eq(c.createdTiming.blendOut,.2);eq(action.MontageToPlay.name,'private right')
+        end
+    end)
     local function continuousClass(stage)
         local name='GA_Hun_AdvancedDash_Continuous_0'..stage..'_Common'
         return '/PBZCombatAsset/ActorData/Players/Hun/Abilities/Common/'..name..'.'..name..'_C'
