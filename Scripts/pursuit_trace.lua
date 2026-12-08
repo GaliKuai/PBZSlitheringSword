@@ -25,7 +25,9 @@ function M.new(N)
         read(out,'movementMode',function()local v=N.object(pawn.CharacterMovement);return N.valid(v)and v.MovementMode or'nil'end)
         read(out,'distance',function()local t=N.resolve(r.target);return t and pawn:GetDistanceTo(t)or'nil'end)
         read(out,'targetPosition',function()local t=N.resolve(r.target);return t and vector(t:K2_GetActorLocation())or'nil'end)
-        local a=N.resolve(r.ability)
+        -- The native end callback clears ActorInfo after returning. Tail
+        -- samples must not query the ended ability through that cleared owner.
+        local a=not r.endedAt and N.resolve(r.ability)
         if a then
             assert(a.ActivationCount==r.activation and N.sameRef(r.pawn,a:GetAvatarActorFromActorInfo()),'trace ability generation changed')
             read(out,'abilityActive',function()return a.bIsActive end)
@@ -85,6 +87,7 @@ function M.new(N)
         safe(function()
             local r=self.active
             if not r or not c or c.scope~=r.scope or c.now<r.at or c.now-r.at>SECONDS then return end
+            if r.endedAt then return end -- duplicate inherited end callbacks
             if r.events>=EVENTS then return end
             if a then
                 if not N.valid(a)then return end
@@ -107,8 +110,13 @@ function M.new(N)
             if c.now-r.at>=SECONDS or r.samples>=SAMPLES then stop('limit');return end
             if r.endedAt and c.now-r.endedAt>=.5 then stop('end_tail');return end
             if c.now-r.lastSample<.099 then return end
-            local a=N.resolve(r.ability)
-            if r.ability and (not a or a.ActivationCount~=r.activation)then stop('ability_expired_or_reactivated');return end
+            if not r.endedAt then
+                local a=N.resolve(r.ability)
+                if r.ability and (not a or a.ActivationCount~=r.activation
+                    or not N.sameRef(r.pawn,a:GetAvatarActorFromActorInfo()))then
+                    stop('ability_expired_or_reactivated');return
+                end
+            end
             r.lastSample=c.now;r.samples=r.samples+1
             write(r,c,'sample')
         end)

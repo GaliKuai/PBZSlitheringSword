@@ -75,5 +75,19 @@ return function(M)
         eq(pcall(s.event,s,c,'activate',a),true);eq(s.active,nil);eq(s.failed,true)
         eq(a.bIsActive,true)
     end)
+    test('追击正常结束后原生清空能力归属不永久停诊断，第二次仍完整采集',function()
+        local s,n,c,edge,target,a,out,reads,task=setup()
+        s:begin(c,edge,target,'input');s:event(c,'activate',a);s:event(c,'end',a)
+        a.GetAvatarActorFromActorInfo=function()return nil end
+        a.GetPlayTimelineTask=function()error('ended ability must not be read')end
+        c.now=1.15;s:update(c)
+        eq(s.failed,nil);eq(s.active~=nil,true)
+        c.now=1.6;s:update(c);eq(s.active,nil)
+        s:begin(c,edge,target,'input');eq(s.count,2);eq(s.active~=nil,true)
+        a.GetAvatarActorFromActorInfo=function()return c.pawn end
+        a.GetPlayTimelineTask=function()return task end
+        a.ActivationCount=2;s:event(c,'activate',a)
+        eq(s.active.activation,2);eq(s.active.events,1);eq(s.failed,nil)
+    end)
     return rows,count
 end
