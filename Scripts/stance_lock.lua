@@ -97,6 +97,7 @@ function M.new(N,core,onGuard)
         return false
     end
     function s:canToggle(c)
+        if core.cfg.stanceToggleEnabled==false then return false,'disabled_by_config' end
         if not self.ready then return false,'input_hooks_not_ready' end
         if not self.nativeDodge or not self.nativeDodge.ready then return false,'dodge_hooks_not_ready' end
         if not c or c.scope~=self.scope then return false,'player_scope' end

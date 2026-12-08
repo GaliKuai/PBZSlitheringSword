@@ -9,7 +9,12 @@ for key,default,low,high,label,group,hint in re.findall(
     default,low,high=map(float,(default,low,high))
     fields.append(dict(Key=key,Default=default,Min=low,Max=high,Label=label,Group=group,Hint=hint+f' 范围 {low:g}～{high:g}。',Boolean=False))
     defaults[key]=default
-assert len(fields)==24,'Every runtime field must have GUI metadata'
+for key,default,label,group,hint in re.findall(
+    r"^    (\w+)=\{(true|false),'boolean'\}, -- ([^|\n]+)\|([^|\n]+)\|([^\n]+)",
+    (ROOT/'Scripts/config.lua').read_text('utf-8'),re.M):
+    fields.append(dict(Key=key,Default=0,DefaultBool=default=='true',Min=0,Max=1,Label=label,Group=group,Hint=hint,Boolean=True))
+    defaults[key]=default=='true'
+assert len(fields)==27,'Every runtime field must have GUI metadata'
 tool=ROOT/'配置工具'
 (tool/'schema.json').write_text(json.dumps(fields,ensure_ascii=False,indent=2)+'\n','utf-8')
 (ROOT/'config.example.json').write_text(json.dumps(defaults,ensure_ascii=False,indent=2)+'\n','utf-8')

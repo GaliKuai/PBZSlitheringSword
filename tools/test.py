@@ -10,6 +10,8 @@ def module(p):return lua.execute((ROOT/p).read_text('utf-8'))
 cfg=module('Scripts/config.lua');values=cfg.load('missing',lua.eval('function()return nil end'),lua.eval('function()end'))
 results,count=module('tests/core_spec.lua')(module('Scripts/core.lua'),values)
 rows=[dict(name=r['name'],passed=r['passed'],error=r['error']) for r in results.values()]
+menu,menu_count=module('tests/menu_config_spec.lua')(cfg,module('Scripts/core.lua'),values)
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in menu.values());count+=menu_count
 boundary,boundary_count=module('tests/bridge_spec.lua')(module('Scripts/core.lua'),module('Scripts/bridge.lua'),values)
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in boundary.values());count+=boundary_count
 pursuit,pursuit_count=module('tests/pursuit_spec.lua')(module('Scripts/pursuit.lua'),module('Scripts/core.lua'),module('Scripts/bridge.lua'),values)

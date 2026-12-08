@@ -6,21 +6,22 @@ using System.Text;
 using System.Threading;
 internal static class SelfTest {
     internal static int Run(string directory){
+        directory=Path.GetFullPath(directory);
         Directory.CreateDirectory(directory);var checks=new List<string>();
         Action<bool,string> check=(ok,name)=>{if(!ok)throw new Exception(name);checks.Add(name);};
         Action<Action,string> rejects=(fn,name)=>{bool failed=false;try{fn();}catch{failed=true;}check(failed,name);};
-        var schema=ConfigData.Schema();check(schema.Length==24,"GUI覆盖全部24项数值");
+        var schema=ConfigData.Schema();check(schema.Length==27,"GUI覆盖全部27项配置");
         foreach(var text in new[]{"[]","null","1","{\"a\":1,\"a\":2}","{\"a\":{\"x\":1,\"x\":2}}","{\"a\":1,}","{a:1}","{\"a\":NaN}","{\"a\":1e999}","{\"a\":01}","{\"a\":1} true","{\"a\":\"\\uD800\"}"})
             rejects(()=>ConfigData.Object(text),"拒绝非法JSON "+text);
         foreach(var f in schema){
-            foreach(object bad in new object[]{true,"1",null,f.Min-1,f.Max+1}){
+            foreach(object bad in f.Boolean?new object[]{1,"true",null}:new object[]{true,"1",null,f.Min-1,f.Max+1}){
                 var data=new Dictionary<string,object>();data[f.Key]=bad;
                 rejects(()=>ConfigData.Validate(data,schema),"拒绝非法数值 "+f.Key+" "+(bad??"null"));
             }
         }
         string root=Path.Combine(directory,"standalone");Directory.CreateDirectory(root);
         var store=new ConfigStore(root);store.Load(schema);var data1=new Dictionary<string,object>();
-        foreach(var f in schema)data1[f.Key]=f.Default;
+        foreach(var f in schema)data1[f.Key]=f.Boolean?(object)f.DefaultBool:f.Default;
         data1["未来字段"]=new Dictionary<string,object>{{"nested",new object[]{"保留",true,2}}};
         store.Save(data1,schema,false);check(File.Exists(store.PathName),"缺文件真实保存");
         store.Load(schema);store.Data["goldMultiplier"]=4m;store.Save(store.Data,schema,false);

@@ -199,5 +199,14 @@ return function(U,Core,W,B,cfg,Blue)
             end
         end
     end)
+    test('LT尾窗使用独立配置，绝技活动期间不受短尾窗限制',function()
+        local s,c,state,a,tl=setup()
+        local custom={};for k,v in pairs(cfg)do custom[k]=v end
+        custom.ultimateChoiceSeconds=.25;custom.choiceSeconds=8;state.cfg=custom
+        s:begin(c,a,tl);c.now=20;s:update(c);eq(state.window.ultimateHeld,true)
+        a.bIsActive=false;s:ended(c,a);eq(state.window.untilTime,20.25)
+        eq(state.window.redChoice.untilTime,20.25);eq(state.window.blueChoice.untilTime,20.25)
+        c.now=20.25;s:update(c);eq(state.window,nil)
+    end)
     return rows,count
 end

@@ -19,7 +19,10 @@ return function(source,Logging,Recovery)
     local env=setmetatable({
         dofile=function(path)
             local name=assert(path:match('([^/]+)%.lua$'));loaded[name]=true
-            if name=='config' then return {load=function()return {}end} end
+            if name=='config' then return {load=function()return {}end,loadMenu=function(cfg,path)
+                eq(path:match('ProjectPBZ/Content/Paks/~mods/PBZSlitheringSword.txt$')~=nil,true)
+                cfg.menuLoaded=true
+            end} end
             if name=='logging' then return Logging end
             if name=='ui_recovery' then return Recovery end
             return {new=function(...)createdArgs[name]={...};return object(name)end}
@@ -39,6 +42,7 @@ return function(source,Logging,Recovery)
     eq(loaded.pursuit_trace,nil)
     eq(objects.pursuit_native.trace,nil)
     eq(createdArgs.ultimate_choice[1],objects.pursuit_native)
+    eq(createdArgs.core[1].menuLoaded,true)
     eq(createdArgs.ultimate_choice[2],objects.core)
     eq(createdArgs.ultimate_choice[3],objects.counter_window)
     eq(objects.counter_window.ultimate,objects.ultimate_choice)

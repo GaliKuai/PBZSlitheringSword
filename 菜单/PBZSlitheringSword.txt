@@ -1,0 +1,25 @@
+; Slithering Sword gameplay settings. Save, then restart the game.
+gainPerfectGuard=25
+gainPerfectDodge=25
+gainPerfectBlue=50
+gainPerfectRed=50
+executionRestorePercent=50
+passiveAttackSpeedBonus=20
+counterTakenMultiplier=50
+noEdgeCounterMultiplier=2
+pursuitSeconds=1
+choiceSeconds=1
+redSpeedMultiplier=1.5
+redShachiCostMultiplier=100
+redDrainSeconds=12
+pendingSeconds=2
+blueHealthMultiplier=50
+blueShachiMultiplier=50
+blueDrainSeconds=12
+bluePendingSeconds=2
+goldChargeSeconds=0.6
+goldActiveSeconds=10
+goldMultiplier=3
+ultimateChoiceSeconds=1
+pursuitRange=8
+stanceToggleEnabled=On

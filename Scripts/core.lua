@@ -31,12 +31,12 @@ function M.new(config)
         setStanceLocked(false,reason or 'core_interrupt',detail)
     end
     function s:setStanceToggle(enabled,reason)
-        setStanceLocked(enabled==true,reason or 'stance_toggle')
+        setStanceLocked(enabled==true and self.cfg.stanceToggleEnabled~=false,reason or 'stance_toggle')
     end
     function s:wantsStance()return self.locked or self.rawLB end
     function s:tier()return math.floor((self.energy+1e-8)/100)end
     function s:attackSpeed(redMultiplier)
-        return (self.energy>M.SEGMENT and 1.2 or 1)*(redMultiplier or 1)
+        return (self.energy>M.SEGMENT and 1+(self.cfg.passiveAttackSpeedBonus or .2)or 1)*(redMultiplier or 1)
     end
     local function gainEnergy(amount)
         local previousTier=s:tier()

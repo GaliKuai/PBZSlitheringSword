@@ -1,7 +1,9 @@
--- 0.2.116-lt-blue-context
-local VERSION='0.2.116-lt-blue-context'
+-- 0.2.117-gameplay-config
+local VERSION='0.2.117-gameplay-config'
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
-local cfg=dofile(dir..'config.lua').load(dir..'../config.json')
+local Config=dofile(dir..'config.lua')
+local cfg=Config.load(dir..'../config.json')
+Config.loadMenu(cfg,dir..'../../../../../../ProjectPBZ/Content/Paks/~mods/PBZSlitheringSword.txt')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
 Native.log=dofile(dir..'logging.lua').new(print)
 local playCue=dofile(dir..'momentum_audio.lua').new(dir..'../Audio/MomentumAudio.dll',Native.log)

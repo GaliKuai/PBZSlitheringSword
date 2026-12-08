@@ -447,5 +447,17 @@ return function(Stance,Core,cfg)
             flush();eq(a.bIsActive,false);eq(c.loops,nil)
         end
     end)
+    test('关闭B常驻时放行原输入且保留长按防御和手动闪身',function()
+        local s,core,c,h,a,p,d,press,flush,toggle,tags=setup()
+        local custom={};for k,v in pairs(cfg)do custom[k]=v end
+        custom.stanceToggleEnabled=false;core.cfg=custom
+        local allowed,why=s:canToggle(c);eq(allowed,false);eq(why,'disabled_by_config')
+        toggle();eq(core.locked,false);eq(s.claim,nil);eq(s.toggleQueued,nil)
+        eq(h.FlowerCan(a,{AvatarActor=c.pawn}),nil)
+        p['On Stance Key Down'](p);a.bIsActive=true;h.K2_ActivateAbility(a)
+        eq(core.rawLB,true);eq(core.locked,false)
+        press(DODGE);flush();eq(d.bIsActive,true)
+        p['On Stance Key Release'](p);eq(core.rawLB,false);eq(core.locked,false)
+    end)
     return rows,count
 end

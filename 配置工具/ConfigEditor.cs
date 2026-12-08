@@ -414,7 +414,7 @@ internal sealed class Editor : Form {
         if(dirty && MessageBox.Show(this,"放弃未保存的修改并重新读取？","重新读取",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
         loaded=false;store.Load(schema);loaded=true;Populate(store.Data);dirty=false;
         location.Text="配置文件："+store.PathName;
-        status.Text="修改后重启游戏生效。"+(store.Managed?"保存时同步管理器副本；请先退出游戏和管理器。":"保存前请退出游戏和 MOD 管理器。");
+        status.Text="游戏内已保存的选项优先生效；此处为备用配置。"+(store.Managed?"保存时同步管理器副本；请先退出游戏和管理器。":"保存前请退出游戏和 MOD 管理器。");
     }
     void Defaults() {
         if(!loaded)throw new Exception("请先修正配置文件并重新读取。原文件不会被自动覆盖。");

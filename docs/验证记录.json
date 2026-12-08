@@ -1,26 +1,33 @@
 {
   "date": "2026-12-08",
-  "version": "0.2.116-lt-blue-context",
+  "version": "0.2.117-gameplay-config",
   "core": {
     "passed": true,
-    "scenarios": 276,
-    "assertions": 5576,
+    "scenarios": 283,
+    "assertions": 5843,
     "config_checks": 6,
     "syntax_count": 30
   },
   "gui": {
     "passed": true,
-    "fields": 24,
-    "checks": 152,
-    "live_window_review": false,
-    "note": "沿用0.2.102已构建且152自检通过的GUI，本轮未重建或重跑GUI"
+    "fields": 27,
+    "checks": 165,
+    "live_window_review": "仅备用配置器首页；后续UI操作由玩家Escape停止，未作为游戏内Mod Menu验收",
+    "note": "兼容新增底层参数；主要交付入口为游戏内Mod Menu"
   },
   "native_new_boundaries": "0.2.115实机确认UFunction少传Context导致参数数量异常并撤销选择；0.2.116补CDO Context和异常隔离，严格ABI模拟及Blue接线通过，实际修正调用待玩家复测",
   "installation": "见本轮交付回执",
   "menu": {
-    "removed": true,
-    "locked_values": 55,
-    "runtime_config_read": false
+    "removed": false,
+    "settings": 24,
+    "groups": 10,
+    "restart_required": true,
+    "hot_settings": 0,
+    "runtime_config_read": "startup-only",
+    "node_registration": true,
+    "units_roundtrip": true,
+    "in_game_ui_verified": false,
+    "dodge_menu_remains_removed": true
   },
   "animation_offline": {
     "packages": 2,

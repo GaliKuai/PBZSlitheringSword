@@ -46,8 +46,9 @@ function M.new(N,core,window,playCue)
         window:clear('LT choice begins',c)
         core:advance(c.now);core:clearColor('LT purple choice');core.energy=300
         window:enableLive(c)
-        local offer={tier=3,showAt=c.now,untilTime=c.now+1,ultimateChoice=true,ultimateHeld=true,pursuitUnavailable=true,
-            redChoice={showAt=c.now,untilTime=c.now+1},blueChoice={untilTime=c.now+1,ultimateChoice=true}}
+        local untilTime=c.now+(core.cfg.ultimateChoiceSeconds or 1)
+        local offer={tier=3,showAt=c.now,untilTime=untilTime,ultimateChoice=true,ultimateHeld=true,pursuitUnavailable=true,
+            redChoice={showAt=c.now,untilTime=untilTime},blueChoice={untilTime=untilTime,ultimateChoice=true}}
         core.window=offer
         self.active={scope=c.scope,generation=core.generation,at=c.now,ability=N.ref(a),activation=activation,offer=offer,
             switchDown=input(c),trace=self.traceCount<6}
@@ -60,7 +61,8 @@ function M.new(N,core,window,playCue)
         if not r or r.endedAt or not owns(c,r)or not N.sameRef(r.ability,a)or a.ActivationCount~=r.activation then return end
         core:advance(c.now)
         r.endedAt=c.now;r.offer.ultimateHeld=false
-        r.offer.untilTime=c.now+1;r.offer.redChoice.untilTime=c.now+1;r.offer.blueChoice.untilTime=c.now+1
+        local untilTime=c.now+(core.cfg.ultimateChoiceSeconds or 1)
+        r.offer.untilTime=untilTime;r.offer.redChoice.untilTime=untilTime;r.offer.blueChoice.untilTime=untilTime
         trace(r,'native end mode='..core.mode..' energy='..core.energy)
     end
     function s:interrupt(c,offer)
