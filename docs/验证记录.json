@@ -1,10 +1,10 @@
 {
   "date": "2026-12-08",
-  "version": "0.2.106-perfect-dodge-trace",
+  "version": "0.2.107-trace-from-timeline",
   "core": {
     "passed": true,
-    "scenarios": 251,
-    "assertions": 6659,
+    "scenarios": 252,
+    "assertions": 6671,
     "config_checks": 6,
     "syntax_count": 29
   },
@@ -15,7 +15,7 @@
     "live_window_review": false,
     "note": "沿用0.2.102已构建且152自检通过的GUI，本轮未重建或重跑GUI"
   },
-  "native_new_boundaries": "普通攻击成功完闪短暂放剑尚未定位唯一根因；当前仅增加定点观察，需复现一次读取动画/架势衔接。诊断无动作/判定写入。",
+  "native_new_boundaries": "0.2.106回调观察未生成跟踪，当前诊断改从已实测触发的时间线开始；仍未修复放剑，等待新实机交接记录。",
   "installation": "见本轮交付回执",
   "menu": {
     "removed": true,
@@ -70,6 +70,8 @@
     "samples_max": 64,
     "hook_attempts_max": 5,
     "offline_passed": true,
-    "live_verified": false
+    "live_verified": false,
+    "trigger": "authenticated_manual_timeline_pre",
+    "previous_live_trace_absent": true
   }
 }

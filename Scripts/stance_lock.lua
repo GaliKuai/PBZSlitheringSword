@@ -458,11 +458,13 @@ function M.new(N,core,onGuard)
     end
     function s:diagnoseDodge(c)
         local a=activeStance()
-        return ('locked=%s held=%s hold_dodge=%s stance=%s stance_key=%s return_loop=%s queued=%s in_dodge=%s attempts=%s layer=%s')
+        return ('locked=%s held=%s hold_dodge=%s stance=%s stance_key=%s return_loop=%s queued=%s in_dodge=%s attempts=%s layer=%s special=%s hit_act=%s hit_combo=%s break=%s')
             :format(tostring(core.locked),tostring(self.rawGuard),tostring(self.holdDodge),
                 tostring(a and N.path(a)or'-'),tostring(a and a['Stance Key Down']),tostring(self.returnToLoop~=nil),
                 tostring(self.returnQueued~=nil),tostring(inDodge(c)),tostring(self.resumeAttempts),
-                tostring(has(c,'CharacterState.AbilityState.SlitheringSword.StanceLoop')))
+                tostring(has(c,'CharacterState.AbilityState.SlitheringSword.StanceLoop')),
+                tostring(has(c,'CharacterState.AbilityState.InSpecialPerform')),tostring(has(c,'CharacterState.Hitreact.Phase.Act')),
+                tostring(has(c,'CharacterState.Hitreact.Phase.Combo')),tostring(has(c,'CharacterState.Stand.Break')))
     end
     function s:pollDodge(c)
         -- Input hooks remain available even while this fallback sleeps. The

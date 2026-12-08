@@ -16,14 +16,14 @@ return function(Trace)
             log=function(s)logs[#logs+1]=s end}
         local stance={diagnoseDodge=function()return c.layer or'locked=true layer=false'end}
         local s=Trace.new(n,stance)
-        s:presented(c,{ability=a,activation=1,patch={replacement=m}})
-        return s,c,a,m,anim,logs,function()return reads end
+        local function present()s:presented(c,{ability=a,activation=a.ActivationCount,patch={replacement=m}})end
+        return s,c,a,m,anim,logs,function()return reads end,present
     end
-    test('空闪不读取动画或输出，完闪后只记录状态变化及原生结束',function()
-        local s,c,a,m,anim,logs,reads=setup()
+    test('无动作空闲不读取，已命中时间线直接观察，不依赖完闪回调才能记录交接',function()
+        local s,c,a,m,anim,logs,reads,present=setup()
         for i=1,100 do s:update(c)end;eq(reads(),0);eq(#logs,0)
         s:evaded(c,a,false);eq(#logs,0)
-        s:evaded(c,a,true);eq(#logs,1)
+        present();eq(#logs,1);eq(logs[1]:find('timeline_pre',1,true)~=nil,true)
         c.now=1.05;s:update(c);eq(#logs,1)
         a.bIsActive=false;c.layer='locked=true layer=true';c.now=1.1;s:ended(c,a,1);eq(#logs,2)
         eq(logs[2]:find('native_end',1,true)~=nil,true)
@@ -31,30 +31,36 @@ return function(Trace)
         c.now=5;s:update(c);local n=reads();s:evaded(c,a,true);eq(#logs,2);eq(reads(),n)
         eq(a.bIsActive,false);eq(c.asc.LocalAnimMontageInfo.AnimMontage,m)
     end)
+    test('完闪回调可作为额外标记，重复回调不重开观察额度',function()
+        local s,c,a,m,anim,logs,reads,present=setup();present()
+        s:evaded(c,a,true);eq(#logs,2);eq(s.episodes,1)
+        eq(logs[2]:find('perfect_result',1,true)~=nil,true)
+        s:evaded(c,a,true);eq(#logs,2);eq(s.episodes,1)
+    end)
     test('失效对象零成员读取，观察异常一次停止且不抛到玩法',function()
-        local s,c,a,m,anim,logs=setup();local unsafe=0
+        local s,c,a,m,anim,logs,reads,present=setup();local unsafe=0
         local invalid=setmetatable({name='invalid',invalid=true},{__index=function()unsafe=unsafe+1;error('native access')end})
         c.asc.LocalAnimMontageInfo.AnimatingAbility=invalid
         anim.GetCurrentActiveMontage=function()return invalid end
-        s:evaded(c,a,true);eq(unsafe,0);eq(#logs,1)
+        present();eq(unsafe,0);eq(#logs,1)
         anim.GetCurrentActiveMontage=function()error('native read refused')end
         eq(pcall(s.update,s,c),true);eq(s.record,nil);eq(#logs,2)
         s:update(c);eq(#logs,2);eq(a.bIsActive,true)
     end)
     test('换世界死亡旧代次或失效能力停止观察，不跨场景读取',function()
         for _,kind in ipairs({'scope','dead','generation','invalid','clock'})do
-            local s,c,a,m,anim,logs,reads=setup();s:evaded(c,a,true)
+            local s,c,a,m,anim,logs,reads,present=setup();present()
             local n=reads()
             if kind=='scope'then c.scope='new'elseif kind=='dead'then c.alive=false
             elseif kind=='generation'then a.ActivationCount=2 elseif kind=='invalid'then a.invalid=true else c.now=0 end
             s:update(c);eq(s.record,nil);eq(reads(),n)
         end
     end)
-    test('每次最多64采样全局最多8次完闪且重置不重开额度',function()
+    test('每次最多64采样全局最多8次闪身且重置不重开额度',function()
         local s,c,a,m,anim,logs,reads=setup()
         for i=1,10 do
             a.ActivationCount=i;c.now=i*10
-            s:presented(c,{ability=a,activation=i,patch={replacement=m}});s:evaded(c,a,true)
+            s:presented(c,{ability=a,activation=i,patch={replacement=m}})
             for j=1,80 do c.now=i*10+j*.01;s:update(c)end
             s:reset()
         end

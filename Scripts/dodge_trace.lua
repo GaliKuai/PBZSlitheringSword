@@ -37,18 +37,19 @@ function M.new(N,stance)
     end
     function s:presented(c,r)
         -- Retain identities, never a borrowed native wrapper or raw struct.
-        self.candidate={scope=c.scope,ability=r.ability,activation=r.activation,montage=r.patch.replacement}
         if self.record then safe(c,'next_dodge');self.record=nil end
+        if self.episodes>=8 then return end
+        self.episodes=self.episodes+1
+        self.record={scope=c.scope,ability=r.ability,activation=r.activation,montage=r.patch.replacement,
+            serial=self.episodes,at=c.now,samples=0}
+        safe(c,'timeline_pre')
     end
     function s:evaded(c,ability,perfect)
-        local r=self.candidate
+        local r=self.record
         if perfect~=true or not r or not c or not c.alive or r.scope~=c.scope
             or not N.sameRef(r.ability,ability)or not N.valid(ability)or ability.ActivationCount~=r.activation
-            or r.traced or self.record or self.episodes>=8 then return end
+            or r.traced then return end
         r.traced=true
-        self.episodes=self.episodes+1
-        self.record={scope=r.scope,ability=r.ability,activation=r.activation,montage=r.montage,
-            serial=self.episodes,at=c.now,samples=0}
         safe(c,'perfect_result')
     end
     function s:update(c)if self.record then safe(c,'tick')end end
@@ -56,7 +57,7 @@ function M.new(N,stance)
         local r=self.record
         if r and N.sameRef(r.ability,ability)and r.activation==activation then safe(c,'native_end')end
     end
-    function s:reset()self.record=nil;self.candidate=nil end
+    function s:reset()self.record=nil end
     return s
 end
 return M
