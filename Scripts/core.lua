@@ -22,7 +22,7 @@ function M.new(config)
         self.goldInputHeld=false
         self.swordEquipment=nil
         self.awards={};self.awardQueue={};self.groups={};self.groupCount=0
-        self.executions={};self.now=0
+        self.executions={};self.redExecution=nil;self.now=0
     end
     function s:resetStanceInput()
         self.rawLB=false
@@ -212,6 +212,7 @@ function M.new(config)
         end
     end
     function s:clearColor(reason)
+        self.redExecution=nil
         self.swordEquipment=nil
         self.mode='purple';self.energy=0;self.charge=0;self.pending=0
         self.goldLeft=0;self.goldUntil=nil;self.boundWeapon=nil;self.reason=reason;self.blueSwitchCasting=nil
@@ -224,6 +225,16 @@ function M.new(config)
         if (self.mode~='purple' and self.mode~='red_active') or not id or self.executions[id] then return false end
         self.executions[id]=true
         return gainEnergy(3*self.cfg.executionRestorePercent)
+    end
+    function s:beginExecutionPause(token)
+        if self.mode~='red_active' or not token or self.redExecution then return false end
+        self.redExecution=token
+        return true
+    end
+    function s:endExecutionPause(token)
+        if not token or self.redExecution~=token then return false end
+        self.redExecution=nil
+        return true
     end
     function s:blueMultipliers(weapon,isSwitch)
         if weapon==self.boundWeapon and
@@ -304,7 +315,9 @@ function M.new(config)
             end
         elseif self.mode=='red_active'or self.mode=='blue_active'then
             local seconds=self.mode=='red_active'and self.cfg.redDrainSeconds or self.cfg.blueDrainSeconds
-            self.energy=math.max(0,self.energy-300*dt/seconds)
+            -- Advance the shared clock even while paused: no catch-up debit on end.
+            local drainTime=self.mode=='red_active'and self.redExecution and 0 or dt
+            self.energy=math.max(0,self.energy-300*drainTime/seconds)
             if self.energy==0 then self:clearColor('drained')end
         elseif self.mode=='gold' then
             if now>=self.goldUntil then

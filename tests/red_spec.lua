@@ -11,6 +11,7 @@ return function(Core,Red,Bridge,cfg,Protection)
     local SHACHI_EXEC='/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C'
     local EXEC_START=EXEC..':Play Execution'
     local SHACHI_EXEC_START=SHACHI_EXEC..':Play Execution'
+    local SIMPLE_BASE='/PBZCombatAsset/Prototypes/Abilities/Base/GA_SimpleExecution_Base.GA_SimpleExecution_Base_C'
     local function path(move)
         local name='GA_Hun_SlitheringSword_'..move
         return ROOT..name..'.'..name..'_C'
@@ -187,6 +188,7 @@ return function(Core,Red,Bridge,cfg,Protection)
         execution.shadow=true
         hooks[SHACHI_EXEC_START](execution,0);eq(state.energy,before+50)
         hooks[EXEC_START](execution,0);eq(state.energy,before+50)
+        hooks[EXEC..':K2_OnEndAbility'](execution,false)
         c.now=20;state:advance(c.now);red:update(c,window)
         eq(state.mode,'purple');eq(state.energy,0);eq(task.rate,1.1);eq(task.writes,2)
     end)
@@ -194,7 +196,7 @@ return function(Core,Red,Bridge,cfg,Protection)
         local cues={}
         local _,state,_,hooks,_,_,_,_,red,window,_,_,execution=setup(function(first,last)cues[#cues+1]=first..':'..last end)
         eq(red.executionReady,true);window.core=nil;state.energy=50
-        eq(hooks[EXEC..':K2_OnEndAbility'],nil)
+        eq(type(hooks[EXEC..':K2_OnEndAbility']),'function')
         execution.bIsActive=false
         hooks[EXEC_START](execution,0);eq(state.energy,50)
         execution.bIsActive=true
@@ -474,6 +476,79 @@ return function(Core,Red,Bridge,cfg,Protection)
         hooks[EXEC_START](execution,0);eq(state.energy,170)
         attack.IsA=function()return false end
         hooks[TIMELINE](attack,timeline);eq(state.energy,170)
+    end)
+    test('红色配对处决冻结衰减，重复起手与无关结束不影响，正常或取消结束均恢复',function()
+        for _,cancelled in ipairs({false,true})do
+            local c,state,_,hooks,_,attack,_,_,red,window,_,_,execution=setup()
+            state.mode='red_active';state.energy=120;state.window=nil
+            hooks[EXEC_START](execution,0);eq(state.energy,170)
+            c.now=4;state:advance(c.now);eq(state.energy,170)
+            hooks[EXEC_START](execution,0);eq(state.energy,170)
+            hooks[EXEC..':K2_OnEndAbility'](attack,cancelled);eq(red.execution~=nil,true)
+            c.now=9;hooks[EXEC..':K2_OnEndAbility'](execution,cancelled)
+            eq(state.energy,170);eq(red.execution,nil);eq(state.redExecution,nil)
+            c.now=10;red:update(c,window);eq(state.energy,170-300/cfg.redDrainSeconds)
+        end
+    end)
+    test('红色独立处决精确结束恢复，回能和上限保持原规则',function()
+        local c,state,_,hooks,_,_,_,_,red,window,_,_,execution=setup()
+        state.mode='red_active';state.energy=285;state.window=nil
+        execution.GetClass=function()return '/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/ExE/GA_SimpleExecution_SlitheringSword.GA_SimpleExecution_SlitheringSword_C'end
+        execution['Execution Info']=nil
+        local timeline={GetFName=function()return {ToString=function()return 'SlitheringSwordSingle_1'end}end}
+        hooks[TIMELINE](execution,timeline);eq(state.energy,300)
+        c.now=20;red:update(c,window);eq(state.energy,300)
+        hooks[SIMPLE_BASE..':K2_OnEndAbility'](execution,false)
+        eq(state.energy,300);eq(red.execution,nil)
+        c.now=21;state:advance(c.now);eq(state.energy,300-300/cfg.redDrainSeconds)
+    end)
+    test('处决结束回调遗漏时只检查已归属实例，不补扣演出时间',function()
+        for _,invalidate in ipairs({function(a)a.bIsActive=false end,
+            function(a)a.ActivationCount=2 end,function(a)a.GetAvatarActorFromActorInfo=function()return {}end end,
+            function(a,native)local resolve=native.resolve;native.resolve=function(ref)if ref~=a then return resolve(ref)end end end})do
+            local c,state,_,hooks,_,_,_,_,red,window,_,_,execution,native=setup()
+            state.mode='red_active';state.energy=120;state.window=nil
+            hooks[EXEC_START](execution,0);c.now=8;red:update(c,window);eq(state.energy,170)
+            invalidate(execution,native);c.now=9;red:update(c,window);eq(state.energy,170);eq(red.execution,nil)
+            c.now=10;state:advance(c.now);eq(state.energy,170-300/cfg.redDrainSeconds)
+        end
+    end)
+    test('连续处决新代次不被旧实例结束解冻，清理不残留冻结',function()
+        local c,state,_,hooks,_,_,_,_,red,window,_,_,execution=setup()
+        state.mode='red_active';state.energy=120;state.window=nil
+        hooks[EXEC_START](execution,0);local old=red.execution
+        local second={};for k,v in pairs(execution)do second[k]=v end
+        second.GetAddress=function()return 4 end
+        c.now=2;hooks[EXEC_START](second,0);eq(state.energy,220);eq(red.execution~=old,true)
+        hooks[EXEC..':K2_OnEndAbility'](execution,false);eq(red.execution~=nil,true)
+        c.now=7;state:advance(c.now);eq(state.energy,220)
+        red:clear(state);eq(state.redExecution,nil);eq(red.execution,nil)
+        state.mode='red_active';state.energy=300;c.now=8;state:advance(c.now)
+        eq(state.energy,300-300/cfg.redDrainSeconds)
+    end)
+    test('处决冻结在死亡换图切刀时钟回退或重置后释放',function()
+        for _,invalidate in ipairs({function(c)c.alive=false end,function(c)c.scope='other'end,
+            function(_,_,native)native.softSword=function()return false end end,function(c)c.now=0 end,
+            function(_,state)state:reset('load','player')end})do
+            local c,state,_,hooks,_,_,_,_,red,window,_,_,execution,native=setup()
+            state.mode='red_active';state.energy=120;state.window=nil
+            hooks[EXEC_START](execution,0);eq(red.execution~=nil,true);eq(state.redExecution,red.execution)
+            invalidate(c,state,native);red:update(c,window)
+            eq(red.execution,nil);eq(state.redExecution,nil)
+        end
+    end)
+    test('紫色回能不冻结，蓝色和外来或受方处决不建立冻结',function()
+        for _,mode in ipairs({'purple','blue_active'})do
+            local _,state,_,hooks,_,_,_,_,red,_,_,_,execution=setup()
+            state.mode=mode;state.energy=120;state.window=nil;hooks[EXEC_START](execution,0)
+            eq(state.energy,mode=='purple'and 170 or 120);eq(red.execution,nil);eq(state.redExecution,nil)
+        end
+        for _,invalidate in ipairs({function(a)a['Execution Info'].IsTarget=true end,
+            function(a)a.GetAvatarActorFromActorInfo=function()return {}end end})do
+            local _,state,_,hooks,_,_,_,_,red,_,_,_,execution=setup()
+            state.mode='red_active';state.energy=120;invalidate(execution);hooks[EXEC_START](execution,0)
+            eq(state.energy,120);eq(red.execution,nil);eq(state.redExecution,nil)
+        end
     end)
     test('LT精确激活与既有结束Hook实际接线，不从失败时间线猜测成功',function()
         local c,state,_,hooks,_,attack,phase,task,red,window=setup()

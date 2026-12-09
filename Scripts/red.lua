@@ -12,6 +12,7 @@ local AIR=ATTACK_ROOT..'BP_HeavyAttack_Air_Base.BP_HeavyAttack_Air_Base_C'
 local ACTION='/MagCombatAbilities/Abilities/BP_ActionAbilityBase.BP_ActionAbilityBase_C'
 local EXEC='/SGameExecution/GA/GA_ExecutionAbilityBase.GA_ExecutionAbilityBase_C'
 local SHACHI_EXEC=ATTACK_ROOT..'PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C'
+local SIMPLE_BASE=ATTACK_ROOT..'GA_SimpleExecution_Base.GA_SimpleExecution_Base_C'
 local SIMPLE='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/ExE/GA_SimpleExecution_SlitheringSword.GA_SimpleExecution_SlitheringSword_C'
 local SIMPLE_TIMELINES={SlitheringSwordSingle_1=true,SlitheringSwordSingle_2=true,
     SlitheringSwordMulti_1=true,SlitheringSwordMulti_2=true,SlitheringSwordFrontBack_1=true,SlitheringSword360_1=true}
@@ -35,6 +36,16 @@ function M.new(N,protection,playFilledSegments)
     end
     local function class(ability)
         return N.valid(ability) and N.path(ability:GetClass()) or ''
+    end
+    local function finishExecution(c,reason)
+        local entry=s.execution
+        if not entry then return end
+        s.execution=nil
+        local state=entry.state
+        if state.generation==entry.generation and c and c.scope==entry.scope and c.now>=state.now then
+            state:advance(c.now)
+        end
+        if state:endExecutionPause(entry) then N.log('RED execution drain resumed reason='..reason)end
     end
     local function eligibleAttack(path)
         return path and path:sub(1,#ROOT)==ROOT and path~=DANCE and path~=FLOWER and path~=SWITCH
@@ -199,6 +210,7 @@ function M.new(N,protection,playFilledSegments)
         end
     end
     function s:clear(state)
+        finishExecution(nil,'window cleared')
         local ok,why=pcall(releaseSpeed)
         if not ok then N.log('RED speed cleanup failed: '..tostring(why)) end
         if self.dance and self.dance.state==state then finish(false,'window cleared') end
@@ -265,6 +277,17 @@ function M.new(N,protection,playFilledSegments)
         return 'pending'
     end
     function s:update(c,window)
+        local execution=self.execution
+        if execution then
+            local state=execution.state
+            local ability=N.resolve(execution.ability)
+            if not c or not c.alive or c.scope~=execution.scope or c.now<state.now
+                or state.generation~=execution.generation or state.mode~='red_active'
+                or not owner(c,ability) or not ability.bIsActive or ability.ActivationCount~=execution.activation
+                or not N.softSword(c) then
+                finishExecution(c,'native execution or owner ended')
+            end
+        end
         local active=self.dance
         if active then
             local ability=N.resolve(active.ability)
@@ -453,7 +476,15 @@ function M.new(N,protection,playFilledSegments)
             end
             observeAttack(c,state,ability,timeline)
         end)
+        local function executionEnded(context)
+            local entry=self.execution
+            if not entry then return end
+            local ability=N.object(context)
+            if not N.sameRef(entry.ability,ability) or ability.ActivationCount~=entry.activation then return end
+            finishExecution(N.context(),'native end')
+        end
         local function ended(context,cancelled)
+            executionEnded(context)
             if self.ultimate and self.ultimate.active then self.ultimate:ended(N.context(),N.object(context))end
             local entry=self.dance
             if not entry or not entry.ability then return end
@@ -469,6 +500,8 @@ function M.new(N,protection,playFilledSegments)
         end
         local endHeavy=hook(HEAVY..':K2_OnEndAbility',false,ended)
         local endAction=hook(ACTION..':K2_OnEndAbility',false,ended)
+        local endExecution=hook(EXEC..':K2_OnEndAbility',false,executionEnded)
+        local endSimple=hook(SIMPLE_BASE..':K2_OnEndAbility',false,executionEnded)
         if self.ultimate then
             self.ultimateReady=hook(ULTIMATE..':K2_ActivateAbility',false,function(context)
                 local a=N.object(context);local c=N.context()
@@ -533,6 +566,12 @@ function M.new(N,protection,playFilledSegments)
             local before=state.energy
             local restored,previousTier,tier=state:execution(id,true)
             if restored then
+                if state.mode=='red_active' then
+                    finishExecution(c,'next execution')
+                    local entry={state=state,generation=state.generation,scope=c.scope,
+                        ability=N.ref(ability),activation=ability.ActivationCount}
+                    if entry.ability and state:beginExecutionPause(entry) then self.execution=entry end
+                end
                 N.log(('MOMENTUM execution started move=%s mode=%s energy=%g->%g gained=%g'):format(
                     path,state.mode,before,state.energy,state.energy-before))
                 if playFilledSegments and tier>previousTier then playFilledSegments(previousTier+1,tier) end
@@ -540,7 +579,7 @@ function M.new(N,protection,playFilledSegments)
         end
         local execution=hook(EXEC..':Play Execution',false,executionStarted)
         local shachiExecution=hook(SHACHI_EXEC..':Play Execution',false,executionStarted)
-        self.executionReady=execution and shachiExecution
+        self.executionReady=execution and shachiExecution and endExecution and endSimple
         self.ready=flowerStart and danceStart and timeline and phase and endHeavy and endAction and groundCost
         if self.ready and not self.announced then self.announced=true;N.log('RED native dance and attack hooks ready') end
     end

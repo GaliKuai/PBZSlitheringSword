@@ -89,6 +89,26 @@ return function(C,config)
         eq(s:execution('y'),true);eq(s.energy,300)
         s:switchWeapon('Tang');eq(s.energy,0);eq(s.mode,'purple')
     end)
+    test('红色处决冻结所有推进来源，结束后只扣新增时间',function()
+        local s=fresh();s.mode='red_active';s:advance(1)
+        local before=s.energy;local token={}
+        eq(s:beginExecutionPause(token),true)
+        for _,now in ipairs({2,3,7,15}) do s:advance(now);near(s.energy,before);near(s.now,now)end
+        eq(s:endExecutionPause({}),false);s:advance(16);near(s.energy,before)
+        eq(s:endExecutionPause(token),true);s:advance(17);near(s.energy,before-300/config.redDrainSeconds)
+    end)
+    test('处决冻结只作用红色，重置及切刀清理旧归属',function()
+        for _,mode in ipairs({'purple','red_pending','blue_pending','blue_active','gold'})do
+            local s=fresh();s.mode=mode;eq(s:beginExecutionPause({}),false)
+        end
+        for _,reset in ipairs({function(s)s:reset('load','new')end,function(s)s:switchWeapon('Tang')end,
+            function(s)s:advance(-1)end})do
+            local s=fresh();s.mode='red_active';local old={};eq(s:beginExecutionPause(old),true)
+            reset(s);eq(s.redExecution,nil);s.mode='red_active';s.energy=300
+            local new={};eq(s:beginExecutionPause(new),true);eq(s:endExecutionPause(old),false)
+            s:advance(s.now+1);eq(s.energy,300);eq(s:endExecutionPause(new),true)
+        end
+    end)
     test('蓝色切手增益不启动，其他攻击启动，再切刀清空',function()
         local s=fresh();blue(s);s:attack('Tang',true,true);eq(s.mode,'blue_pending')
         local g=s:planHit('switch','Tang',true);eq(g.hp,1.5);eq(g.shachi,1.5);s:closeHit('switch')
