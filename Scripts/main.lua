@@ -1,5 +1,5 @@
--- 0.2.117-gameplay-config
-local VERSION='0.2.117-gameplay-config'
+-- 0.2.118
+local VERSION='0.2.118'
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local Config=dofile(dir..'config.lua')
 local cfg=Config.load(dir..'../config.json')
@@ -45,7 +45,7 @@ local hud=dofile(dir..'hud.lua').new(Native,cfg,nil,nil,palette)
 local Recovery=dofile(dir..'ui_recovery.lua')
 local hudRecovery=Recovery.new(Native.log)
 local idleFrames=0
-local scope,attempts,counterSignature,stanceError,counterReady=nil,0,nil,nil,false
+local scope,counterScope,counterSignature,stanceError,counterReady=nil,nil,nil,nil,false
 local dodgePollError
 local function pollStanceDodge()
     if not stance:watchDodge() or red.dance then return end
@@ -114,8 +114,9 @@ LoopInGameThreadWithDelay(50,function()
             hud:update(c,state,blue.binding)
     end)
 end)
-local startupOK,startupWhy=pcall(Native.install) -- bind equipment before the first player loads
-if not startupOK then Native.log('Startup hooks deferred: '..tostring(startupWhy))end
+local startupOK,startupResult=pcall(Native.install) -- bind equipment before the first player loads
+local pursuitReady=startupOK and startupResult==true
+if not startupOK then Native.log('Startup hooks deferred: '..tostring(startupResult))end
 LoopInGameThreadWithDelay(1000,function()
     local ok,err=pcall(function()
         dodgeTuning:update((dodgeTuning.checkedAt or 0)+1)
@@ -124,7 +125,8 @@ LoopInGameThreadWithDelay(1000,function()
         if scope~=c.scope then
             Native.restore(c)
             dodge:reset()
-            scope=c.scope;attempts=0
+            scope=c.scope
+            pursuitReady=false
         end
         Native.update(c)
         if not nativeStanceDodge.ready then
@@ -141,7 +143,11 @@ LoopInGameThreadWithDelay(1000,function()
             if not momentum.ready then momentum:install() end
             momentum:syncPassive(c)
         end)
-        if not red.ready or not red.executionReady or not red.ultimateReady then
+        -- Sword ability assets may be absent until the local player wields it.
+        local needsRed=not red.ready or not red.executionReady or not red.ultimateReady
+        local needsCounter=not counterReady or counterScope~=c.scope
+        local holdingSword=(needsRed or needsCounter) and c.alive and Native.softSword(c)
+        if needsRed and holdingSword then
             local redOK,redWhy=pcall(function()red:install(window,core)end)
             if not redOK and redWhy~=red.installError then
                 red.installError=redWhy
@@ -172,19 +178,18 @@ LoopInGameThreadWithDelay(1000,function()
             momentum.syncError=momentumWhy
             Native.log('MOMENTUM passive or hook setup failed: '..tostring(momentumWhy))
         end
-        if attempts>=30 and counterReady then return end
-        attempts=attempts+1
-        local hooks=Native.install()
+        if not pursuitReady then pursuitReady=Native.install() end
+        if not needsCounter or not holdingSword then return end
         local counterOK,counterResult=pcall(function()return counter:install()end)
         counterReady=counterOK and counterResult==true
+        if counterReady then counterScope=c.scope end
         local counterStatus=tostring(counterOK)..'/'..tostring(counterResult)
         if counterStatus~=counterSignature then
             counterSignature=counterStatus
             if not counterReady then Native.log('COUNTER hooks unavailable: '..counterStatus) end
         end
-        if hooks and counterReady then attempts=30 end
     end)
-    if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
+    if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err))end
     return false
 end)
 Native.log(VERSION..' loaded')
