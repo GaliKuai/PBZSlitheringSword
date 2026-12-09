@@ -305,7 +305,7 @@ return function(Q,Pursuit,Cost)
         h[CLASS_EVENT].pre({},c.asc,input);eq(h[CAN].pre(a),false)
         eq(w.choices,1)
     end)
-    test('接受追击按键当帧先开启半秒免暗源，覆盖原生普通武装抢先扣费',function()
+    test('接受追击按键当帧先开启0.3秒免暗源，覆盖原生普通武装抢先扣费',function()
         local q,n,w,ui,c,f,h,input,a=setup();q:update(c)
         local costHook
         n.unwrap=function(o)if type(o)=='table' and o.get then return o:get()end;return o end
@@ -321,11 +321,11 @@ return function(Q,Pursuit,Cost)
         end
         f.press=true;h[EVENT].pre({},c.asc,input)
         eq(n.pursuitCost.lease.startedAt,c.now)
-        eq(n.pursuitCost.lease.untilTime,c.now+.5);eq(w.choices,1)
-        c.now=c.now+.5001;delta.value=-1
+        eq(n.pursuitCost.lease.untilTime,c.now+.3);eq(w.choices,1)
+        c.now=c.now+.3001;delta.value=-1
         costHook(nil,c.pawn,{AttributeName='SpiritShadow'},0,delta);eq(delta.value,-1)
     end)
-    test('追击拒绝撤销半秒费用窗口，钩子未就绪时不领取选择',function()
+    test('追击拒绝撤销0.3秒费用窗口，钩子未就绪时不领取选择',function()
         local q,n,w,ui,c,f,h,input,a=setup();q:update(c)
         n.pursuitCost=Cost.new(n)
         function w:choose()return false end

@@ -24,8 +24,8 @@ return function(Cost)
     eq(debit(1),1);eq(debit(0),0);eq(debit(-1,'Shachi'),-1)
     eq(debit(-1,'SpiritShadow',{}),-1);eq(debit(-1,nil,nil,1),-1)
     eq(debit(-math.huge),-math.huge)
-    c.now=10.5;eq(debit(-1),0)
-    c.now=10.50001;eq(debit(-1),-1);eq(s.lease,nil)
+    c.now=10.3;eq(debit(-1),0)
+    c.now=10.30001;eq(debit(-1),-1);eq(s.lease,nil)
     c.now=20;s:begin(c);c.now=20.25
     local newer,previous=s:begin(c)
     s:rollback(lease,nil);eq(s.lease,newer)
@@ -44,5 +44,5 @@ return function(Cost)
     hooks.pre(nil,c.pawn,{AttributeName='SpiritShadow'},0,{get=function()return -1 end,set=function()error('fixture denied')end})
     eq(logs[#logs]:find('fixture denied',1,true)~=nil,true)
     for i=1,8 do c.now=40+i;s:begin(c);eq(debit(-1),0)end
-    return {{name='追击半秒免暗源费用限定本地玩家、边界、操作类型及生命周期且可连续使用',passed=true}},count
+    return {{name='追击0.3秒免暗源费用限定本地玩家、边界、操作类型及生命周期且可连续使用',passed=true}},count
 end

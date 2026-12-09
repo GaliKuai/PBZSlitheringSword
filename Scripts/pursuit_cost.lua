@@ -1,4 +1,4 @@
--- The accepted pursuit input owns a half-second SpiritShadow cost window.
+-- The accepted pursuit input owns a 0.3-second SpiritShadow cost window.
 local M={}
 local MODIFY='/Script/SGameAttributes.AttributeUtils:ModifyCharacterAttributeValue'
 function M.new(N)
@@ -6,7 +6,7 @@ function M.new(N)
     function s:begin(c)
         assert(self.ready,'pursuit cost hook unavailable')
         assert(c and c.alive,'pursuit player unavailable')
-        local lease={scope=c.scope,pawn=N.ref(c.pawn),startedAt=c.now,lastTime=c.now,untilTime=c.now+.5}
+        local lease={scope=c.scope,pawn=N.ref(c.pawn),startedAt=c.now,lastTime=c.now,untilTime=c.now+.3}
         local previous=self.lease
         self.lease=lease
         return lease,previous
