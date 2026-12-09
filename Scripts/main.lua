@@ -1,11 +1,13 @@
--- 0.2.121-resource-trace
-local VERSION='0.2.121-resource-trace'
+-- 0.2.122
+local VERSION='0.2.122'
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local Config=dofile(dir..'config.lua')
 local cfg=Config.load(dir..'../config.json')
 Config.loadMenu(cfg,dir..'../../../../../../ProjectPBZ/Content/Paks/~mods/PBZSlitheringSword.txt')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
 Native.log=dofile(dir..'logging.lua').new(print)
+local pursuitCost=dofile(dir..'pursuit_cost.lua').new(Native)
+Native.pursuitCost=pursuitCost
 local resourceTrace=dofile(dir..'pursuit_resource_trace.lua').new(Native)
 Native.resourceTrace=resourceTrace
 Native.tracePursuitInput=function(c,event,detail)
@@ -74,6 +76,7 @@ LoopInGameThreadWithDelay(50,function()
     local c
     local ok,err=pcall(function()
         c=Native.context()
+        pursuitCost:update(c)
         gold:update(c)
         protection:update(c)
         ultimate:update(c)
@@ -140,6 +143,13 @@ LoopInGameThreadWithDelay(1000,function()
             if not traceOK and traceWhy~=resourceTrace.installError then
                 resourceTrace.installError=traceWhy
                 Native.log('PURSUIT DEBIT hook install failed: '..tostring(traceWhy))
+            end
+        end
+        if not pursuitCost.ready then
+            local costOK,costWhy=pcall(pursuitCost.install,pursuitCost)
+            if not costOK and costWhy~=pursuitCost.installError then
+                pursuitCost.installError=costWhy
+                Native.log('PURSUIT COST install failed: '..tostring(costWhy))
             end
         end
         if not nativeStanceDodge.ready then

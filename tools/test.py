@@ -38,7 +38,7 @@ hud,hud_count=module('tests/hud_visibility_spec.lua')(module('Scripts/hud_visibi
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in hud.values());count+=hud_count
 equipment,equipment_count=module('tests/hud_equipment_spec.lua')(module('Scripts/hud_equipment.lua'),module('Scripts/hud_visibility.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in equipment.values());count+=equipment_count
-qte,qte_count=module('tests/pursuit_qte_spec.lua')(module('Scripts/pursuit_qte.lua'),module('Scripts/pursuit.lua'))
+qte,qte_count=module('tests/pursuit_qte_spec.lua')(module('Scripts/pursuit_qte.lua'),module('Scripts/pursuit.lua'),module('Scripts/pursuit_cost.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in qte.values());count+=qte_count
 qte_ui,qte_ui_count=module('tests/pursuit_qte_ui_spec.lua')(module('Scripts/pursuit_qte_ui.lua'),module('Scripts/ui_colors.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in qte_ui.values());count+=qte_ui_count
@@ -55,6 +55,8 @@ rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in tu
 pose,pose_count=module('tests/dodge_pose_spec.lua')(module('Scripts/dodge_pose.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in pose.values());count+=pose_count
 syntax=[]
+cost,cost_count=module('tests/pursuit_cost_spec.lua')(module('Scripts/pursuit_cost.lua'))
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in cost.values());count+=cost_count
 resource,resource_count=module('tests/pursuit_resource_trace_spec.lua')(module('Scripts/pursuit_resource_trace.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in resource.values());count+=resource_count
 entry,entry_count=module('tests/production_entry_spec.lua')((ROOT/'Scripts/main.lua').read_text('utf-8'),module('Scripts/logging.lua'),module('Scripts/ui_recovery.lua'))

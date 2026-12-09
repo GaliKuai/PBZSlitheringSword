@@ -122,10 +122,16 @@ function M.new(N,window,UI,schedule)
         s.claimScope=c.scope
         local w=s.window
         local previous=s.inputClaim
+        local costLease,previousCost
+        if N.pursuitCost then costLease,previousCost=N.pursuitCost:begin(c) end
         s.inputClaim={scope=c.scope,pawn=N.ref(c.pawn),component=s.inputComponent,
             stamp=inputStamp(c),receivedAt=c.now,lastTime=c.now}
         if N.tracePursuitInput then N.tracePursuitInput(c,'accepted','source='..source..' stamp='..tostring(s.inputClaim.stamp))end
-        if not s:choose(c,source) then s.inputClaim=previous;return false end
+        if not s:choose(c,source) then
+            s.inputClaim=previous
+            if N.pursuitCost then N.pursuitCost:rollback(costLease,previousCost)end
+            return false
+        end
         schedule(function()
             local ok,why=pcall(s.handoff,s,w)
             if not ok then window:rejectPursuit(w,tostring(why)) end

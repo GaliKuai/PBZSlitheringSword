@@ -1,4 +1,4 @@
-return function(Q,Pursuit)
+return function(Q,Pursuit,Cost)
     local rows,count={},0
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
     local function test(name,fn)local ok,err=pcall(fn);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err)or nil}end
@@ -43,7 +43,8 @@ return function(Q,Pursuit)
             if path=='/Script/SGameInputSystem.Default__SGameInputUtils'then return lib end
             if path=='/Script/Engine.Default__GameplayStatics'then return game end
             return object(path,{GetFunctionFlags=function()
-                return (path==EXEC_CHANNEL or path:find('AbilityInputUtils:',1,true)) and 0x400 or 0
+                return (path==EXEC_CHANNEL or path:find('AbilityInputUtils:',1,true)
+                    or path=='/Script/SGameAttributes.AttributeUtils:ModifyCharacterAttributeValue') and 0x400 or 0
             end})
         end
         local ui={removals=0,updates=0,remove=function(self)self.removals=self.removals+1 end,
@@ -303,6 +304,34 @@ return function(Q,Pursuit)
         f.press=true
         h[CLASS_EVENT].pre({},c.asc,input);eq(h[CAN].pre(a),false)
         eq(w.choices,1)
+    end)
+    test('接受追击按键当帧先开启半秒免暗源，覆盖原生普通武装抢先扣费',function()
+        local q,n,w,ui,c,f,h,input,a=setup();q:update(c)
+        local costHook
+        n.unwrap=function(o)if type(o)=='table' and o.get then return o:get()end;return o end
+        n.sameRef=function(ref,o)return n.resolve(ref)==o end
+        RegisterHook=function(_,pre)costHook=pre end
+        n.pursuitCost=Cost.new(n);n.pursuitCost:install()
+        local choose=w.choose
+        local delta={value=-1,get=function(self)return self.value end,set=function(self,v)self.value=v end}
+        function w:choose(context)
+            costHook(nil,c.pawn,{AttributeName='SpiritShadow'},0,delta)
+            eq(delta.value,0)
+            return choose(self,context)
+        end
+        f.press=true;h[EVENT].pre({},c.asc,input)
+        eq(n.pursuitCost.lease.startedAt,c.now)
+        eq(n.pursuitCost.lease.untilTime,c.now+.5);eq(w.choices,1)
+        c.now=c.now+.5001;delta.value=-1
+        costHook(nil,c.pawn,{AttributeName='SpiritShadow'},0,delta);eq(delta.value,-1)
+    end)
+    test('追击拒绝撤销半秒费用窗口，钩子未就绪时不领取选择',function()
+        local q,n,w,ui,c,f,h,input,a=setup();q:update(c)
+        n.pursuitCost=Cost.new(n)
+        function w:choose()return false end
+        f.press=true;h[EVENT].pre({},c.asc,input);eq(n.pursuitCost.lease,nil);eq(w.choices,0)
+        n.pursuitCost:install();q.down=false;q.visible=true;q.window=w.core.window
+        h[EVENT].pre({},c.asc,input);eq(n.pursuitCost.lease,nil)
     end)
     return rows,count
 end

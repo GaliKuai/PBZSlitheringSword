@@ -21,7 +21,7 @@ function M.new(write)
             or message:match('^QTE original input accepted')
         local showPursuit=pursuitEvent and pursuitEvents<24
         if showPursuit then pursuitEvents=pursuitEvents+1 end
-        if message:match(' loaded$') or message:match('^LT BLUE TRACE ') or message:match('^PURSUIT DEBIT ') or showPursuit or failure then
+        if message:match(' loaded$') or message:match('^LT BLUE TRACE ') or message:match('^PURSUIT DEBIT ') or message:match('^PURSUIT COST ') or showPursuit or failure then
             write('[PBZSlitheringSword] '..message..'\n')
         end
     end
