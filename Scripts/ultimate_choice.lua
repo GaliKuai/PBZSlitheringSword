@@ -4,8 +4,7 @@ local M={}
 local CLASS='/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/Attack/GA_Hun_SlitheringSword_C.GA_Hun_SlitheringSword_C_C'
 local SWITCH='/SGameCombatSystem/Weapon/Input/IA_ChangeWeapon.IA_ChangeWeapon'
 local SWORD='/PBZCombatAsset/ActorData/Players/Hun/Weapon/SlitheringSword/Weapon_Hun_SlitheringSword.Weapon_Hun_SlitheringSword'
-local CHANGE='/PBZCombatAsset/Prototypes/BPL_PBZCombatUtils.BPL_PBZCombatUtils_C:Change Weapon'
-local CHANGE_OWNER='/PBZCombatAsset/Prototypes/BPL_PBZCombatUtils.Default__BPL_PBZCombatUtils_C'
+local TRIGGER='/Script/SGameInputSystem.SGameInputComponent:ForceTrigger'
 M.class=CLASS
 function M.new(N,core,window,playCue)
     local s={traceCount=0}
@@ -30,7 +29,7 @@ function M.new(N,core,window,playCue)
         if not N.valid(lib)then return end
         local component=lib:GetSGameInputComponent(c.pawn)
         if not N.valid(component)then return end
-        return component:IsHolding(action)==true
+        return component:IsHolding(action)==true,component,action
     end
     function s:begin(c,a,timeline)
         if not c or not c.alive or c.scope~=core.scope or c.now<core.now or not N.softSword(c)
@@ -97,29 +96,28 @@ function M.new(N,core,window,playCue)
         if not component:GetSlotWeapon(tag,nextIndex,nextData)then return end
         local config=N.object(nextData.WeaponConfig)
         if not N.valid(config)or N.path(config)==SWORD then return end
-        -- Native Change Weapon pairs SetCurrentWeapon with SetArmed and
-        -- StartChangeWeaponCooldown. A bare index write leaves this press's
-        -- buffered native switch eligible to run again and cancel blue.
-        local change=N.find(CHANGE)
-        if not change then N.log('LT switch failed: native Change Weapon unavailable');return end
-        local changeOwner=N.find(CHANGE_OWNER)
-        if not N.valid(changeOwner)then N.log('LT switch failed: Change Weapon default object unavailable');return end
+        local trigger=N.find(TRIGGER)
+        local down,inputComponent,action=input(c)
+        if not trigger or not down or not N.valid(inputComponent)then
+            N.log('LT switch failed: native switch input unavailable');return
+        end
         trace(r,'switch requested '..current..'->'..nextIndex)
         if not s:interrupt(c,r.offer)then return end
         if component:GetCurrentWeaponIndex(tag,false)~=current then
             trace(r,'native switch already changed during cancellation');return
         end
-        -- UE4SS's callable UFunction consumes Context before the five reflected
-        -- parameters, including for static Blueprint library functions.
-        local ok,why=pcall(change,changeOwner,c.pawn,tag,nextIndex,true,c.pawn)
+        -- Re-enter the player's switch input so native ability selection owns
+        -- the entry attack, weapon transition and cooldown as one operation.
+        local ok,why=pcall(function()inputComponent:ForceTrigger(action)end)
         if not ok then
-            N.log('LT switch failed: native Change Weapon call: '..tostring(why))
+            N.log('LT switch failed: native switch input: '..tostring(why))
             return -- Preserve the ended LT choice for native/buffered switching.
         end
         local actual=component:GetCurrentWeaponIndex(tag,false)
         local cooldown=component:GetCurrentChangeWeaponCooldown(tag)
         trace(r,'switch returned current='..actual..' cooldown='..cooldown..' mode='..core.mode..' energy='..core.energy)
-        if actual~=nextIndex then N.log('LT switch failed: native Change Weapon did not select requested index')end
+        -- Native entry attacks may commit their weapon index later in the
+        -- timeline. The existing SetCurrentWeapon hooks confirm blue then.
     end
     function s:update(c)
         local r=self.active;if not r then return end

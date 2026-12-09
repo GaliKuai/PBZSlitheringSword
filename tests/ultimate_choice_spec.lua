@@ -12,7 +12,6 @@ return function(U,Core,W,B,cfg,Blue)
         local s,window,blue
         local hooks={}
         local logs={}
-        local helperOwner={valid=true,path='/PBZCombatAsset/Prototypes/BPL_PBZCombatUtils.Default__BPL_PBZCombatUtils_C'}
         local nextConfig={valid=true,path='OtherWeapon'}
         local swordConfig={valid=true,path='/PBZCombatAsset/ActorData/Players/Hun/Weapon/SlitheringSword/Weapon_Hun_SlitheringSword.Weapon_Hun_SlitheringSword'}
         local weapons={valid=true,index=0,cooldown=0,next=1,
@@ -33,6 +32,21 @@ return function(U,Core,W,B,cfg,Blue)
                 if offer then return window:commitBlueSwitch(c,state,offer,'OtherWeapon')end
                 return false
             end}
+        local inputComponent={valid=true,path='LocalInput',triggers=0,entryStarts=0}
+        function inputComponent:IsHolding()return inputDown end
+        function inputComponent:ForceTrigger(action)
+            eq(action.path,'/SGameCombatSystem/Weapon/Input/IA_ChangeWeapon.IA_ChangeWeapon')
+            eq(a.bIsActive,false)
+            eq(weapons.cooldown,0)
+            self.triggers=self.triggers+1
+            if weapons.triggerError then error('native input trigger failed')end
+            if weapons.refuse then return end
+            self.entryStarts=self.entryStarts+1
+            if weapons.deferSwitch then return end
+            weapons:SetCurrentWeapon({TagName='Weapon.Slot.Main'},1)
+            weapons.cooldown=.5;weapons.armed=true
+        end
+        weapons.inputComponent=inputComponent
         function c.pawn:GetComponentByClass()return weapons end
         local n={valid=function(o)return type(o)=='table'and o.valid==true end,
             path=function(o)return o.path end,object=function(o)return o end,ref=function(o)return o end,
@@ -40,25 +54,12 @@ return function(U,Core,W,B,cfg,Blue)
             resolve=function(o)return o and o.valid and o or nil end,sameRef=function(r,o)return r==o end,
             softSword=function()return weapons.index==0 end,log=function(line)logs[#logs+1]=line end,restore=function()end,
             find=function(path)
-                if path=='/PBZCombatAsset/Prototypes/BPL_PBZCombatUtils.BPL_PBZCombatUtils_C:Change Weapon'then
-                    if weapons.noHelper then return end
-                    -- UE4SS UFunction __call consumes the first argument as
-                    -- Context even for static functions. Match its arity check.
-                    return setmetatable({valid=true},{__call=function(_,context,...)
-                        local args=table.pack(...)
-                        assert(args.n==5,'UFunction expected 5 parameters, received '..args.n)
-                        eq(context,helperOwner)
-                        local avatar,tag,index,armed,world=table.unpack(args,1,5)
-                        eq(avatar,c.pawn);eq(world,c.pawn);eq(armed,true)
-                        if weapons.helperError then error('native helper execution failed')end
-                        weapons:SetCurrentWeapon(tag,index)
-                        if weapons.index==index then weapons.cooldown=.5;weapons.armed=armed end
-                    end})
+                if path=='/Script/SGameInputSystem.SGameInputComponent:ForceTrigger'then
+                    return not weapons.noTrigger and {valid=true}or nil
                 end
-                if path==helperOwner.path then return not weapons.noOwner and helperOwner or nil end
                 if path=='/Script/Engine.Default__GameplayStatics'then return {valid=true,IsGamePaused=function()return paused end}end
                 if path=='/Script/SGameInputSystem.Default__SGameInputUtils'then return {valid=true,GetSGameInputComponent=function()
-                    return {valid=true,IsHolding=function()return inputDown end}end}end
+                    return not weapons.noInput and inputComponent or nil end}end
                 return {valid=true,path=path,GetFunctionFlags=function()
                     if path:find(':K2_',1,true)or path:find(':Received_ActionBegin',1,true)then return 0 end
                     return 0x400
@@ -67,7 +68,9 @@ return function(U,Core,W,B,cfg,Blue)
         n.forceCancelAction=function()
             cancels=cancels+1
             if a.refuse then return false end
-            a.bIsActive=false;s:ended(c,a);return true
+            a.bIsActive=false;s:ended(c,a)
+            if weapons.switchOnCancel then weapons:SetCurrentWeapon({TagName='Weapon.Slot.Main'},1)end
+            return true
         end
         local red={ready=true,clear=function()end,activate=function(_,context,live,token,done)
             eq(a.bIsActive,false);done('started',true);return 'pending'end}
@@ -113,7 +116,9 @@ return function(U,Core,W,B,cfg,Blue)
         input(true);c.now=1.1;s:update(c)
         eq(a.bIsActive,false);eq(weapon.index,1);eq(state.mode,'blue_pending');eq(state.energy,300)
         eq(weapon.cooldown,.5);eq(weapon.armed,true)
+        eq(weapon.inputComponent.entryStarts,1);eq(weapon.inputComponent.triggers,1)
         s:update(c);eq(state.mode,'blue_pending');eq(weapon.index,1);local cancels=stats();eq(cancels,1)
+        eq(weapon.inputComponent.entryStarts,1)
     end)
     test('完整原生切刀开始冷却，阻止同一次缓冲输入立即切回并清空蓝色',function()
         local s,c,state,a,tl,w,weapon,input=setup();s:begin(c,a,tl)
@@ -123,18 +128,33 @@ return function(U,Core,W,B,cfg,Blue)
         if weapon.cooldown<=0 then weapon.index=0;state:switchWeapon('SlitheringSword')end
         eq(weapon.index,1);eq(state.mode,'blue_pending');eq(state.energy,300)
     end)
-    test('完整切刀入口未就绪时保留紫色和绝技，不先取消再执行半套切刀',function()
-        local s,c,state,a,tl,w,weapon,input,stats=setup();s:begin(c,a,tl);weapon.noHelper=true
+    test('原生切入技可先启动再提交切刀，提交前保持紫色选择，提交后才转蓝',function()
+        local s,c,state,a,tl,w,weapon,input,stats,blue=setup(true)
+        weapon.deferSwitch=true;s:begin(c,a,tl);input(true);c.now=1.1;s:update(c)
+        eq(weapon.inputComponent.entryStarts,1);eq(weapon.index,0)
+        eq(state.mode,'purple');eq(state.energy,300);eq(weapon.cooldown,0)
+        c.now=1.3;weapon:SetCurrentWeapon({TagName='Weapon.Slot.Main'},1)
+        eq(state.mode,'blue_pending');eq(blue:activeState(),state)
+        s:update(c);eq(weapon.inputComponent.triggers,1)
+    end)
+    test('取消LT时原生已完成切刀，不再重复发送切刀输入',function()
+        local s,c,state,a,tl,w,weapon,input,stats,blue=setup(true)
+        weapon.switchOnCancel=true
+        s:begin(c,a,tl);input(true);s:update(c)
+        eq(weapon.index,1);eq(state.mode,'blue_pending');eq(weapon.inputComponent.triggers,0)
+    end)
+    test('原生切刀输入入口未就绪时保留紫色和绝技',function()
+        local s,c,state,a,tl,w,weapon,input,stats=setup();s:begin(c,a,tl);weapon.noTrigger=true
         input(true);s:update(c);eq(a.bIsActive,true);eq(weapon.index,0);eq(state.energy,300)
         local cancels=stats();eq(cancels,0)
     end)
-    test('原生静态函数所属默认对象缺失时不取消LT、不丢选择或势能',function()
-        local s,c,state,a,tl,w,weapon,input,stats=setup();s:begin(c,a,tl);weapon.noOwner=true
+    test('本地输入组件失效时不取消LT、不丢选择或势能',function()
+        local s,c,state,a,tl,w,weapon,input,stats=setup();s:begin(c,a,tl);weapon.noInput=true
         input(true);s:update(c);eq(a.bIsActive,true);eq(weapon.index,0);eq(state.energy,300)
         eq(state:blueOffer()~=nil,true);local cancels=stats();eq(cancels,0)
     end)
     test('原生调用异常隔离于LT切刀，不冒泡清理转蓝窗口，原生稍后切刀仍能确认蓝色',function()
-        local s,c,state,a,tl,w,weapon,input,stats,blue=setup(true);s:begin(c,a,tl);weapon.helperError=true
+        local s,c,state,a,tl,w,weapon,input,stats,blue=setup(true);s:begin(c,a,tl);weapon.triggerError=true
         input(true);local ok=pcall(s.update,s,c);eq(ok,true)
         eq(a.bIsActive,false);eq(weapon.index,0);eq(state.energy,300);eq(w.armed,true)
         eq(state:blueOffer()~=nil,true)

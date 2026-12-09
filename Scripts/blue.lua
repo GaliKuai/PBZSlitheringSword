@@ -185,6 +185,7 @@ function M.new(N,window)
         binding.state.blueSwitchCasting=true
         binding.state.pending=binding.state.cfg.bluePendingSeconds
         N.log('BLUE switch attack started activation='..ability.ActivationCount..' move='..N.path(ability:GetClass()))
+        if binding.ultimateChoice then trace('entry attack started activation='..ability.ActivationCount..' move='..N.path(ability:GetClass()))end
     end
     local function switchAttackStarted(context)
         local binding=s.binding
