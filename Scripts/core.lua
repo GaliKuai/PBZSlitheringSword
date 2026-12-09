@@ -171,8 +171,11 @@ function M.new(config)
     local function pending(s)return s.mode=='red_pending'or s.mode=='blue_pending'end
     function s:canChargeGold()
         return self.goldRuntimeReady~=false and self.energy>=M.CAPACITY
-            and (self.mode=='red_dance' or self.mode=='blue_pending'
-                or self.mode=='red_pending' and self.now<self.redGoldUntil)
+            and (self.mode=='blue_pending'
+                -- 暂停红转金路线；恢复时取消下面两行注释。
+                -- or self.mode=='red_dance'
+                -- or self.mode=='red_pending' and self.now<self.redGoldUntil
+            )
     end
     function s:goldHeld()
         return self.goldInputHeld

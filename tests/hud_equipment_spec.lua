@@ -75,7 +75,7 @@ return function(E,V)
         s[2]=other;eq(E.read(n,c,state),false)
         s[2]=sword;state.generation=5;eq(E.read(n,c,state),false)
     end)
-    test('红色转金直接记录当前第三槽，离手后仍可显示并检测卸下',function()
+    test('金色直接记录当前第三槽，离手后仍可显示并检测卸下',function()
         local n,c,s,sword,other=setup()
         s.count=3;s.currentIndex=2;s[0]=other;s[2]=sword
         local state={mode='gold',energy=300,generation=1}
