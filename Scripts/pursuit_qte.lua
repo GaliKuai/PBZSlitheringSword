@@ -66,12 +66,61 @@ function M.new(N,window,UI,schedule)
         local hold=N.resolve(s.heldInput)
         return (press and component:IsHolding(press)==true) or (hold and component:IsHolding(hold)==true) or false
     end
+    local function inputStamp(c)
+        -- Read one known action. Its clock identifies a press, not its age.
+        local ok,stamp=pcall(function()
+            local action=N.resolve(s.input)
+            local playerInput=N.valid(c.pc) and c.pc.PlayerInput
+            if not N.valid(playerInput) or not action then return end
+            local instances=playerInput.ActionInstanceData
+            if not instances:Contains(action) then return end
+            return N.unwrap(instances:Find(action)).LastTriggeredWorldTime
+        end)
+        if ok and type(stamp)=='number' and stamp>0 and stamp<math.huge then return stamp end
+    end
+    function s:ownsInput(c,fromInput)
+        local claim=self.inputClaim
+        if not claim then return false end
+        local component=N.resolve(claim.component)
+        if not c or not c.alive or c.scope~=claim.scope or c.now<claim.lastTime
+            or not same(N.resolve(claim.pawn),c.pawn) or not N.valid(component) then
+            self.inputClaim=nil;return false
+        end
+        claim.lastTime=c.now
+        local ok,down=pcall(readPress,component)
+        if not ok then
+            self.inputClaim=nil
+            N.log('QTE consumed input read failed: '..tostring(down))
+            return false
+        end
+        if not down then
+            local stamp=inputStamp(c)
+            if fromInput and claim.released and stamp and claim.stamp and stamp~=claim.stamp then
+                self.inputClaim=nil;return false
+            end
+            if not claim.released and c.now>claim.receivedAt then
+                claim.stamp=stamp or claim.stamp
+                claim.released=true
+            end
+        elseif not claim.released then
+            claim.stamp=inputStamp(c) or claim.stamp
+        else
+            local stamp=inputStamp(c)
+            if not stamp or not claim.stamp or stamp~=claim.stamp then
+                self.inputClaim=nil;return false
+            end
+        end
+        return true
+    end
     local function receive(c,source)
         if s.down or not s.visible or not s.window or s:active(c)~=s.window then return false end
         s.down=true
         s.claimScope=c.scope
         local w=s.window
-        if not s:choose(c,source) then return false end
+        local previous=s.inputClaim
+        s.inputClaim={scope=c.scope,pawn=N.ref(c.pawn),component=s.inputComponent,
+            stamp=inputStamp(c),receivedAt=c.now,lastTime=c.now}
+        if not s:choose(c,source) then s.inputClaim=previous;return false end
         schedule(function()
             local ok,why=pcall(s.handoff,s,w)
             if not ok then window:rejectPursuit(w,tostring(why)) end
@@ -98,10 +147,11 @@ function M.new(N,window,UI,schedule)
         -- execution is on a separate inheritance chain.
         local function gateInput(context,actorInfo,selector)
             local ownsPrompt=s.visible or s.window and s.window.buffered
-            if not ownsPrompt and not s.queued and not N.pursuit.pending then return end
+            if not ownsPrompt and not s.queued and not N.pursuit.pending and not s.inputClaim then return end
             local c=N.context();if not c then return end
             if s.paused then return end
-            local owns=ownsPrompt and s:active(c)or(s.queued or N.pursuit.pending)and s.claimScope==c.scope
+            local consumed=s:ownsInput(c)
+            local owns=ownsPrompt and s:active(c)or(s.queued or N.pursuit.pending)and s.claimScope==c.scope or consumed
             if not owns then return end
             local a=N.object(context)
             if not N.valid(a)then return end
@@ -123,11 +173,13 @@ function M.new(N,window,UI,schedule)
         local gate=hook(CAN,gateInput,nil,false)
         hook(EXECUTION_CAN,function(context,actorInfo) return gateInput(context,actorInfo,true) end,nil,false)
         hook(EXECUTION_CHANNEL,function()end,function(context,_,rawChannel)
-            if not (s.window and s.window.buffered) then return end
+            local buffered=s.window and s.window.buffered
+            if not buffered and not s.inputClaim then return end
             local c=N.context()
             local component=N.object(context)
             if not c or s.paused or c.scope~=s.claimScope or not N.valid(component)
                 or not same(component:GetOwner(),c.pawn) then return end
+            if not buffered and not s:ownsInput(c) then return end
             local ok,channel=pcall(function()return N.text(N.unwrap(rawChannel))end)
             if ok and channel=='ShachiWeapon' then
                 if s.gatedChannel~=s.window then
@@ -139,14 +191,17 @@ function M.new(N,window,UI,schedule)
         end,true)
         for _,name in ipairs(INPUT_EVENTS) do
             hook(INPUT_UTILS..name,function(_,asc,input)
-                if not s.visible or s.down or N.path(N.object(input))~=INPUT then return end
+                if not s.visible and not s.inputClaim or N.path(N.object(input))~=INPUT then return end
                 local c=N.context()
-                if c and same(N.object(asc),c.asc)then receive(c,'native action '..name) end
+                if not c or not same(N.object(asc),c.asc) then return end
+                s:ownsInput(c,true)
+                if s.visible and not s.down then receive(c,'native action '..name) end
             end,function()end,true)
         end
         return gate
     end
     function s:update(c)
+        self:ownsInput(c)
         if not c or not c.alive or not window.armed then
             UI:remove();self.visible=false;self.window=nil;self.down=false;return
         end

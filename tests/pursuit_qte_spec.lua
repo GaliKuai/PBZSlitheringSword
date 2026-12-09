@@ -1,4 +1,4 @@
-return function(Q)
+return function(Q,Pursuit)
     local rows,count={},0
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
     local function test(name,fn)local ok,err=pcall(fn);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err)or nil}end
@@ -18,7 +18,11 @@ return function(Q)
         end
         local pawn=object('Player');local asc=object('ASC');local input=object(INPUT);local held=object(HOLD);local target=object('Enemy')
         local c={pawn=pawn,asc=asc,scope='world',now=1,alive=true}
-        local flags={down=false,paused=false,target=true,shown=true}
+        local flags={down=false,paused=false,target=true,shown=true,inputStamp=100}
+        c.pc=object('Controller',{PlayerInput=object('PlayerInput',{ActionInstanceData={
+            Contains=function(_,action)eq(action,input);return flags.inputStamp~=nil end,
+            Find=function(_,action)eq(action,input);return {LastTriggeredWorldTime=flags.inputStamp}end,
+        }})})
         local core={energy=200,window={target=target,untilTime=2}}
         local window={core=core,armed=true,scope=c.scope,choices=0}
         local n={context=function()return c end,pursuit={},log=function()end,
@@ -69,7 +73,7 @@ return function(Q)
         h[EVENT].pre({},c.asc,input);eq(w.choices,1);eq(w.core.energy,200);eq(q.visible,false)
         h[EVENT].pre({},c.asc,input);eq(w.choices,1)
         eq(h[CAN].pre(a),false)
-        n.pursuit.pending=nil;eq(h[CAN].pre(a),nil)
+        n.pursuit.pending=nil;eq(h[CAN].pre(a),false)
     end)
     test('武装资格检查当帧收到短按，先选追击且重复原生分发只处理一次',function()
         local q,n,w,ui,c,f,h,input,a,obj=setup();q:update(c)
@@ -103,7 +107,7 @@ return function(Q)
         eq(h[EXEC_CHANNEL].post(component,true,'Execution'),nil)
         f.press=false;q:update(c);eq(w.choices,0)
         f.scheduled();eq(w.choices,1)
-        eq(h[EXEC_CHANNEL].post(component,true,'ShachiWeapon'),nil)
+        eq(h[EXEC_CHANNEL].post(component,true,'ShachiWeapon'),false)
         q:update(c);eq(w.choices,1)
     end)
     test('已按住追击键不自动选，必须松开后重新点按',function()
@@ -181,6 +185,124 @@ return function(Q)
         h[EVENT].pre({},c.asc,input);eq(offer.buffered,true)
         f.scheduled();eq(offer.buffered,nil)
         eq(w.rejected,'counter did not hand off the pursuit');eq(w.choices,0)
+    end)
+    test('点按追击松手后，正常或取消结束仍拦旧输入，下一次真按立即恢复',function()
+        for _,cancelled in ipairs({false,true})do
+            local q,n,w,ui,c,f,h,input,a,obj=setup()
+            n.release=function()end
+            n.sameRef=function(ref,object)return n.resolve(ref)==object end
+            n.completed=function()return true end
+            n.pursuit=Pursuit.new(n)
+            local ec=obj('ExecutionComponent',{GetOwner=function()return c.pawn end})
+            local selector=obj('Selector',{GetClass=function()return obj(SHACHI_SELECTOR)end})
+            q:update(c);f.press=true
+            eq(h[CAN].pre(a,{AvatarActor=c.pawn}),false);eq(w.choices,1)
+            f.press=false;c.now=1.1;q:update(c)
+            local pending=n.pursuit.pending
+            pending.scope=c.scope;pending.started=true;pending.ability=n.ref(a);pending.activation=7
+            local completed
+            pending.done=function(result)completed=result end
+            eq(n.pursuit:ended(c,a,{activation=7},cancelled),true)
+            eq(completed,not cancelled);eq(n.pursuit.pending,nil)
+            w.armed=false;w.core=nil
+            c.now=4;q:update(c)
+            for _=1,5 do
+                eq(h[CAN].pre(a,{AvatarActor=c.pawn}),false)
+                eq(h[EXEC_CAN].pre(selector,{AvatarActor=c.pawn}),false)
+                eq(h[EXEC_CHANNEL].post(ec,true,'ShachiWeapon'),false)
+            end
+            eq(h[EXEC_CHANNEL].post(ec,true,'Execution'),nil)
+            eq(h[CAN].pre(a,{AvatarActor=obj('Foreign')}),nil)
+            eq(w.choices,1)
+            f.press=true;f.inputStamp=101
+            eq(h[CAN].pre(a,{AvatarActor=c.pawn}),nil)
+            eq(h[EXEC_CAN].pre(selector,{AvatarActor=c.pawn}),nil)
+            eq(h[EXEC_CHANNEL].post(ec,true,'ShachiWeapon'),nil)
+            eq(w.choices,1)
+        end
+    end)
+    test('持续按住原追击键不解锁，松开后新按压恢复原生武装',function()
+        local q,n,w,ui,c,f,h,input,a=setup();q:update(c)
+        f.press=true;h[EVENT].pre({},c.asc,input)
+        n.pursuit.pending=nil
+        for i=1,8 do
+            c.now=1+i*.1;f.inputStamp=100+i
+            q:update(c);eq(h[CAN].pre(a),false)
+        end
+        f.press=false;c.now=2;q:update(c);eq(h[CAN].pre(a),false)
+        f.press=true;eq(h[CAN].pre(a),false)
+        f.press=true;f.inputStamp=110;eq(h[CAN].pre(a),nil)
+    end)
+    test('同一输入时间戳的缓冲重复分发不视作新按压',function()
+        local q,n,w,ui,c,f,h,input,a=setup();q:update(c)
+        f.press=true;h[EVENT].pre({},c.asc,input)
+        f.press=false;c.now=1.1;q:update(c);n.pursuit.pending=nil
+        f.press=true;h[CLASS_EVENT].pre({},c.asc,input)
+        eq(h[CAN].pre(a),false);eq(w.choices,1)
+        f.inputStamp=101;h[CLASS_EVENT].pre({},c.asc,input)
+        eq(h[CAN].pre(a),nil);eq(w.choices,1)
+    end)
+    test('新的点按即使在追击未结束时完成，原生结束后保留该次主动输入',function()
+        local q,n,w,ui,c,f,h,input,a=setup();q:update(c)
+        f.press=true;h[EVENT].pre({},c.asc,input)
+        f.press=false;c.now=1.1;q:update(c)
+        f.press=true;f.inputStamp=101;h[CLASS_EVENT].pre({},c.asc,input)
+        eq(h[CAN].pre(a),false)
+        f.press=false;c.now=1.2;q:update(c);n.pursuit.pending=nil
+        eq(h[CAN].pre(a),nil);eq(w.choices,1)
+    end)
+    test('死亡、换图、倒退时钟与失效组件清理旧输入归属',function()
+        for _,reason in ipairs({'dead','scope','clock','component'})do
+            local q,n,w,ui,c,f,h,input,a=setup();q:update(c)
+            f.press=true;h[EVENT].pre({},c.asc,input);n.pursuit.pending=nil
+            if reason=='dead'then c.alive=false
+            elseif reason=='scope'then c.scope='other';w.scope='other'
+            elseif reason=='clock'then c.now=.5
+            else n.resolve=function()return nil end end
+            q:update(c);eq(h[CAN].pre(a),nil)
+        end
+    end)
+    test('没有ActionInstanceData时仍按松开和重新按下恢复资格',function()
+        local q,n,w,ui,c,f,h,input,a=setup();c.pc=nil;q:update(c)
+        f.press=true;h[EVENT].pre({},c.asc,input)
+        f.press=false;c.now=1.1;q:update(c);n.pursuit.pending=nil
+        eq(h[CAN].pre(a),false)
+        f.press=true;eq(h[CAN].pre(a),nil)
+    end)
+    test('追击选择拒绝不保留输入归属，普通武装技可以继续处理',function()
+        local q,n,w,ui,c,f,h,input,a=setup();q:update(c)
+        function w:choose()return false end
+        f.press=true;h[EVENT].pre({},c.asc,input)
+        eq(q.inputClaim,nil);eq(n.pursuit.pending,nil)
+        w.core.window=nil;q:update(c)
+        eq(h[CAN].pre(a),nil)
+    end)
+    test('新按键可再次选择新追击窗口，新的归属不复用上一条输入',function()
+        local q,n,w,ui,c,f,h,input,a=setup();q:update(c)
+        f.press=true;h[EVENT].pre({},c.asc,input)
+        f.press=false;c.now=1.1;q:update(c);n.pursuit.pending=nil
+        w.core.selection=nil;w.core.window={target=w.core.window.target,untilTime=3}
+        q:update(c);f.press=true;f.inputStamp=101
+        h[CLASS_EVENT].pre({},c.asc,input)
+        eq(w.choices,2);eq(q.inputClaim.stamp,101)
+        n.pursuit.pending=nil
+        eq(h[CAN].pre(a),false)
+    end)
+    test('第二次短按已经松手才进入原生分发，仍凭新的输入时间戳放行',function()
+        local q,n,w,ui,c,f,h,input,a=setup();q:update(c)
+        f.press=true;h[EVENT].pre({},c.asc,input)
+        f.press=false;c.now=1.1;q:update(c);n.pursuit.pending=nil
+        h[CLASS_EVENT].pre({},c.asc,input);eq(h[CAN].pre(a),false)
+        f.inputStamp=101
+        h[CLASS_EVENT].pre({},c.asc,input);eq(h[CAN].pre(a),nil)
+        eq(w.choices,1)
+    end)
+    test('同帧的原追击输入未确认松手前，重复分发继续被拦',function()
+        local q,n,w,ui,c,f,h,input,a=setup();q:update(c)
+        h[EVENT].pre({},c.asc,input);n.pursuit.pending=nil
+        f.press=true
+        h[CLASS_EVENT].pre({},c.asc,input);eq(h[CAN].pre(a),false)
+        eq(w.choices,1)
     end)
     return rows,count
 end
