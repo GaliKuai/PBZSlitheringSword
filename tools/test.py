@@ -55,6 +55,8 @@ rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in tu
 pose,pose_count=module('tests/dodge_pose_spec.lua')(module('Scripts/dodge_pose.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in pose.values());count+=pose_count
 syntax=[]
+resource,resource_count=module('tests/pursuit_resource_trace_spec.lua')(module('Scripts/pursuit_resource_trace.lua'))
+rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in resource.values());count+=resource_count
 entry,entry_count=module('tests/production_entry_spec.lua')((ROOT/'Scripts/main.lua').read_text('utf-8'),module('Scripts/logging.lua'),module('Scripts/ui_recovery.lua'))
 rows.extend(dict(name=r['name'],passed=r['passed'],error=r['error']) for r in entry.values());count+=entry_count
 logging,logging_count=module('tests/logging_spec.lua')(module('Scripts/logging.lua'))

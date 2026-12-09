@@ -315,7 +315,11 @@ function M.new(cfg,PursuitModule)
         end
         return true
     end
-    function N.ended(c,r)
+    function N.ended(c,r,cancelled)
+        if N.resourceTrace then
+            local ok,why=pcall(N.resourceTrace.ended,N.resourceTrace,c,r,cancelled)
+            if not ok then N.log('PURSUIT DEBIT end read failed: '..tostring(why))end
+        end
         r.nativeEndedAt=c.now
         rememberEnded(r)
     end
@@ -385,7 +389,13 @@ function M.new(cfg,PursuitModule)
         local timelinePath='/Script/LegoAbility.LegoAbility:PlayTimeline'
         if not N.hooks[timelinePath]and N.find(timelinePath)then
             assert((N.find(timelinePath):GetFunctionFlags()&0x400)~=0,'PlayTimeline native ABI changed')
-            local pre=function(context)abilityEvent('timeline',context)end
+            local pre=function(context)
+                if N.resourceTrace then
+                    local ok,why=pcall(N.resourceTrace.timeline,N.resourceTrace,context)
+                    if not ok then N.log('PURSUIT DEBIT timeline read failed: '..tostring(why))end
+                end
+                abilityEvent('timeline',context)
+            end
             local post=function()end
             N.callbacks[#N.callbacks+1]=pre;N.callbacks[#N.callbacks+1]=post
             RegisterHook(timelinePath,pre,post);N.hooks[timelinePath]=true

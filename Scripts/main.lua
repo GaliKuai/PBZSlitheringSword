@@ -1,11 +1,17 @@
--- 0.2.120
-local VERSION='0.2.120'
+-- 0.2.121-resource-trace
+local VERSION='0.2.121-resource-trace'
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local Config=dofile(dir..'config.lua')
 local cfg=Config.load(dir..'../config.json')
 Config.loadMenu(cfg,dir..'../../../../../../ProjectPBZ/Content/Paks/~mods/PBZSlitheringSword.txt')
 local Native=dofile(dir..'pursuit_native.lua').new(cfg)
 Native.log=dofile(dir..'logging.lua').new(print)
+local resourceTrace=dofile(dir..'pursuit_resource_trace.lua').new(Native)
+Native.resourceTrace=resourceTrace
+Native.tracePursuitInput=function(c,event,detail)
+    local ok,why=pcall(resourceTrace.input,resourceTrace,c,event,detail)
+    if not ok then Native.log('PURSUIT DEBIT input read failed: '..tostring(why))end
+end
 local playCue=dofile(dir..'momentum_audio.lua').new(dir..'../Audio/MomentumAudio.dll',Native.log)
 local palette=dofile(dir..'ui_colors.lua').new()
 local Core=dofile(dir..'core.lua');local core=Core.new(cfg)
@@ -74,6 +80,8 @@ LoopInGameThreadWithDelay(50,function()
         if window.armed then window:update(c)end
         red:update(c,window)
         Native.update(c)
+        local traceOK,traceWhy=pcall(resourceTrace.update,resourceTrace,c)
+        if not traceOK then Native.log('PURSUIT DEBIT update failed: '..tostring(traceWhy))end
     end)
     if not ok then Native.log('WINDOW update failed: '..tostring(err));window:clear('update failed',c)end
     local blueOK,blueWhy=pcall(function()blue:update(c)end)
@@ -127,6 +135,13 @@ LoopInGameThreadWithDelay(1000,function()
             scope=c.scope;attempts=0
         end
         Native.update(c)
+        if not resourceTrace.ready then
+            local traceOK,traceWhy=pcall(resourceTrace.install,resourceTrace)
+            if not traceOK and traceWhy~=resourceTrace.installError then
+                resourceTrace.installError=traceWhy
+                Native.log('PURSUIT DEBIT hook install failed: '..tostring(traceWhy))
+            end
+        end
         if not nativeStanceDodge.ready then
             nativeStanceDodge:install()
         end

@@ -25,5 +25,7 @@ return function(M)
     eq(#output,before+24)
     log('completion audit failed: native SpiritShadow decreased; no energy fee settled')
     eq(#output,before+25)
+    log('PURSUIT DEBIT modify_post before=6 after=5 op=0 value=-1')
+    eq(#output,before+26)
     return {{name='生产日志隐藏逐事件调试且保留启动和真实错误',passed=true}},count
 end

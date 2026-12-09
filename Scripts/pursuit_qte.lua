@@ -84,6 +84,7 @@ function M.new(N,window,UI,schedule)
         local component=N.resolve(claim.component)
         if not c or not c.alive or c.scope~=claim.scope or c.now<claim.lastTime
             or not same(N.resolve(claim.pawn),c.pawn) or not N.valid(component) then
+            if c and N.tracePursuitInput then N.tracePursuitInput(c,'claim_clear','lifecycle')end
             self.inputClaim=nil;return false
         end
         claim.lastTime=c.now
@@ -96,17 +97,20 @@ function M.new(N,window,UI,schedule)
         if not down then
             local stamp=inputStamp(c)
             if fromInput and claim.released and stamp and claim.stamp and stamp~=claim.stamp then
+                if N.tracePursuitInput then N.tracePursuitInput(c,'claim_clear','new_dispatch old='..tostring(claim.stamp)..' new='..tostring(stamp))end
                 self.inputClaim=nil;return false
             end
             if not claim.released and c.now>claim.receivedAt then
                 claim.stamp=stamp or claim.stamp
                 claim.released=true
+                if N.tracePursuitInput then N.tracePursuitInput(c,'release','stamp='..tostring(claim.stamp))end
             end
         elseif not claim.released then
             claim.stamp=inputStamp(c) or claim.stamp
         else
             local stamp=inputStamp(c)
             if not stamp or not claim.stamp or stamp~=claim.stamp then
+                if N.tracePursuitInput then N.tracePursuitInput(c,'claim_clear','new_press old='..tostring(claim.stamp)..' new='..tostring(stamp))end
                 self.inputClaim=nil;return false
             end
         end
@@ -120,6 +124,7 @@ function M.new(N,window,UI,schedule)
         local previous=s.inputClaim
         s.inputClaim={scope=c.scope,pawn=N.ref(c.pawn),component=s.inputComponent,
             stamp=inputStamp(c),receivedAt=c.now,lastTime=c.now}
+        if N.tracePursuitInput then N.tracePursuitInput(c,'accepted','source='..source..' stamp='..tostring(s.inputClaim.stamp))end
         if not s:choose(c,source) then s.inputClaim=previous;return false end
         schedule(function()
             local ok,why=pcall(s.handoff,s,w)
@@ -167,6 +172,7 @@ function M.new(N,window,UI,schedule)
             if s.gatedWindow~=s.window then
                 s.gatedWindow=s.window
                 N.log('QTE rejected native Shadow Arm eligibility for the local pursuit')
+                if N.tracePursuitInput then N.tracePursuitInput(c,'gate','selector='..tostring(selector==true)..' consumed='..tostring(consumed))end
             end
             return false
         end

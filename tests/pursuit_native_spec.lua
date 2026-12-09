@@ -470,5 +470,22 @@ return function(Native,P,cfg)
             eq(#calls,0);eq(cancelled,0);eq(type(reason),'string')
         end
     end)
+    test('取消追击也观察暗源，诊断异常不会阻止原生确认或结束结算',function()
+        local n,c,t,w,d,calls,ec,h,make,param=setup();local edge=n.profile(c)
+        local events,observed={},{}
+        n.resourceTrace={timeline=function()error('fixture diagnostic exception')end,
+            ended=function(_,context,r,cancelled)
+                observed={value=context.pawn.AttributeSetBase.SpiritShadow.CurrentValue,cancelled=cancelled}
+                error('fixture end diagnostic exception')
+            end}
+        eq(n.activate(c,{kind='pursuit',target=n.ref(t)},edge,function(value)events[#events+1]=value end),'pending')
+        local a=make()
+        h['/Script/LegoAbility.LegoAbility:PlayTimeline'](param(a))
+        eq(events[1],'started')
+        c.pawn.AttributeSetBase.SpiritShadow.CurrentValue=7
+        h['/MagCombatAbilities/Abilities/BP_ActionAbilityBase.BP_ActionAbilityBase_C:K2_OnEndAbility'](param(a),param(true))
+        eq(events[2],false);eq(n.pursuit.pending,nil)
+        eq(observed.value,7);eq(observed.cancelled,true)
+    end)
     return results,count
 end
