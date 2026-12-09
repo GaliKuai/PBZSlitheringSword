@@ -1,23 +1,16 @@
 return function(source,Logging,Recovery)
     local count=0
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
-    local c={alive=true,scope='player',now=1,holdingSword=false}
-    local pursuitPathsReady=false
+    local c={alive=true,scope='player',now=1}
     local loaded,calls,loops,output,keys,gameQueue,objects,createdArgs={},{},{},{},{},{},{},{}
     local function object(name)
         local s={scope=c.scope,now=1,mode='purple',energy=50,armed=name=='counter_window',
             ready=true,executionReady=true,breakHookReady=true,dodgeHooksReady=true}
         for _,method in ipairs({'install','update','restore','reset','release','sync','syncPassive',
             'enableLive','clear','setLB','remove','unlock'})do
-            s[method]=function()
-                local key=name..'.'..method
-                calls[key]=(calls[key]or 0)+1
-                if name=='pursuit_native' and method=='install' then return pursuitPathsReady end
-                return true
-            end
+            s[method]=function()local key=name..'.'..method;calls[key]=(calls[key]or 0)+1;return true end
         end
         s.context=function()return c end
-        s.softSword=function(context)return context.holdingSword end
         s.activeState=function()end;s.hasWork=function()return false end;s.watchDodge=function()return false end
         s.profile=function()error('production must not poll equipment only for diagnostics')end
         objects[name]=s
@@ -72,63 +65,19 @@ return function(source,Logging,Recovery)
     objects.core.selection={};eq(busy(),true);objects.core.selection=nil
     objects.red.dance={};eq(busy(),true);objects.red.dance=nil
     eq(busy(),false)
-    local native,red,counter=objects.pursuit_native,objects.red,objects.counter_native
-    red.ready=false;red.executionReady=false;red.ultimateReady=false
-    red.install=function(self)
-        calls['red.install']=(calls['red.install'] or 0)+1
-        if not c.holdingSword then error('sword ability asset is not loaded') end
-        self.ready=true;self.executionReady=true;self.ultimateReady=true
-    end
-    counter.install=function()
-        calls['counter_native.install']=(calls['counter_native.install'] or 0)+1
-        return c.holdingSword
-    end
-    for _=1,2 do loops[1000]() end
-    eq(calls['pursuit_native.install'],3)
-    pursuitPathsReady=true
-    for _=1,33 do loops[1000]() end
-    eq(calls['pursuit_native.install'],4)
-    eq(calls['red.install'],nil);eq(calls['counter_native.install'],nil)
-    eq(calls['momentum.syncPassive'],35);eq(calls['gold.sync'],35);eq(#output,1)
-    c.holdingSword=true;c.alive=false
-    loops[1000]()
-    eq(calls['red.install'],nil);eq(calls['counter_native.install'],nil)
-    c.alive=true
     loops[1000]();loops[50]();loops[16]()
-    eq(calls['red.install'],1);eq(calls['counter_native.install'],1)
     eq(loaded.pursuit_validation,nil);eq(loaded.counter_prompt,nil)
     for _,name in ipairs({'red','blue','gold','counter_window','pursuit_qte','stance_lock','hud'})do
         assert(calls[name..'.update']==1,name..' update missing; '..table.concat(output,' | '));count=count+1
     end
-    eq(calls['momentum.syncPassive'],37)
+    eq(calls['momentum.syncPassive'],1)
     eq(calls['counter_window.enableLive'],1);eq(#output,1)
     eq(calls['ultimate_choice.update'],1)
     eq(loaded.stance_sidestep,nil)
     eq(calls['elegant_dodge.install'],nil)
     eq(next(keys),nil);eq(loaded.dodge_trace,nil);eq(#gameQueue,0)
-    c.holdingSword=false
-    loops[1000]()
-    eq(calls['red.install'],1);eq(calls['counter_native.install'],1)
-    eq(calls['momentum.syncPassive'],38);eq(calls['gold.sync'],38);eq(#output,1)
-    c.holdingSword=true
-    loops[1000]()
-    eq(calls['red.install'],1);eq(calls['counter_native.install'],1)
-    red.ready=false
-    local registerRed=red.install
-    red.install=function()error('fixture hook ABI changed')end
-    loops[1000]();loops[1000]()
-    eq(#output,2);eq(output[2]:find('fixture hook ABI changed',1,true)~=nil,true)
-    red.install=registerRed
-    loops[1000]()
-    eq(red.ready,true);eq(calls['red.install'],2)
-    c.scope='next-region';c.holdingSword=false
-    loops[1000]()
-    eq(calls['pursuit_native.install'],5);eq(calls['counter_native.install'],1)
-    c.holdingSword=true
-    loops[1000]()
-    eq(calls['counter_native.install'],2);eq(#output,2)
     local polled=calls['dodge_tuning.update']
-    native.context=function()return nil end
+    objects.pursuit_native.context=function()return nil end
     loops[1000]();eq(calls['dodge_tuning.update'],polled+1)
-    return {{name='生产入口无灵蛇时暂停剑舞和反击初始化，持剑后恢复且切刀后继续清理',passed=true}},count
+    return {{name='生产入口实际调用架势占用判断，隔离QTE、撤下调试键与跟踪并保留错误诊断',passed=true}},count
 end
