@@ -3,15 +3,32 @@
 local M={}
 local EXECUTION_CLASS='/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C'
 local ROOT=EXECUTION_CLASS..':'
+local CLOSE='Execution.Type.Combat.ShachiWeapon.'
+local REMOTE='Execution.Type.CombatFar.ShachiWeapon.'
+local function weaponConfig(folder,name)
+    name=name or 'Weapon_'..folder
+    return '/PBZCombatAsset/ActorData/Players/Hun/ShaqiWeapon/'..folder..'/'..name..'.'..name
+end
+-- Exact rows from the shipped configs with multiple execution entries.
+local PURSUIT_ROWS={
+    [weaponConfig('XueDiZi')]={index=2,tag=REMOTE..'XueDiZi..ShaChi'},
+    [weaponConfig('YouLongCha')]={index=2,tag=REMOTE..'YouLongCha.ShaChi'},
+    [weaponConfig('TigerCannon')]={index=1,tag=CLOSE..'TigerCannon.Execution'},
+}
+local FLYING_KNIFE_REMOTE={
+    [weaponConfig('MiaoShouFeiDao')]=REMOTE..'MiaoShouFeiDao',
+    [weaponConfig('MiaoShouFeiDao','Weapon_MiaoShouFeiDao_Evlotion')]=REMOTE..'MiaoShouFeiDao.Remote',
+}
+local UNDERWATER_INTERACTION=weaponConfig('YouLongCha','Weapon_YouLongCha_Interact')
 local THUNDER_CLASS='/PBZCombatAsset/ActorData/Players/Hun/Abilities/ShachiAbility/ThunderSpear/GA_ThunderSpear_Execution.GA_ThunderSpear_Execution_C'
-local THUNDER_CONFIG='/PBZCombatAsset/ActorData/Players/Hun/ShaqiWeapon/ThunderSpear/Weapon_ThunderSpear.Weapon_ThunderSpear'
+local THUNDER_CONFIG=weaponConfig('ThunderSpear')
 -- Current native ExecutionTimeline row 9 begins this montage at 1.2160954.
 -- Live trace confirmed a zero-offset request idles without a montage until
 -- that row. Keep the native timeline and all animation-local times intact.
 local THUNDER_START=1.2160954
 function M.new(cfg,PursuitModule)
     local dir=debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])')
-    local N={callbacks={},hooks={},profiles={},diagnostics={},equipmentEvents={}}
+    local N={callbacks={},hooks={},diagnostics={},equipmentEvents={}}
     function N.unwrap(x)
         local ok,t=pcall(function()return x:type()end)
         if ok and(t=='RemoteUnrealParam'or t=='LocalUnrealParam')then return x:get()end
@@ -82,34 +99,49 @@ function M.new(cfg,PursuitModule)
             config=N.unwrap(data.WeaponConfig)
         end
         if not N.valid(config)then return end
-        -- SDK renders both FName and FString as string. Query by the already
-        -- authenticated numeric slot instead of guessing the WeaponID ABI.
-        local info=back:GetShaqiWeaponTableDataByIndex(index)
-        N.diagnostics.slot={index=index,id=id,config=N.path(config),kind=info.ShaChiWeaponType}
-        if type(info.ShaChiWeaponType)~='number'or info.ShaChiWeaponType<0 or info.ShaChiWeaponType>4 then return end
-        return {config=config,index=index,id=id,kind=info.ShaChiWeaponType}
+        N.diagnostics.slot={index=index,id=id,config=N.path(config)}
+        return {config=config,index=index,id=id}
     end
-    local function profileFor(c,slot)
+    local function profileFor(c,slot,target)
         if not slot then return nil,false,'weapon getter unresolved'end
-        if slot.empty or slot.kind~=2 then return nil,true end
-        local config=slot.config;local key=c.scope..'/'..config:GetAddress()
-        local cached=N.profiles[key]
-        if cached and cached.slot==slot.index and cached.id==slot.id and cached.kind==slot.kind and N.resolve(cached.source)then return cached,true end
-        local success,edge=pcall(function()
-            assert(#config.ExecutionAnims>=1,'weapon has no native execution entry')
-            -- Exact first entry only, checked against its native channel/type.
-            -- No search or fallback traversal of the weapon's entries.
-            local row=N.unwrap(config.ExecutionAnims[1]);local channel=N.text(row.Channel)
-            local kindTag=N.text(row.ExecutionType.TagName)
-            assert(channel=='ShachiWeapon'and kindTag:find('.ShachiWeapon.',1,true),'first entry is not a weapon pursuit')
-            assert(N.valid(row.ExecutionAbility),'pursuit execution class unavailable')
-            return {scope=c.scope,source=N.ref(config),slot=slot.index,id=slot.id,type=kindTag,
-                execution=N.ref(row.ExecutionAbility),executed=N.ref(row.ExecutedAbility),kind=slot.kind}
-        end)
-        if not success then return nil,false,tostring(edge)end
-        N.profiles[key]=edge;return edge,true
+        if slot.empty then return nil,true end
+        local config=slot.config
+        local path=N.path(config)
+        if path==UNDERWATER_INTERACTION then return nil,true end
+        local fixed=PURSUIT_ROWS[path]
+        local knifeRemote=FLYING_KNIFE_REMOTE[path]
+        local rows=config.ExecutionAnims
+        local count=#rows
+        local index,expected=1,nil
+        if fixed or knifeRemote then
+            if count~=2 then return nil,false,'native pursuit row layout changed'end
+            if fixed then
+                index,expected=fixed.index,fixed.tag
+            else
+                expected=knifeRemote
+                if N.valid(target)then
+                    local asc=lib('GameplayAbilities.Default__AbilitySystemBlueprintLibrary'):GetAbilitySystemComponent(target)
+                    if N.valid(asc)and asc:GetGameplayTagCount(tag('CharacterType.Category.Master'))>0 then
+                        index,expected=2,CLOSE..'MiaoShouFeiDao'
+                    end
+                end
+            end
+        elseif count==0 then return nil,true
+        elseif count~=1 then return nil,false,'unrecognized native execution row layout' end
+
+        local row=N.unwrap(rows[index])
+        local channel=N.text(row.Channel)
+        local kindTag=N.text(row.ExecutionType.TagName)
+        if expected and (channel~='ShachiWeapon'or kindTag~=expected)then return nil,false,'native pursuit row changed'end
+        if channel~='ShachiWeapon'or (kindTag:sub(1,#CLOSE)~=CLOSE and kindTag:sub(1,#REMOTE)~=REMOTE)then return nil,true end
+        local execution=N.unwrap(row.ExecutionAbility)
+        if not N.valid(execution)then return nil,false,'pursuit execution class unavailable'end
+        local base=assert(N.find(EXECUTION_CLASS),'pursuit execution base unavailable')
+        if not execution:IsChildOf(base)then return nil,expected==nil,'execution class is outside pursuit base'end
+        return {scope=c.scope,source=N.ref(config),slot=slot.index,id=slot.id,type=kindTag,
+            execution=N.ref(execution),executed=N.ref(N.unwrap(row.ExecutedAbility))},true
     end
-    function N.profile(c)
+    function N.profile(c,target)
         local ok,edge,known,reason=pcall(function()
             local weapons,back=equipment(c);if not weapons then return nil,false,'equipment component unavailable'end
             local count=#back.ShaqiWeapons
@@ -126,13 +158,13 @@ function M.new(cfg,PursuitModule)
                 if first and first.empty and (count==1 or second and second.empty) then return nil,true end
                 return nil,false,'current weapon index unresolved'
             end
-            local first,resolved,why=profileFor(c,readSlot(c,weapons,back,index))
+            local first,resolved,why=profileFor(c,readSlot(c,weapons,back,index),target)
             if first or not resolved or count==1 then return first,resolved,why end
             -- Named native indices, at most two fixed slots; no slot/ability
             -- enumeration and no scan fallback.
             local nextIndex=weapons:GetNextWeaponIndex(tag('Weapon.Slot.Shachi'))
             if nextIndex==index then return nil,false,'next weapon index unresolved'end
-            return profileFor(c,readSlot(c,weapons,back,nextIndex))
+            return profileFor(c,readSlot(c,weapons,back,nextIndex),target)
         end)
         if not ok then return nil,false,tostring(edge)end
         return edge,known,reason
@@ -141,7 +173,7 @@ function M.new(cfg,PursuitModule)
         local ok,value=pcall(function()
             local weapons,back=equipment(c);if not weapons then return false end
             local slot=readSlot(c,weapons,back,edge.slot)
-            return slot and edge.scope==c.scope and slot.kind==2 and slot.id==edge.id and N.sameRef(edge.source,slot.config)or false
+            return slot and edge.scope==c.scope and slot.id==edge.id and N.sameRef(edge.source,slot.config)or false
         end)
         return ok and value==true
     end
@@ -364,7 +396,6 @@ function M.new(cfg,PursuitModule)
                         if index~=0 and index~=1 then return end
                         local config=N.unwrap(configArg)
                         N.equipmentEvents[index]={scope=c.scope,component=N.ref(component),config=N.ref(config)}
-                        N.profiles={}
                     end)
                     if not ok then N.log('equipment event failure: '..tostring(err))end
                 end
@@ -416,7 +447,7 @@ function M.new(cfg,PursuitModule)
         if N.completedPair and (not c or not c.alive or c.scope~=N.completedPair.scope or c.now<N.completedPair.endedAt)then N.completedPair=nil end
         pursuit:update(c)
     end
-    function N.restore(c)pursuit:cancel(c,'restore');N.profiles={};N.completedPair=nil end
+    function N.restore(c)pursuit:cancel(c,'restore');N.completedPair=nil end
     N.pursuit=pursuit;return N
 end
 return M

@@ -13,7 +13,9 @@ return function(Native,P,cfg)
         local target=obj('Target',{AttributeSetBase={Health={CurrentValue=100}}});local decoy=obj('Decoy')
         player.GetWorld=function()return world end;target.GetWorld=player.GetWorld;player.GetDistanceTo=function()return 100 end
         local asc=obj('ASC',{GetGameplayTagCount=function()return 0 end})
+        local pursuitBase=obj('/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C')
         local klass=obj('GA_TieKuangQuanTao_Execution_02_C')
+        klass.IsChildOf=function(_,parent)return parent==pursuitBase end
         local weapon=obj('Weapon_TieKuangQuanTao',{ExecutionAnims={{Channel=FName('ShachiWeapon'),ExecutionType={TagName=FName('Execution.Type.Combat.ShachiWeapon.TieKuangQuanTao')},ExecutionAbility=klass}}})
         local weaponData={ShaChiWeaponType=2};local back=obj('Backpack',{CurrentShaqiWeaponIndex=0,ShaqiWeapons={'TieKuangQuanTao'},
             GetShaqiWeaponTableData=function()error('do not guess FName ABI from TypeScript string')end,
@@ -29,6 +31,7 @@ return function(Native,P,cfg)
         local pc=obj('PC',{Pawn=player});local gi=obj('GI',{LocalPlayers={{PlayerController=pc}}})
         package.loaded.UEHelpers={GetGameInstance=function()return gi end}
         local libs={
+            ['/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C']=pursuitBase,
             ['/Script/GameplayAbilities.Default__AbilitySystemBlueprintLibrary']=obj('Gas',{GetAbilitySystemComponent=function()return asc end}),
             ['/Script/Engine.Default__GameplayStatics']=obj('Statics',{GetTimeSeconds=function()return 1 end,IsGamePaused=function()return false end}),
             ['/Script/Engine.Default__SubsystemBlueprintLibrary']=obj('Subsystem',{GetWorldSubsystem=function()return back end}),
@@ -60,10 +63,80 @@ return function(Native,P,cfg)
         eq(#calls,1);eq(calls[1].target,t);eq(calls[1].data.SourceObject,w);eq(calls[1].start,0)
         eq(c.pawn.AttributeSetBase.SpiritShadow.CurrentValue,8)
     end)
-    test('区分确定没有兼容武装与首项接口仍未知',function()
-        local n,c,t,w,data=setup();data.ShaChiWeaponType=0;local edge,known=n.profile(c);eq(edge,nil);eq(known,true)
-        n,c,t,w,data=setup();w.ExecutionAnims[1].Channel=FName('Execution');edge,known=n.profile(c);eq(edge,nil);eq(known,false)
-        n,c,t,w,data=setup();data.ShaChiWeaponType=nil;edge,known=n.profile(c);eq(edge,nil);eq(known,false)
+    test('追击资格由原生记录决定，所有武装类别使用同一规则',function()
+        for kind=0,4 do
+            local n,c,t,w,data=setup();data.ShaChiWeaponType=kind
+            local edge,known=n.profile(c,t)
+            eq(known,true);eq(edge~=nil,true);eq(n.equipped(c,edge),true)
+        end
+        local n,c,t,w,data,calls,ec,h,a,param,asc,world,weapons,back=setup()
+        back.GetShaqiWeaponTableDataByIndex=function()error('classification is not a pursuit contract')end
+        local edge,known=n.profile(c,t);eq(known,true);eq(n.equipped(c,edge),true)
+    end)
+    test('无追击记录是已知无适配，原生记录缺失和行布局异常仍未解析',function()
+        local n,c,t,w=setup();w.ExecutionAnims={}
+        local edge,known=n.profile(c,t);eq(edge,nil);eq(known,true)
+        n,c,t,w=setup();w.ExecutionAnims[1].Channel=FName('Execution')
+        edge,known=n.profile(c,t);eq(edge,nil);eq(known,true)
+        n,c,t,w=setup();w.ExecutionAnims[1].ExecutionAbility.IsChildOf=function()return false end
+        edge,known=n.profile(c,t);eq(edge,nil);eq(known,true)
+        n,c,t,w=setup();w.ExecutionAnims[1].ExecutionAbility=nil
+        edge,known=n.profile(c,t);eq(edge,nil);eq(known,false)
+        n,c,t,w=setup();w.ExecutionAnims[2]=w.ExecutionAnims[1]
+        edge,known=n.profile(c,t);eq(edge,nil);eq(known,false)
+    end)
+    local function branchRow(kind,class)
+        return {Channel=FName('ShachiWeapon'),ExecutionType={TagName=FName('Execution.Type.'..kind)},ExecutionAbility=class}
+    end
+    local function setConfigPath(weapon,dir,name)
+        local path='/PBZCombatAsset/ActorData/Players/Hun/ShaqiWeapon/'..dir..'/'..name..'.'..name
+        weapon.GetFullName=function()return 'Object '..path end
+    end
+    test('妙手飞刀两种配置按原生宗师目标类别选择近程，其余使用远程',function()
+        for _,variant in ipairs({'Weapon_MiaoShouFeiDao','Weapon_MiaoShouFeiDao_Evlotion'})do
+            local n,c,t,w,data,calls,ec,h,make,param,asc=setup();data.ShaChiWeaponType=1
+            setConfigPath(w,'MiaoShouFeiDao',variant)
+            local remoteClass=w.ExecutionAnims[1].ExecutionAbility
+            local closeClass={}
+            for k,v in pairs(remoteClass)do closeClass[k]=v end
+            closeClass.GetFullName=function()return 'Object GA_MiaoShouFeiDao_Execution_Close_C'end
+            local suffix=variant=='Weapon_MiaoShouFeiDao_Evlotion' and '.Remote' or ''
+            w.ExecutionAnims={
+                branchRow('CombatFar.ShachiWeapon.MiaoShouFeiDao'..suffix,remoteClass),
+                branchRow('Combat.ShachiWeapon.MiaoShouFeiDao',closeClass),
+            }
+            asc.GetGameplayTagCount=function(_,tag)return tag.TagName:ToString()=='CharacterType.Category.Master' and 1 or 0 end
+            local near,known=n.profile(c,t)
+            eq(known,true);eq(near and n.resolve(near.execution),closeClass)
+            asc.GetGameplayTagCount=function()return 0 end
+            local far=n.profile(c,t)
+            eq(far and n.resolve(far.execution),remoteClass)
+            local results={}
+            eq(n.activate(c,{kind='pursuit',target=n.ref(t)},far,function(result)results[#results+1]=result end),'pending')
+            eq(calls[1].data.ExecutionAbility,remoteClass);eq(calls[1].data.SourceObject,w);eq(calls[1].target,t)
+            local prefix='/PBZCombatAsset/Prototypes/Abilities/Base/PBZ_ShachiWeaponExecutionBase.PBZ_ShachiWeaponExecutionBase_C:'
+            local ability=make()
+            h[prefix..'K2_ActivateAbility'](param(ability));eq(results[1],'started')
+            h[prefix..'K2_OnEndAbility'](param(ability),param(false));eq(results[2],true)
+        end
+    end)
+    test('血滴子游龙叉用原生气劲流转行，虎炮用破防追击行',function()
+        local cases={
+            {'XueDiZi','CombatFar.ShachiWeapon.XueDiZi..Normal','CombatFar.ShachiWeapon.XueDiZi..ShaChi',2},
+            {'YouLongCha','CombatFar.ShachiWeapon.YouLongCha.UnderWater','CombatFar.ShachiWeapon.YouLongCha.ShaChi',2},
+            {'TigerCannon','Combat.ShachiWeapon.TigerCannon.Execution','Combat.ShachiWeapon.TigerCannon.Counter',1},
+        }
+        for _,case in ipairs(cases)do
+            local n,c,t,w=setup();setConfigPath(w,case[1],'Weapon_'..case[1])
+            local class=w.ExecutionAnims[1].ExecutionAbility
+            w.ExecutionAnims={branchRow(case[2],class),branchRow(case[3],class)}
+            local edge,known=n.profile(c,t);eq(known,true);eq(edge and edge.type,'Execution.Type.'..case[1+case[4]])
+            w.ExecutionAnims[case[4]].ExecutionType.TagName=FName('Execution.Type.Combat.ShachiWeapon.Other')
+            edge,known=n.profile(c,t);eq(edge,nil);eq(known,false)
+        end
+        local n,c,t,w=setup();setConfigPath(w,'YouLongCha','Weapon_YouLongCha_Interact')
+        w.ExecutionAnims[1].ExecutionType.TagName=FName('Execution.Type.CombatFar.ShachiWeapon.YouLongCha')
+        local edge,known=n.profile(c,t);eq(edge,nil);eq(known,true)
     end)
     test('Native前置检查排除死亡无敌跨世界超距与自己',function()
         local n,c,t,w,d,calls,ec,h,a,param,asc=setup();eq(n.validTarget(c,t),true)
@@ -170,15 +243,18 @@ return function(Native,P,cfg)
         local edge,known=n.profile(c);eq(known,true);eq(edge.id,'TieKuangQuanTao');eq(n.equipped(c,edge),true)
         c.scope='other';edge,known=n.profile(c);eq(edge,nil);eq(known,false)
     end)
-    test('背包两槽使用原生下一槽索引，不把当前非武学武装当作全部没有',function()
+    test('当前槽无追击记录时按原生下一槽索引回退，当前槽有记录时优先当前槽',function()
         local n,c,t,w,d,calls,ec,h,make,param,asc,world,weapons,back=setup()
         back.ShaqiWeapons={'Other','TieKuangQuanTao'}
         back.GetShaqiWeaponTableDataByIndex=function(_,index)assert(type(index)=='number');return {ShaChiWeaponType=index==0 and 0 or 2}end
         weapons.GetNextWeaponIndex=function()return 1 end
         weapons.GetSlotWeapons=function()return 0 end -- not used as authoritative equipped count
-        weapons.GetSlotWeapon=function(_,tag,index,out)out.WeaponConfig=w;return true end
+        local unsupported={ExecutionAnims={},IsValid=w.IsValid,GetAddress=function()return 100 end,GetFullName=function()return 'Object Summon'end}
+        weapons.GetSlotWeapon=function(_,tag,index,out)out.WeaponConfig=index==0 and unsupported or w;return true end
         local edge,known=n.profile(c);eq(known,true);eq(edge.slot,1);eq(edge.id,'TieKuangQuanTao')
         eq(n.validTarget(c,n.ref(t)),true)
+        unsupported.ExecutionAnims=w.ExecutionAnims
+        edge,known=n.profile(c);eq(known,true);eq(edge.slot,0);eq(edge.id,'Other')
     end)
     test('原生槽和背包均为空且确认已持灵蛇时，允许无武装补偿',function()
         local n,c,t,w,d,calls,ec,h,make,param,asc,world,weapons,back=setup()

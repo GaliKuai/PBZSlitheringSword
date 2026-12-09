@@ -111,7 +111,7 @@ function M.new(N,C,B,cfg,protection,liveCore,red)
         local tier=self.core.counter.tier
         if tier<1 then return false end
         local edge,known,why
-        if tier>=2 then edge,known,why=N.profile(c) end
+        if tier>=2 then edge,known,why=N.profile(c,target) end
         if protection:grantCounter(c,cast.id,cfg.counterTakenMultiplier)~=true then
             restoreFrame(cast)
             N.log('COUNTER protection failed; enhanced result rejected');return false
