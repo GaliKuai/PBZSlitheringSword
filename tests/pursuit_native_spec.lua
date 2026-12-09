@@ -85,9 +85,13 @@ return function(Native,P,cfg)
     end)
     test('原生暗源降低会报错，不能被当作免费成功',function()
         local n,c,t,w,d,calls,ec=setup();local edge=n.profile(c)
+        local audit={}
+        n.log=function(message)audit[#audit+1]=message end
         ec.PlayExactExecution=function()c.pawn.AttributeSetBase.SpiritShadow.CurrentValue=7 end
         local ok=pcall(n.dispatch,c,t,edge,{})
         eq(ok,false)
+        eq(audit[1]:find('before=8 after=7',1,true)~=nil,true)
+        eq(c.pawn.AttributeSetBase.SpiritShadow.CurrentValue,7)
     end)
     test('暂停菜单中拒绝追击，不调用原生执行入口',function()
         local n,c,t,w,d,calls=setup();local edge=n.profile(c)
@@ -362,7 +366,8 @@ return function(Native,P,cfg)
         c.asc.LocalAnimMontageInfo={AnimatingAbility=invalid,AnimMontage=invalid}
         local ok,why=pcall(n.dispatch,c,t,edge,{serial=45,target=n.ref(t),token={interruptCurrent=true}})
         eq(ok,true)
-        eq(unsafeReads,0);eq(#calls,1);eq(#output,0)
+        eq(unsafeReads,0);eq(#calls,1);eq(#output,1)
+        eq(output[1]:find('PURSUIT RESOURCE dispatch serial=45',1,true)~=nil,true)
     end)
     test('拒绝路径不再读取蒙太奇类且不取消其他动作',function()
         local n,c,t,w,d,calls,ec,h,make=setup();local edge=n.profile(c)
@@ -392,7 +397,11 @@ return function(Native,P,cfg)
             c.now=c.now+1.01;n.update(c)
             eq(n.pursuit.pending,nil);eq(got[1][1],false);eq(got[1][3],'activation unconfirmed')
         end
-        eq(#output,0)
+        eq(#output,3)
+        for i,message in ipairs(output)do
+            eq(message:find('PURSUIT RESOURCE dispatch serial='..i,1,true)~=nil,true)
+            eq(message:find('before=8 after=8',1,true)~=nil,true)
+        end
     end)
     test('未解析句柄仅在显式追击交接放行，仍取消可确认本地动作且重验演出归属',function()
         for _,kind in ipairs({'local','foreign','refuses_cancel','becomes_target','becomes_resolved'})do
@@ -421,11 +430,13 @@ return function(Native,P,cfg)
             eq(cancelled,kind=='foreign'and 0 or 1)
         end
     end)
-    test('正常派发不产生追击调试日志',function()
+    test('暗源核验复用已读值，正常派发只记录本次调用及其前后值',function()
         local n,c,t,edge,calls=completedSetup()
-        local diagnostic=0;n.log=function()diagnostic=diagnostic+1 end
+        local output={};n.log=function(message)output[#output+1]=message end
         n.dispatch(c,t,edge,{serial=44,target=n.ref(t),token={interruptCurrent=true}})
-        eq(#calls,2);eq(diagnostic,0)
+        eq(#calls,2);eq(#output,1)
+        eq(output[1]:find('PURSUIT RESOURCE dispatch serial=44',1,true)~=nil,true)
+        eq(output[1]:find('before=8 after=8',1,true)~=nil,true)
     end)
     local function thunderSetup()
         local n,c,t,w,d,calls,ec,h,make,param,asc,world,weapons,back=setup()

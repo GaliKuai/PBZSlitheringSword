@@ -276,6 +276,8 @@ function M.new(cfg,PursuitModule)
         N.completedPair=nil -- A new native request supersedes the previous completion.
         ec:PlayExactExecution(data,target,start)
         local after=c.pawn.AttributeSetBase.SpiritShadow.CurrentValue
+        N.log('PURSUIT RESOURCE dispatch serial='..tostring(r.serial)..' weapon='..tostring(edge.id)
+            ..' before='..tostring(r.spiritBefore)..' after='..tostring(after))
         local observed=ec.CurrentExecutionInfo
         local captured,why=pcall(function()
             local handle=N.unwrap(observed.ExecutionHandle)
@@ -305,6 +307,8 @@ function M.new(cfg,PursuitModule)
     end
     function N.completed(c,r)
         local after=c.pawn.AttributeSetBase.SpiritShadow.CurrentValue
+        N.log('PURSUIT RESOURCE completion serial='..tostring(r.serial)
+            ..' before='..tostring(r.spiritBefore)..' after='..tostring(after))
         if type(r.spiritBefore)~='number'or after<r.spiritBefore then
             N.log('completion audit failed: native SpiritShadow decreased; no energy fee settled')
             return false

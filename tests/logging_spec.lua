@@ -20,5 +20,10 @@ return function(M)
         'QTE closed without fee: native input component unavailable'})do
         local before=#output;log(s);eq(#output,before+1)
     end
+    local before=#output
+    for i=1,30 do log('PURSUIT RESOURCE dispatch serial='..i..' weapon=ThunderSpear before=5 after=5')end
+    eq(#output,before+24)
+    log('completion audit failed: native SpiritShadow decreased; no energy fee settled')
+    eq(#output,before+25)
     return {{name='生产日志隐藏逐事件调试且保留启动和真实错误',passed=true}},count
 end
