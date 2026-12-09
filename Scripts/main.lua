@@ -1,5 +1,5 @@
--- 0.2.117-gameplay-config
-local VERSION='0.2.117-gameplay-config'
+-- 0.2.119
+local VERSION='0.2.119'
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local Config=dofile(dir..'config.lua')
 local cfg=Config.load(dir..'../config.json')
@@ -180,7 +180,7 @@ LoopInGameThreadWithDelay(1000,function()
         local counterStatus=tostring(counterOK)..'/'..tostring(counterResult)
         if counterStatus~=counterSignature then
             counterSignature=counterStatus
-            if not counterReady then Native.log('COUNTER hooks unavailable: '..counterStatus) end
+            if not counterOK then Native.log('COUNTER hooks unavailable: '..counterStatus) end
         end
         if hooks and counterReady then attempts=30 end
     end)

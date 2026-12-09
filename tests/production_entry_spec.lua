@@ -76,6 +76,19 @@ return function(source,Logging,Recovery)
     eq(loaded.stance_sidestep,nil)
     eq(calls['elegant_dodge.install'],nil)
     eq(next(keys),nil);eq(loaded.dodge_trace,nil);eq(#gameQueue,0)
+    -- The initialization order must also work before the sword is held.
+    local pursuitInstall=objects.pursuit_native.install
+    local counterInstall=objects.counter_native.install
+    objects.pursuit_native.install=function()return false end
+    objects.counter_native.install=function()return false end
+    c.scope='unarmed-player'
+    for _=1,35 do loops[1000]() end
+    eq(#output,1)
+    eq(calls['momentum.syncPassive'],36)
+    objects.pursuit_native.install=pursuitInstall
+    objects.counter_native.install=counterInstall
+    loops[1000]()
+    eq(#output,1)
     local polled=calls['dodge_tuning.update']
     objects.pursuit_native.context=function()return nil end
     loops[1000]();eq(calls['dodge_tuning.update'],polled+1)

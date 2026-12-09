@@ -361,8 +361,19 @@ function M.new(N,protection,playFilledSegments)
                 if ok then return result end
                 if result~=self.error then self.error=result;N.log('RED hook failed: '..tostring(result)) end
             end
+            local installed,why=pcall(function()
+                if native then RegisterHook(path,wrapped,function()end) else RegisterHook(path,wrapped) end
+            end)
+            if not installed then
+                local message=tostring(why)
+                if not native and path:find('/Abilities/SlitheringSword/',1,true)
+                    and message:find("Was unable to register a hook with Lua function 'RegisterHook'",1,true)
+                    and message:find('FunctionName: '..path..'\n',1,true)
+                    and message:match('UFunction::Func: 0x0[\r\n]')
+                    and message:find('FUNC_Native: 0',1,true) then return false end
+                error(why,0)
+            end
             self.callbacks[#self.callbacks+1]=wrapped
-            if native then RegisterHook(path,wrapped,function()end) else RegisterHook(path,wrapped) end
             self.hooks[path]=true
             return true
         end

@@ -94,6 +94,43 @@ return function(Core,Red,Bridge,cfg,Protection)
     local function test(name,f)
         local ok,err=pcall(f);rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err) or nil}
     end
+    test('未加载的灵蛇蓝图函数局部延后，其他钩子继续安装且重试不累积回调',function()
+        local _,state,_,_,_,_,_,_,_,window,_,_,_,native=setup()
+        local red=Red.new(native,{})
+        local registered,attempts={},0
+        local unavailable=true
+        RegisterHook=function(name,pre)
+            if name==path('Potential')..':K2_ActivateAbility' then
+                attempts=attempts+1
+                if unavailable then
+                    error("Was unable to register a hook with Lua function 'RegisterHook', information:\nFunctionName: "..name.."\nUFunction::Func: 0x0\nProcessInternal: 0x1234\nFUNC_Native: 0")
+                end
+            end
+            registered[name]=pre
+        end
+        red:install(window,state)
+        eq(red.ready,false);eq(red.executionReady,true)
+        eq(type(registered[TIMELINE]),'function');eq(type(registered[EXEC_START]),'function')
+        local retained=#red.callbacks
+        for _=1,35 do red:install(window,state) end
+        eq(#red.callbacks,retained);eq(attempts,36)
+        unavailable=false
+        red:install(window,state)
+        eq(red.ready,true);eq(#red.callbacks,retained+1)
+        eq(type(registered[path('Potential')..':K2_ActivateAbility']),'function')
+    end)
+    test('注册失败仍报告未知错误及原生函数异常',function()
+        local _,state,_,_,_,_,_,_,_,window,_,_,_,native=setup()
+        local red=Red.new(native,{})
+        RegisterHook=function()error('fixture unexpected registration failure')end
+        local ok,why=pcall(red.install,red,window,state)
+        eq(ok,false);eq(tostring(why):find('unexpected registration failure',1,true)~=nil,true)
+        RegisterHook=function(name)
+            error("Was unable to register a hook with Lua function 'RegisterHook', information:\nFunctionName: "..name.."\nUFunction::Func: 0x0\nFUNC_Native: 0")
+        end
+        eq(pcall(red.install,red,window,state),false)
+        eq(next(red.hooks),nil);eq(#red.callbacks,0)
+    end)
     test('保护失败不确认剑舞，同步取消与迟到结束均不转红，取消失败有限重试',function()
         for _,failure in ipairs({'protectionRejected','protectionThrow','cancelRejected'})do
             local c,state,b,h,dance,attack,phase,task,r,w=setup()
