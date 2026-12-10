@@ -4,7 +4,7 @@ const descriptor = {
   "id": "PBZSlitheringSword",
   "file": "PBZSlitheringSword.txt",
   "store": "mods",
-  "version": "0.2.117",
+  "version": "1.0.0",
   "title": "灵蛇软剑 · 玩法配置（重启生效）",
   "description": "这24项均在启动时读取。修改并保存后，完全退出并重启游戏生效。",
   "settings": [

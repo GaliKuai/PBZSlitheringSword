@@ -1,5 +1,5 @@
--- 0.2.127
-local VERSION='0.2.127'
+-- 1.0.0
+local VERSION='1.0.0'
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local Config=dofile(dir..'config.lua')
 local cfg=Config.load(dir..'../config.json')
