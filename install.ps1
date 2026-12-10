@@ -261,7 +261,7 @@ try {
         throw 'UEHELPERS_MISSING: 现有加载器版本未知，不能自动混装共享模块。请从该加载器的对应发行包恢复 shared/UEHelpers，再重试。'
     }
 
-    $record = Join-Path $backupRoot ([DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ') + '-' + [guid]::NewGuid().ToString('N'))
+    $record = Join-Path $backupRoot ([DateTime]::UtcNow.ToString('yyyyMMddHHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,16))
     $stage = Join-Path $gameDir ('.pbzss-stage-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $stage | Out-Null
     $archive = Save-VerifiedArchive $ArchivePath 'GaliKuai/PBZSlitheringSword' $modTag $modAsset $modHash $stage

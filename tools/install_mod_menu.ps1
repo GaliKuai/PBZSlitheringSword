@@ -270,7 +270,7 @@ function Restore-ModMenuPlugin($Root, $Record) {
         $old = Join-Path (Join-Path $Record 'menu-before') (Get-MenuBackupName $relative)
         Assert-MenuPath $Record $old
         if ($write[0].before -and ((Get-Sha256 $old) -ne $write[0].before)) { throw 'MODMENU_ROLLBACK: 备份校验失败。' }
-        $after = Join-Path (Join-Path $Record 'external-after-rollback') (Get-MenuBackupName $relative)
+        $after = Join-Path (Join-Path $Record 'after') (Get-MenuBackupName $relative)
         if (Test-Path -LiteralPath $after) { throw 'MODMENU_ROLLBACK: 回滚目标已存在。' }
         $moves.Add([pscustomobject]@{target=$target; old=$old; after=$after; before=$write[0].before; moved=$false; restored=$false}) | Out-Null
     }
