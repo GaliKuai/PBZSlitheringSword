@@ -1,0 +1,27 @@
+{
+  "name": "Mods Menu",
+  "version": "1.5.0",
+  "minimumVersion": "1.3.0",
+  "checkedOn": "2026-12-08",
+  "author": "SLEEP / Sleepy3812",
+  "page": "https://www.nexusmods.com/phantombladezero/mods/149",
+  "filePage": "https://www.nexusmods.com/phantombladezero/mods/149?tab=files&file_id=6456",
+  "apiDownload": "https://api.nexusmods.com/v1/games/phantombladezero/mods/149/files/6456/download_link.json",
+  "sha256": "bbfbf38875eb4e7dabcd3ff317bdb79c86f1a4394b3529c0d363d801a4474678",
+  "requiredFiles": [
+    "platform/steam/hid.dll",
+    "ProjectPBZ/Content/JavaScript/PBZModsMenu/bootstrap.js",
+    "ProjectPBZ/Content/JavaScript/PBZModsMenu/chain.js",
+    "ProjectPBZ/Content/JavaScript/PBZModsMenu/manager.js",
+    "ProjectPBZ/Content/JavaScript/PBZModsMenu/manifest.js",
+    "ProjectPBZ/Content/JavaScript/PBZModsMenu/Mods/PBZModsMenu/main.js"
+  ],
+  "optionalFiles": [
+    "PBZModsMenu-README.txt",
+    "PBZModsMenu-LICENSE.txt",
+    "PBZModsMenu-SHA256SUMS.txt",
+    "ProjectPBZ/Content/Paks/~mods/PBZModsMenu.txt",
+    "ProjectPBZ/Content/Paks/~mods/PBZModsMenuLoader.txt"
+  ],
+  "redistribution": "Reference only. Author: Please don't bundle or re-upload Mods Menu or hid.dll."
+}

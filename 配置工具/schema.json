@@ -1,0 +1,273 @@
+[
+  {
+    "Key": "gainPerfectGuard",
+    "Default": 25.0,
+    "Min": 0.0,
+    "Max": 300.0,
+    "Label": "精准防御增加势能",
+    "Group": "势能获取",
+    "Hint": "每格100，总容量300；数值暂定。 范围 0～300。",
+    "Boolean": false
+  },
+  {
+    "Key": "gainPerfectDodge",
+    "Default": 25.0,
+    "Min": 0.0,
+    "Max": 300.0,
+    "Label": "精准闪避增加势能",
+    "Group": "势能获取",
+    "Hint": "同一次红光完闪只结算一次。 范围 0～300。",
+    "Boolean": false
+  },
+  {
+    "Key": "gainPerfectBlue",
+    "Default": 50.0,
+    "Min": 0.0,
+    "Max": 300.0,
+    "Label": "完美蓝光增加势能",
+    "Group": "势能获取",
+    "Hint": "与普通精准防御互斥结算。 范围 0～300。",
+    "Boolean": false
+  },
+  {
+    "Key": "gainPerfectRed",
+    "Default": 50.0,
+    "Min": 0.0,
+    "Max": 300.0,
+    "Label": "完美红光增加势能",
+    "Group": "势能获取",
+    "Hint": "与普通精准闪避互斥结算。 范围 0～300。",
+    "Boolean": false
+  },
+  {
+    "Key": "passiveAttackSpeedBonus",
+    "Default": 0.2,
+    "Min": 0.0,
+    "Max": 2.0,
+    "Label": "超过一格的被动攻速加成",
+    "Group": "被动攻速",
+    "Hint": "0.2表示增加20%，与红色攻速乘算；严格超过100势能。 范围 0～2。",
+    "Boolean": false
+  },
+  {
+    "Key": "ultimateChoiceSeconds",
+    "Default": 1.0,
+    "Min": 0.05,
+    "Max": 10.0,
+    "Label": "LT结束后转色选择时间",
+    "Group": "LT绝技",
+    "Hint": "秒；绝技活动期间始终保持选择，不使用三格防反窗口。 范围 0.05～10。",
+    "Boolean": false
+  },
+  {
+    "Key": "counterTakenMultiplier",
+    "Default": 0.5,
+    "Min": 0.0,
+    "Max": 1.0,
+    "Label": "防反承伤倍率",
+    "Group": "完美防反",
+    "Hint": "从完美格挡成功到反击结束；0.5表示减伤50%。 范围 0～1。",
+    "Boolean": false
+  },
+  {
+    "Key": "noEdgeCounterMultiplier",
+    "Default": 2.0,
+    "Min": 1.0,
+    "Max": 20.0,
+    "Label": "无兼容武装反击倍率",
+    "Group": "完美防反",
+    "Hint": "没有带原生追击的影之武装时，反击完成消费一格。 范围 1～20。",
+    "Boolean": false
+  },
+  {
+    "Key": "choiceSeconds",
+    "Default": 1.0,
+    "Min": 0.05,
+    "Max": 10.0,
+    "Label": "三段选择窗口",
+    "Group": "时间窗口",
+    "Hint": "秒；追击、剑舞、切刀三选一。 范围 0.05～10。",
+    "Boolean": false
+  },
+  {
+    "Key": "pursuitSeconds",
+    "Default": 1.0,
+    "Min": 0.05,
+    "Max": 10.0,
+    "Label": "二段追击窗口",
+    "Group": "时间窗口",
+    "Hint": "秒；有效输入扣一格，原生起手前失败时返还。 范围 0.05～10。",
+    "Boolean": false
+  },
+  {
+    "Key": "pendingSeconds",
+    "Default": 2.0,
+    "Min": 0.05,
+    "Max": 10.0,
+    "Label": "红色待启动窗口",
+    "Group": "时间窗口",
+    "Hint": "秒。红色不开放充金，这段倒计时从剑舞收招开始。 范围 0.05～10。",
+    "Boolean": false
+  },
+  {
+    "Key": "bluePendingSeconds",
+    "Default": 2.0,
+    "Min": 0.05,
+    "Max": 10.0,
+    "Label": "蓝色待启动窗口",
+    "Group": "时间窗口",
+    "Hint": "秒。切手技结束后计时，充金暂停剩余时间。 范围 0.05～10。",
+    "Boolean": false
+  },
+  {
+    "Key": "goldChargeSeconds",
+    "Default": 0.6,
+    "Min": 0.05,
+    "Max": 10.0,
+    "Label": "充满金色时间",
+    "Group": "金色",
+    "Hint": "秒。按住游戏当前绑定的防御键，充满后松开生效。 范围 0.05～10。",
+    "Boolean": false
+  },
+  {
+    "Key": "goldRecedeSeconds",
+    "Default": 0.2,
+    "Min": 0.01,
+    "Max": 5.0,
+    "Label": "未充满金色退去时间",
+    "Group": "金色",
+    "Hint": "秒；不会重置红蓝剩余时间。 范围 0.01～5。",
+    "Boolean": false
+  },
+  {
+    "Key": "goldActiveSeconds",
+    "Default": 10.0,
+    "Min": 0.1,
+    "Max": 120.0,
+    "Label": "金色生效最长时间",
+    "Group": "金色",
+    "Hint": "秒。从充满后松开防御键起计。 范围 0.1～120。",
+    "Boolean": false
+  },
+  {
+    "Key": "goldMultiplier",
+    "Default": 3.0,
+    "Min": 1.0,
+    "Max": 20.0,
+    "Label": "金色有效伤害倍率",
+    "Group": "金色",
+    "Hint": "3 表示原来的 300%。确认命中扣一格，随后 0.3 秒内的命中享受倍率且免扣费。 范围 1～20。",
+    "Boolean": false
+  },
+  {
+    "Key": "redSpeedMultiplier",
+    "Default": 1.5,
+    "Min": 1.0,
+    "Max": 3.0,
+    "Label": "红色软剑攻速倍率",
+    "Group": "红色",
+    "Hint": "五连剑舞和红色衰减期间的软剑攻击倍率。 范围 1～3。",
+    "Boolean": false
+  },
+  {
+    "Key": "redShachiCostMultiplier",
+    "Default": 0.0,
+    "Min": 0.0,
+    "Max": 1.0,
+    "Label": "红色软剑杀气费用倍率",
+    "Group": "红色",
+    "Hint": "0表示费用归零，1表示原费用。 范围 0～1。",
+    "Boolean": false
+  },
+  {
+    "Key": "redDrainSeconds",
+    "Default": 12.0,
+    "Min": 0.1,
+    "Max": 120.0,
+    "Label": "红色满条衰减时间",
+    "Group": "红色",
+    "Hint": "秒；匀速衰减，处决可补充。 范围 0.1～120。",
+    "Boolean": false
+  },
+  {
+    "Key": "executionRestorePercent",
+    "Default": 16.666666666666668,
+    "Min": 0.0,
+    "Max": 100.0,
+    "Label": "处决恢复百分比",
+    "Group": "势能获取",
+    "Hint": "紫色与红色共用；按总容量300计算，默认恢复50点。 范围 0～100。",
+    "Boolean": false
+  },
+  {
+    "Key": "blueHealthMultiplier",
+    "Default": 1.5,
+    "Min": 1.0,
+    "Max": 20.0,
+    "Label": "蓝色血量伤害倍率",
+    "Group": "蓝色",
+    "Hint": "只绑定本次切入的另一把武器。 范围 1～20。",
+    "Boolean": false
+  },
+  {
+    "Key": "blueShachiMultiplier",
+    "Default": 1.5,
+    "Min": 1.0,
+    "Max": 20.0,
+    "Label": "蓝色敌方杀气削减倍率",
+    "Group": "蓝色",
+    "Hint": "切手技享受加成，但不启动衰减。 范围 1～20。",
+    "Boolean": false
+  },
+  {
+    "Key": "blueDrainSeconds",
+    "Default": 12.0,
+    "Min": 0.1,
+    "Max": 120.0,
+    "Label": "蓝色满条衰减时间",
+    "Group": "蓝色",
+    "Hint": "秒；再次切刀立即取消。 范围 0.1～120。",
+    "Boolean": false
+  },
+  {
+    "Key": "pursuitRange",
+    "Default": 800.0,
+    "Min": 50.0,
+    "Max": 3000.0,
+    "Label": "追击最远距离",
+    "Group": "完美防反",
+    "Hint": "游戏厘米；死亡、无敌、超距取消且不扣费。 范围 50～3000。",
+    "Boolean": false
+  },
+  {
+    "Key": "hudWidth",
+    "Default": 245.0,
+    "Min": 100.0,
+    "Max": 1200.0,
+    "Label": "势能条宽度",
+    "Group": "界面",
+    "Hint": "三段总宽，参考像素。 范围 100～1200。",
+    "Boolean": false
+  },
+  {
+    "Key": "hudHeight",
+    "Default": 9.6,
+    "Min": 3.0,
+    "Max": 80.0,
+    "Label": "势能条高度",
+    "Group": "界面",
+    "Hint": "参考像素。 范围 3～80。",
+    "Boolean": false
+  },
+  {
+    "Key": "stanceToggleEnabled",
+    "Default": 0,
+    "DefaultBool": true,
+    "Min": 0,
+    "Max": 1,
+    "Label": "B常驻架势开关",
+    "Group": "操作偏好",
+    "Hint": "关闭仅禁用B常驻，保留原版长按防御及架势内手动闪身。",
+    "Boolean": true
+  }
+]

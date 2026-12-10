@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "developmentBaseline": "3a8e660b03b875ef3c765074320ec7d9b2d480a2",
+  "privateArtifactsExcluded": [
+    "evidence",
+    "development logs",
+    "hook-recorder",
+    "local machine configuration",
+    "user saves",
+    "credentials"
+  ],
+  "runtimeChanges": "Release version and help text only; gameplay preserved."
+}

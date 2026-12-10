@@ -1,9 +1,8 @@
 __pycache__/
 *.pyc
 artifacts/
+.cache/
+.venv/
 config-backups/
 *.local.json
 配置工具/灵蛇软剑配置.exe
-配置工具/schema.json
-config.json
-enabled.txt

@@ -1,0 +1,260 @@
+{
+  "id": "PBZSlitheringSword",
+  "pluginSha256": "dc1c3feb54b5ab2cd1fc821d6b288e9eb03c8c1126c8ceed3a6abad6d8fc7ec7",
+  "fields": [
+    {
+      "key": "goldActiveSeconds",
+      "default": 10,
+      "type": "number",
+      "min": 0.1,
+      "max": 120,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "gainPerfectBlue",
+      "default": 50,
+      "type": "number",
+      "min": 0,
+      "max": 300,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "gainPerfectDodge",
+      "default": 25,
+      "type": "number",
+      "min": 0,
+      "max": 300,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "goldChargeSeconds",
+      "default": 0.6,
+      "type": "number",
+      "min": 0.05,
+      "max": 10,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "counterTakenMultiplier",
+      "default": 0.5,
+      "type": "number",
+      "min": 0,
+      "max": 1,
+      "scale": -100,
+      "offset": 100,
+      "invert": false
+    },
+    {
+      "key": "executionRestorePercent",
+      "default": 16.666666666666668,
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "scale": 3,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "blueHealthMultiplier",
+      "default": 1.5,
+      "type": "number",
+      "min": 1,
+      "max": 20,
+      "scale": 100,
+      "offset": -100,
+      "invert": false
+    },
+    {
+      "key": "redSpeedMultiplier",
+      "default": 1.5,
+      "type": "number",
+      "min": 1,
+      "max": 3,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "ultimateChoiceSeconds",
+      "default": 1,
+      "type": "number",
+      "min": 0.05,
+      "max": 10,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "pursuitRange",
+      "default": 800,
+      "type": "number",
+      "min": 50,
+      "max": 3000,
+      "scale": 0.01,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "goldMultiplier",
+      "default": 3,
+      "type": "number",
+      "min": 1,
+      "max": 20,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "bluePendingSeconds",
+      "default": 2,
+      "type": "number",
+      "min": 0.05,
+      "max": 10,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "gainPerfectGuard",
+      "default": 25,
+      "type": "number",
+      "min": 0,
+      "max": 300,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "blueDrainSeconds",
+      "default": 12,
+      "type": "number",
+      "min": 0.1,
+      "max": 120,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "blueShachiMultiplier",
+      "default": 1.5,
+      "type": "number",
+      "min": 1,
+      "max": 20,
+      "scale": 100,
+      "offset": -100,
+      "invert": false
+    },
+    {
+      "key": "pursuitSeconds",
+      "default": 1,
+      "type": "number",
+      "min": 0.05,
+      "max": 10,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "pendingSeconds",
+      "default": 2,
+      "type": "number",
+      "min": 0.05,
+      "max": 10,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "redShachiCostMultiplier",
+      "default": 0,
+      "type": "number",
+      "min": 0,
+      "max": 1,
+      "scale": -100,
+      "offset": 100,
+      "invert": false
+    },
+    {
+      "key": "gainPerfectRed",
+      "default": 50,
+      "type": "number",
+      "min": 0,
+      "max": 300,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "redDrainSeconds",
+      "default": 12,
+      "type": "number",
+      "min": 0.1,
+      "max": 120,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "stanceToggleEnabled",
+      "default": true,
+      "type": "boolean",
+      "min": null,
+      "max": null,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "passiveAttackSpeedBonus",
+      "default": 0.2,
+      "type": "number",
+      "min": 0,
+      "max": 2,
+      "scale": 100,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "choiceSeconds",
+      "default": 1,
+      "type": "number",
+      "min": 0.05,
+      "max": 10,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    },
+    {
+      "key": "noEdgeCounterMultiplier",
+      "default": 2,
+      "type": "number",
+      "min": 1,
+      "max": 20,
+      "scale": 1,
+      "offset": 0,
+      "invert": false
+    }
+  ],
+  "externalFiles": [
+    {
+      "relative": "ProjectPBZ/Content/Paks/~mods/PBZSlitheringSidestep_P.pak",
+      "sha256": "75e7144577253917f6da7312ef5e585b12fb728226a22b0938323751a6b555cd"
+    },
+    {
+      "relative": "ProjectPBZ/Content/Paks/~mods/PBZSlitheringSidestep_P.ucas",
+      "sha256": "a2c881f7f56045d10f759dc46a093da6064de7d649c8c707372e41a787f70173"
+    },
+    {
+      "relative": "ProjectPBZ/Content/Paks/~mods/PBZSlitheringSidestep_P.utoc",
+      "sha256": "aa14d67615fc9f8768324f868c57f72d82f3b51562c952f8043ac1ed73610065"
+    }
+  ]
+}
