@@ -19,6 +19,13 @@ plugin=f'ProjectPBZ/Content/JavaScript/PBZModsMenu/Mods/{name}/main.js'
 payload[plugin]=(R/f'ModMenu/{name}/main.js').read_bytes()
 for filename in ('README.md','AGENT_INSTALL_PROMPT.md','AGENTS.md','docs/INSTALL.md','THIRD_PARTY_NOTICES.md'):
     payload['Documentation/'+filename]=(R/filename).read_bytes()
+# Package text in one canonical encoding/newline form regardless of checkout EOL.
+for n,data in list(payload.items()):
+    if Path(n).suffix.lower() in ('.lua','.json','.md','.txt','.js'):
+        payload[n]=data.replace(b'\r\n',b'\n')
+schemaPath=R/'ModMenu/install-schema.json';schema=json.loads(schemaPath.read_text(encoding='utf-8'))
+schema['pluginSha256']=hashlib.sha256(payload[plugin]).hexdigest()
+schemaPath.write_text(json.dumps(schema,ensure_ascii=False,indent=2),encoding='utf-8',newline='\n')
 assert "local VERSION='1.0.0'" in payload[prefix+'Scripts/main.lua'].decode('utf-8')
 for n in ('Audio/MomentumAudio.dll','UI/Ink/frame15.png','配置工具/灵蛇软剑配置.exe','配置工具/schema.json'):
     assert prefix+n in payload,n
