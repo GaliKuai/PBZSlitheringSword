@@ -262,7 +262,7 @@ try {
     }
 
     $record = Join-Path $backupRoot ([DateTime]::UtcNow.ToString('yyyyMMddHHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,16))
-    $stage = Join-Path $gameDir ('.pbzss-stage-' + [guid]::NewGuid().ToString('N'))
+    $stage = Join-Path $gameDir ('.pbzss-' + [guid]::NewGuid().ToString('N').Substring(0,16))
     New-Item -ItemType Directory -Path $stage | Out-Null
     $archive = Save-VerifiedArchive $ArchivePath 'GaliKuai/PBZSlitheringSword' $modTag $modAsset $modHash $stage
     $candidate = Join-Path $stage $modName
@@ -357,7 +357,7 @@ try {
 } finally {
     if ($stage -and (Test-Path -LiteralPath $stage)) {
         $verifiedStage = (Resolve-Path -LiteralPath $stage).Path
-        if ((Split-Path -LiteralPath $verifiedStage) -eq $gameDir -and [IO.Path]::GetFileName($verifiedStage) -match '^\.pbzss-stage-[0-9a-f]{32}$') {
+        if ((Split-Path -LiteralPath $verifiedStage) -eq $gameDir -and [IO.Path]::GetFileName($verifiedStage) -match '^\.pbzss-[0-9a-f]{16}$') {
             Remove-Item -LiteralPath $verifiedStage -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
