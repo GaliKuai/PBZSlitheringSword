@@ -1,3 +1,0 @@
-# 100% preserves the approved 0.2.104 motion speeds.
-DodgeSpeed=100
-ReturnSpeed=100

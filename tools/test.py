@@ -2,8 +2,6 @@ from pathlib import Path
 import sys,json,datetime
 ROOT=Path(__file__).resolve().parents[1]
 # Standalone users may install lupa; this workstation already has an isolated copy.
-runtime=ROOT.parents[1]/'tools/llm-p0-test-runtime'
-if runtime.exists():sys.path.insert(0,str(runtime))
 from lupa.lua54 import LuaRuntime
 lua=LuaRuntime(unpack_returned_tuples=True)
 def module(p):return lua.execute((ROOT/p).read_text('utf-8'))

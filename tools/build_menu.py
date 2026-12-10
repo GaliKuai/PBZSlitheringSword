@@ -2,8 +2,6 @@
 from pathlib import Path
 import json, sys
 ROOT = Path(__file__).resolve().parents[1]
-runtime = ROOT.parents[1] / 'tools/llm-p0-test-runtime'
-if runtime.exists(): sys.path.insert(0, str(runtime))
 from lupa.lua54 import LuaRuntime
 lua = LuaRuntime(unpack_returned_tuples=True)
 config = lua.execute((ROOT/'Scripts/config.lua').read_text('utf-8'))
@@ -52,7 +50,7 @@ exports.stop = function () {
     if (active && typeof active.unregister === "function") active.unregister(descriptor.id);
 };
 ''' % json.dumps(descriptor,ensure_ascii=False,indent=2)
-menu=ROOT/'菜单';(menu/'PBZSlitheringSword').mkdir(exist_ok=True)
+menu=ROOT/'ModMenu';(menu/'PBZSlitheringSword').mkdir(exist_ok=True)
 (menu/'PBZSlitheringSword/main.js').write_text(source,encoding='utf-8')
 (menu/'PBZSlitheringSword.txt').write_text('\n'.join(text)+'\n',encoding='utf-8')
 print(json.dumps(dict(settings=len(order),groups=len(groups)),ensure_ascii=False))

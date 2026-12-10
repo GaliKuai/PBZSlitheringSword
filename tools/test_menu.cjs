@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict'),path=require('path');
-const source=fs.readFileSync(path.join(__dirname,'../菜单/PBZSlitheringSword/main.js'),'utf8');
+const source=fs.readFileSync(path.join(__dirname,'../ModMenu/PBZSlitheringSword/main.js'),'utf8');
 let descriptor,removed,reminders=[]; const api={register(d){descriptor=d;return {ok:true};},unregister(id){removed=id;return true;},toast(text){reminders.push(text);}};
 const context={PBZModsMenu:api,exports:{}};vm.runInNewContext(source,context);
 assert.equal(descriptor.id,'PBZSlitheringSword');assert.equal(descriptor.store,'mods');
