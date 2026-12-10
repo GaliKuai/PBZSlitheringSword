@@ -6,5 +6,5 @@ frame00.png至frame15.png直接取自玩家最终选定的原2x3预设，字节�
 运行只在创建HUD时精确导入16张，Image.Brush持有原生纹理引用；无大小热换、暂存刷子或颜色文件读取。
 导入失败保留主HUD并回退静态空心框。旧Presets与菜单均已撤下。
 
-构建tools/build_ink_frames.py；校验tools/verify_ink_frames.py，依赖Pillow和numpy。
-参考是本轮用户提供的透明墨迹图，构建源tools/assets/ink-reference.png不放运行包；第三方公开分发许可未核实。
+本发行树提供最终16帧和哈希清单；校验使用tools/verify_ink_frames.py，依赖Pillow和numpy。
+私有参考图与其构建入口不随发行树提供。用户素材的权利与代码许可分开，详见根目录THIRD_PARTY_NOTICES.md。
