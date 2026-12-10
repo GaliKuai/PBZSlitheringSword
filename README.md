@@ -1,111 +1,115 @@
-# 灵蛇软剑 · 势能重制
+# 灵蛇软剑 · 势能重制 / Slithering Sword — Momentum Rework
 
-自制 UE4SS MOD，开发版本 0.2.127。[设计记录](docs/设计规则.md)
+**1.0.0 · Phantom Blade Zero · Windows / Steam · UE4SS Lua MOD**
 
-LT绝技期间按切刀，取消所属绝技后交给原生切刀输入选择下一把武器的切入技，由原生技能完成换武器和冷却。转蓝仍在实际换武器后确认。已通过离线回归，切入技衔接待实战复测。
+把防守转成资源，再选择追击、软剑快攻、切刀增伤或一次重击爆发。常驻架势、交替闪身、三格势能和红蓝金路线组成一套完整循环。
 
-二段及以上完美借力打力，可用已装备影之武装的原生气劲流转接同目标追击。近战、远程等武装按原生追击记录判定，优先当前槽，当前槽没有追击时使用另一槽。妙手飞刀对宗师类目标用近程段，其余目标用远程段。血滴子、游龙叉和虎炮使用各自的气劲流转段。
+Build momentum through precise defense, then spend it on a Phantom Edge follow-up, faster sword attacks, a stronger weapon switch, or a heavy burst. Includes a toggleable stance, alternating sidesteps, a three-segment meter and red / blue / gold states.
 
-红色势能衰减期间发动处决，处决演出内暂停扣条，正常结束或取消后恢复衰减，不补扣演出时间。现有处决起手默认恢复50、上限300的规则保留；普通独立处决与配对处决均覆盖。死亡、切刀、换图或能力失效清理暂停归属。已通过离线回归，实际战斗效果待玩家复测。
+## 下载与安装 / Download & install
 
-接受灵蛇 MOD 追击按键后的0.3游戏秒内，本地玩家的暗源扣减请求按0处理，0.3秒结束恢复正常费用。窗口从接受按键开始，以覆盖原生普通拳套技先于追击起手扣费的同帧路径。追击选择被拒绝时撤销窗口，死亡、换图或时间回退清理。势能按原追击规则结算。
+- [最新版 Release](https://github.com/GaliKuai/PBZSlitheringSword/releases/latest)：下载 `SlitheringSword_1.0.0_Mod_Only.zip`。包内包含MOD本体、闪身动画、配置工具和本MOD的菜单插件。
+- [Agent 安装说明](AGENTS.md) · [可直接复制的安装提示词](AGENT_INSTALL_PROMPT.md) · [安装与回滚](docs/INSTALL.md)
+- 前置：PBZ专用UE4SS，以及官方 [Mods Menu](https://www.nexusmods.com/phantombladezero/mods/149) 1.3.0或更新版本。安装器锁定的官方菜单下载参考为1.5.0。
+- 本包不转载 Mods Menu 框架或 `hid.dll`。缺前置时，Agent可使用官方ZIP或已有安装；Nexus登录/下载权限仍由用户账号决定。
 
-0.2.120 实机仍有追击之间暗源下降。0.2.121 临时补充前4次追击、每次12游戏秒的只读诊断，记录输入归属释放、原生时间线、取消结束及 SpiritShadow 属性修改前后值。最多80条专项事件，每次最多80次既有更新采样，供定位实际扣费步骤。实际扣费问题待诊断结果。
+**交给Agent安装：**
 
-0.2.120 补齐追击结束后的输入拦截。MOD 接受追击按键后保留该次输入归属，正常结束或取消后继续拒绝原生普通影武技和影武处决通道重复使用旧输入。确认松开并重新按下后恢复普通影武技，死亡、换图、时间回退或输入组件失效清理旧归属。暗源扣费的实际结果仍待玩家复测。
+```text
+请从 https://github.com/GaliKuai/PBZSlitheringSword 安装灵蛇软剑MOD最新正式版。
+先阅读仓库 AGENTS.md 与 install.ps1，运行 Diagnose，定位唯一Steam游戏目录。
+按说明准备官方前置、校验Release哈希、备份并保留我的配置，完成后核验并报告回滚位置。
+不要扫描或修改存档，不要覆盖其他MOD，不要把未执行的战斗测试写成通过。
+```
 
-0.2.119 撤回 0.2.118 的持剑初始化门控，恢复 0.2.117 的初始化时序。灵蛇蓝图函数尚未加载而返回指定空函数注册错误时，只延后该函数的注册，并继续初始化其他 Hook。借力打力函数尚未出现时继续按原周期重试。追击暗源扣费问题仍需实机复测。
+For an AI-assisted install, give your agent this repository URL and ask it to follow `AGENTS.md`. The installer locates the Steam game, validates the supported executable, verifies pinned downloads, preserves settings, and records a rollback backup. Manual instructions are in [docs/INSTALL.md](docs/INSTALL.md).
 
-为复核玩家报告的追击暗源扣费，本版临时记录 MOD 追击输入、起止及已有核验点的暗源前后值，每次启动最多24条专项事件。
+## 操作 / Controls
 
-游戏设置 → Mods Menu（模组菜单）新增「灵蛇软剑 · 玩法配置（重启生效）」，开放玩家确认的23个数值与B常驻架势开关。奖励用点数、减伤/增伤/费用减免用百分比、追击距离用米。**这24项全部需要保存后完全退出并重启游戏生效**，菜单标题、帮助和修改提示均明确提醒；本次不提供热更新。详见[Mod Menu配置](docs/ModMenu配置.md)。闪身调速菜单保持下架。
+按游戏当前绑定的动作键识别输入；下表为默认手柄键位。
 
-配置在启动时先读JSON再应用菜单文本，首次安装保留当前有效数值；B开关仅控制常驻切换，长按防御和手动闪身保留。原有三格结构、消费、阈值和归属验证不变。283场景5843断言、30Lua和24项菜单注册/换算检查通过；游戏内页面及新配置的真实战斗效果待玩家验证。
+| 默认输入 | 效果 / Action |
+| --- | --- |
+| B | 进入 / 退出常驻架势；toggle persistent stance |
+| LB 点按 | 原生精防；tap for precise defense |
+| RB（架势中） | 手动左右交替闪身；alternating manual sidestep |
+| LB + Y | 「以柔克刚」完美防反；native perfect counter |
+| QTE 提示键 | 有效窗口内接影之武装追击；compatible Phantom Edge follow-up |
+| 满格防反选择窗口内 B | 五连剑舞并转红；five-hit dance into red |
+| 选择窗口内切换主武器 | 转蓝交给切入武器；switch into blue |
+| 蓝色满格待启动时按住防御，再蓄满松开 | 转金；hold defense to charge, release when full |
+| LT 绝技成功起手 | 补满紫色并开放 B / 切刀转色；fill purple and offer red / blue |
 
-0.2.115实机日志确认完整切刀函数调用少传UE4SS Context：绝技取消后报“expected 5 parameters, received 4”，顶层错误处理清掉选择窗口，随后原生切刀未接蓝色。0.2.116补函数库默认对象作为Context，再传完整五个反射参数；默认对象缺失不先取消，调用异常在本模块隔离并保留原选择。276场景5576断言、6配置/30Lua通过，包括严格UFunction参数封送和实际Blue接线；新增调用修正待玩家实机复测，专项日志保留。
+原版长按防御进架势仍可用。常驻架势可移动，格挡和闪身后续接架势；攻击、跳跃、蹲伏、切刀等动作退出。手动闪身没有本MOD另加的杀气费用；不会替玩家自动闪避。
 
-针对LT后切刀短暂转蓝又清空、最终仍持灵蛇的反馈，切刀分支改用原生完整`Change Weapon`流程，配对执行武器索引、持武状态与切刀冷却；旧版只更换索引，遗漏冷却会让同次缓冲输入仍有资格继续切刀。当前原包静态合同与旧模块回归均确认此缺口，新版274场景5553断言、6配置/30Lua通过，实际现场是否正由重复切刀引起仍待玩家复测。临时保留LT前六次施放、每次最多12事件及蓝色交接最多24事件的专项日志，不做逐帧记录或对象扫描。
+Native hold-to-defend remains available. Movement does not cancel toggle stance, and the stance resumes after defense or a sidestep. Attacks, jumps, crouches and weapon switches exit it. Sidesteps are manual and add no extra MOD-specific stamina cost.
 
-灵蛇LT绝技在原生Main/Perfect时间线实际起手后，补满紫色300势能并立即进入完美借力打力后的转色选择阶段：绝技持续期间不超时，绝技正常结束后再保留1秒。按B取消本次绝技并接五连剑舞转红；按切刀取消本次绝技，原生切刀确认后转蓝。取消失败不转色，失败绝技/外来角色/旧代次不补满；不额外开放追击。选择期间维持紫色，不自动转红。
+## 势能循环 / Momentum loop
 
-修复转红后处决恢复势能的入口：独立普通处决和配对处决共用同施放代次去重，默认恢复50、上限300。新行为已离线验证，实际LT起止、B/切刀及处决奖励仍待玩家实测。
+所有数值均为默认值，可在菜单内调整。
 
-持灵蛇软剑时，实战势能严格超过100点，被动获得20%攻击速度；刚好100点不生效。与转红攻速乘算叠加，默认1.2×1.5=1.8倍，剑舞共用相同倍率。势能降到100点及以下即时撤去被动部分；切刀、死亡、换世界或失去所属动作时清理。仅加速合格软剑攻击，不额外加速闪避、追击或普通处决。使用本MOD的实战势能，B常驻或原版长按架势开关不额外限制该被动。
+### 紫色：防守攒势 / Purple: build momentum
 
-本版已通过离线逻辑和原生适配契约，实际攻速及转红叠加仍待玩家实测。玩家已授权本次功能完成后关闭游戏、安装并重新启动，具体结果见交付回执。
+左下杀气条下方新增三格势能，每格100、总量300。普通精防和完美闪避各加25；完美应对蓝光 / 红光各加50，同一次事件不与普通奖励重复结算。持灵蛇时，普通处决起手恢复50。每跨过一格有声音提示。
 
-雷霆枪追击停顿修复已由玩家验收：仅本MOD发起的雷霆枪追击，将原生起点从0对齐到主动画起点1.2160954秒，保留原生动画片段、后续轨道、费用和实际起手确认。其他影之武装起点继续为0。
+势能**严格超过100**时，合格软剑攻击获得20%被动攻速；正好100不生效。此加成不加速普通处决、追击和闪避。
 
-本版撤下雷霆枪追击临时采样、详细事件日志和观察接线，保留正式错误诊断与已验收修复。250场景5328断言、6配置/29Lua通过；清理版尚未另行实机验证。
+The meter has three 100-point segments. Precise defense and perfect dodges grant 25; perfect blue / red responses grant 50 without double-counting the basic reward. A normal execution started with the sword restores 50. Eligible sword attacks gain **20% speed only above 100 momentum**; dodges, follow-ups and normal executions are excluded.
 
-普通完闪后的背剑姿态衔接已由玩家验收。本版撤下姿态跟踪、临时输入诊断、正常事件日志和F6/F7/F8动画预览键，保留正式错误诊断。正式玩法仍为B常驻架势、原版长按防御、Shift/RB交替闪身，已验收的视觉补位、连续闪避映射和追击规则保留。清理后248场景5287断言、6配置/29Lua及菜单注册契约通过。
+### 完美防反与追击 / Perfect counter & follow-up
 
-姿态补位仅覆盖自制闪身动画先淡出、原生能力尚未结束的空档，使用无通知/无根运动的私有背剑待机，不提前结束原生能力或增加判定。
+使用原版「以柔克刚」触发完美防反。两格及以上并装备兼容影之武装时，可按敌人头上的QTE接同目标原生追击，消耗一格。有效输入先扣100，原生起手前失败返还；已确认起手后的取消不退款。默认最大距离8米。优先当前影武槽，当前槽无原生追击时尝试另一槽。
 
-2026-12-08按玩家要求下架游戏内「灵蛇软剑 · 闪身调速」菜单，移除该菜单注册入口及专用注册测试，保留当前闪身/回正设置和原动作实现。随后按玩家确认的范围新增上述玩法配置菜单，不恢复闪身菜单。
+支持具备原生气劲流转追击的近战或远程武装。妙手飞刀按目标类别选择近程 / 远程段；血滴子、游龙叉、虎炮使用各自原生追击段，**不接入血滴子和游龙叉的特殊处决**。雷霆枪追击对齐主动画起点，跳过前置停顿。接受MOD追击输入后的0.3游戏秒内保护暗源扣费，之后恢复原费用。
 
-已有调速配置仍独立存于`ProjectPBZ/Content/Paks/~mods/PBZSlitheringDodge.txt`，运行模块继续读取两项值，文件缺失时采用100%，坏文件保留最后有效值。移除菜单不会删除或重置此文件。闪身速度同步缩放原生无敌和完闪窗口，回正速度仅控制回到架势的混合。
+At two or more segments, a perfect native counter can offer the equipped compatible Phantom Edge's native follow-up on the same target. It costs 100 momentum, refunded only if startup fails. Default range is 8 m. Current slot has priority; the other slot is considered when necessary. Compatibility depends on native follow-up data, not a blanket melee-only rule. Special executions for the Blood Dripper and Dragon Fork are excluded. A 0.3-second resource-protection window covers the accepted MOD follow-up input.
 
-上一版按玩家要求调整追击交接：当前记录确认玩家为执行者、句柄非负，但句柄查不到对应能力时，默认允许继续发起追击；不再要求旧记录已由本MOD观察到结束。玩家作为受方、无效句柄、能力属于其他角色等检查保留。仍由原生实际起手确认结算，发起调用不等于成功。240场景4846断言通过，实际连续追击待玩家复测。
+### 三格选择 / Full-meter choice
 
-上一版补齐短间隔连续闪避第2、3段的精确动画映射：按能力类区分资源和固定动作行，包含后闪及无方向闪避。首段与连续段保持左右交替、原有减速及原生判定扩窗；未增加杀气费用或自动闪避。238场景4759断言通过，短间隔实机表现待玩家复测。
+满三格完美防反且兼容武装条件成立后，紫条提亮并出现水墨提示，默认1秒内选择：追击、B剑舞转红、切刀转蓝。原版判定和武装兼容条件仍适用。
 
-上一版完成独立复审整改：保护失败拒绝确认并清理所属动作，金蓝伤害改写增加事务与读回回滚，原生防御持键归还与架势续接分离，闪身时长恢复失败保留租约且限制重试。隐藏HUD按变化绘制，非软剑逐帧兜底休眠；配置保存增加互斥与并发保护。详见[整改报告](docs/复审整改报告.md)。新原生失败恢复和画面仍待玩家实测。
+At three segments, a qualifying perfect counter opens a short choice window: follow-up, B for red, or weapon switch for blue. Native eligibility and equipment requirements still apply.
 
-闪身结束后直接续接原生持剑循环，跳过本次重复架势起手；等待原生结束期间由视觉补位保持背剑。另一个未确认BUG暂不处理。
+### 红色「游若灵蛇」 / Red: Flowing Serpent
 
-B常驻架势允许移动，移动不解除锁定，闪身后继续移动也会恢复架势；再按B主动退出，攻击、跳跃、蹲伏、切武器等其他动作仍退出。原版长按防御松手退出保留。移动规则保留。
+B接五连剑舞，起手到收招提供保护，剑舞收招后默认2秒接招。第一记合格软剑攻击启动衰减，满条默认12秒。剑舞与红色软剑攻击基础速度×1.5，与超过100势能的被动乘算：默认可达×1.8。原生软剑重击的杀气费用默认减免100%。
 
-按玩家最新要求取消手动闪身的额外5%杀气费用，撤销余额门槛、费用效果、退款及旧自动闪避/完闪追加侧身链。只保留架势中按Shift／RB的手动交替闪身；B常驻与长按松手退出保留。新增按键请求只能消费一次且限0.12秒，不按闪避不接管动画。0.2.98扣费修复曾完成源码提交，但在打包安装前被本次要求取消，未交付。玩家已反馈实际自制闪身可以播放，当前反馈是动作及回正过快、回正短暂放剑。
+红色衰减期间处决起手补50；处决演出中暂停衰减，结束或取消后继续，不补扣演出时间。**红色不能转金。**
 
-原版长按防御架势保留：未开启B常驻时，按住右键／LB沿原版进入架势，松手由原版退出，不自动上锁，原生格挡保持；活动架势中按Shift／RB接交替闪身。按住防御期间可用B切换常驻；再次按B解除常驻时，若防御仍按住，交回原版长按架势，松手退出，不重新锁定。
+B launches the five-hit dance into red. Eligible attacks use a base ×1.5 speed multiplier, stacking multiplicatively with the passive bonus (×1.8 above 100). Native sword heavy-attack stamina cost is reduced by 100% by default. There is a 2-second post-dance activation window and a 12-second full-meter drain. Executions restore 50 and pause red drain during their animation. **Red-to-gold is disabled.**
 
-三段完美格挡进入准备窗口时，紫条轻微提亮，边框出现游动聚散的烟墨，点按手柄 B 接原生五连剑舞。剑舞起手即转红，起手到收招期间无敌，收招后开始两秒待启动。收招后的第一记合格软剑攻击启动衰减，默认攻速 ×1.5，原生重击杀气费用归零。红色衰减期间处决起手默认恢复 50 点势能。
+### 蓝色「绵里藏针」 / Blue: Hidden Needle
 
-三段完美借力打力后也可切入另一把主武器转蓝。切手技享受蓝色增伤，收招后默认有两秒接招。首个合格攻击从起手开始衰减，默认满条持续 12 秒。生命伤害和敌方杀气伤害默认各增加 50%。待启动超时回紫，再次切刀立即取消。
+切进来的主武器获得默认生命伤害、敌方杀气伤害各+50%，切手技也享受。切手技不启动持续衰减，收招后默认2秒接招；第一记合格攻击起手后开始消耗，满条默认12秒。再次切刀取消蓝色。
 
-满三格进入蓝色待启动时，按住游戏当前绑定的防御键 0.6 秒充金，充满松开后生效，默认最长 10 秒。红转金路线暂时注释。金色默认伤害 ×3，确认有效生命或杀气伤害后扣一格。每次扣费后 0.3 秒内的命中仍享受倍率并免扣费，第三格耗尽后同样适用。切刀可继续使用剩余金色。
+The switched-in main weapon gains +50% health and enemy-stamina damage, including its switch-in attack. That attack does not start the drain. The next eligible attack activates it within a 2-second window; a full meter lasts 12 seconds. Another weapon switch cancels blue.
 
-实战紫色势能由精防、精准闪避、蓝红光防御结果和普通处决给予，三段共 300。持灵蛇软剑的普通处决起手时默认增加 50 点。借力打力与追击使用同一份实战余额。有效追击输入立即扣一格，起手前失败时返还。确认起手后，原生取消收招仍保留扣费。
+### 金色「势大力沉」 / Gold: Crushing Force
 
-持灵蛇软剑时，点按当前「剑花如盾／处决」绑定键（手柄B）进入常驻架势，再按一次退出。点按格挡（鼠标右键／LB）沿用原版精防窗口；点按闪避（左Shift／RB）走原生普通闪避，左右合成闪身按左、右交替。移动、格挡和闪避不退出B架势，闪避结束后尝试恢复；攻击、跳跃、蹲伏、切武器等其他动作退出。死亡、读档或换图清理。演出、原生Execution/ShachiWeapon处决频道、追击QTE、准备转红及剑舞期间保留原输入用途，不切换架势。暂停或菜单本身保留已锁定架势。
+仅在**满三格蓝色待启动**时，按住防御默认0.6秒蓄满，再松开生效。最多保留10秒，合格伤害×3；确认有效生命或敌方杀气伤害后扣一格，最多三次结算。每次扣格后0.3秒内的后续命中继续增伤且不重复扣格，适合多段招式；最后一格同样适用。切刀可带走剩余金色。
 
-实际获得势能并到达第 1、2、3 格时，分别播放音 1、2、3。第一声在结算后约 50 毫秒起播，单次跨多格时各格提示依次相隔约 180 毫秒。扣格、追击退款、状态重置和已满时再次加势能保持静音。开始充金时播放一次音 3，充满后松开防御键实际转金时播放一次音 4。提示音经过 Windows 游戏音频会话播放，音量随系统混音器中的游戏音量调整。
+Only full blue momentum in its pending state can charge gold. Hold defense for 0.6 seconds, then release at full charge. Gold lasts up to 10 seconds and multiplies eligible damage by 3. Each confirmed damage group spends one segment; hits within 0.3 seconds of a spend share its bonus without another spend, including the last segment. Remaining gold survives weapon switching.
 
-B架势取消常驻自动格挡，仅在原版点按生成的Perfect Window内放行原防御判定，连按惩罚/天赋/结果由原生处理。闪身沿用本地普通闪避能力，在既有0.9速基础上将本次原生时间线播放速率乘0.7；片段约0.631秒，回正混合约0.257秒。无敌时长取当前实例原生基线除0.7（默认0.25→约0.357秒）；完闪效果剩余期按原生效果总时长补长（默认0.15→约0.214秒），保留原生监听、结果和清理。冷却字段不改；时间线整体减速会延后其行事件。手动闪身不另收杀气、不检查杀气余额、不扣势能；原生普通闪避自身的资源结算仍由原能力处理。原生回报的完美格挡和完美闪避按现有配置恢复势能，普通格挡/闪避或仅播放动画不加势能。
+### LT捷径 / LT shortcut
 
-运行日志保留启动版本、安装/读取异常、恢复失败和转红激活拒绝等必要诊断。
+灵蛇LT绝技实际成功起手即补满紫色并开放选择。绝技期间B接剑舞转红，或切刀转蓝；正常结束后默认再留1秒。失败起手不补满；此捷径不额外开放影武追击。
 
-动画资源PBZSlitheringSidestep_P三件套安装于ProjectPBZ/Content/Paks/~mods；本次仅清理脚本，资源本体保持。
+A successful native LT startup fills purple and opens red / blue selection. Press B for the dance or switch weapons for blue. The choice remains during the ultimate and for 1 second after a normal end. Failed startups grant nothing; this shortcut does not independently offer a follow-up.
 
-旧自动闪避与完闪后追加「优雅闪身」的表现回调已移除。只有架势中新的Shift／RB按压才授权交替闪身；敌方攻击、完闪结果和进入架势本身不派发闪身。完闪监听仅用于原生结果及势能奖励。
+## 配置 / Configuration
 
-开发中的源码与离线测试不等于已通过游戏战斗验收。每个原生接口的证据级别记录在 `docs/原生接入.md`，开发记录在 `docs/开发日志.md`。
+游戏设置 → Mods Menu → **灵蛇软剑 · 玩法配置（重启生效）**。提供24项：奖励、攻速、减伤、费用、红蓝金持续时间和倍率、追击范围及B常驻开关。**保存后完全退出游戏并重新启动**，返回标题或换图不应用新值。
 
-配置工具只在保存时修改本 MOD 的 `config.json`，修改后重启游戏生效。不要与 Nexus 1063、1342、963 等改写灵蛇输入或势能的 MOD 同时启用。参考包只用于研究，不随本仓库分发。
+菜单TXT `ProjectPBZ/Content/Paks/~mods/PBZSlitheringSword.txt` 中已有字段优先于MOD内 `config.json`。附带EXE配置工具修改备用JSON；已被TXT覆盖的字段需在菜单调整。首次安装器迁移有效旧JSON，升级保留玩家TXT原文。框架和其他MOD不随升级覆盖。
 
-运行离线测试：`python tools/test.py`；构建配置工具：`python tools/build_gui.py`。需要本机已有的 Lua 5.4（通过 lupa）与 Windows .NET Framework 编译器。
+All 24 gameplay settings are read at startup. **Save, fully exit and relaunch.** Saved menu TXT fields override JSON. The optional Windows configuration app edits fallback JSON; use the in-game menu for fields already saved in TXT. The installer preserves existing settings and migrates valid old JSON on first setup.
 
-重建满格音效组件需要 Windows SDK。请在 MSVC x64 开发者命令行运行 `tools\build_momentum_audio.cmd`。
+## 兼容、卸载与验证 / Compatibility, uninstall & validation
 
-势能 HUD 使用玩家已确认的固定布局，1920×1080参考坐标为横向152、纵向970、斜边-45°。位置及斜边不再读取动态设置。宽高仍可通过原配置工具调整，重启生效。
+- 参考环境：Steam AppID 4115450、build 26936481，PBZ专用UE4SS `v3.0.1-1195-g1ceefac8`。安装器按已验证的游戏EXE哈希检查；其他构建需单独确认。
+- 与修改同一武器输入、技能、伤害、处决或动画的MOD可能冲突；未覆盖所有MOD组合。不读取或修改玩家存档。
+- 退出游戏后可运行 `install.ps1 -Mode Rollback`，或按[卸载说明](docs/INSTALL.md)移走本MOD、菜单插件和三件动画；公共UE4SS、Mods Menu和其他MOD保留。
+- [测试方法与证据边界](docs/TESTING.md)：离线契约验证状态机、边界和安装事务；不代表全部敌人、场景和组合已经实战验收。最新LT切入技与处决暂停衰减等真实战斗表现仍需覆盖测试。
+- [隐私审查](docs/PRIVACY.md)：当前发行树清理开发证据和本机路径，旧Git历史按仓库所有者要求保留。
 
-界面颜色和烟墨参数已按玩家最终验收值封入MOD，不再读取颜色文本或依赖Mods Menu。全部13组RGBA及发光强度见[固定参数](docs/UI固定参数.json)。紫色RGB为91/57/154，提亮参考色为238/130/238；墨迹黑色0/0/0、不透明度100%，外扩2倍、笔触粗细3倍。保留原势能位置及宽高。
-
-升级前退出游戏，安装后重启生效。升级时移除本MOD旧菜单PBZModsMenu/Mods/PBZSlitheringHUD/main.js、PBZSlitheringColorsRGB.txt及旧PBZSlitheringColors.txt；保留其他菜单、框架、MOD与战斗config.json。旧颜色文件即使残留也不再读取。运行只需UI/Ink的16张已锁定贴图，旧Presets目录已退役，升级前请备份。
-
-HUD跟随原生血条及父级隐藏、淡出。当前持灵蛇显示普通紫条；普通切刀隐藏但保留势能；有效蓝色／金色允许跨武器显示；装备栏彻底卸下灵蛇则隐藏。原生HUD或装备信息未就绪时默认隐藏并重试。
-
-0.2.61 审核整改：修复蓝转金紧接切刀丢失、三主槽金色 HUD、红色费用折扣及充金免耗边界。界面异常按 1/2/4 秒退避重试，连续四次失败后等待新玩家/世界作用域恢复。新边界仍待实战验收。
-
-0.2.62 转红专项：五连类引用失效或玩家/世界作用域变化时，按精确资源路径重新取得类；分别记录类解析、能力查询、剑花交接和激活拒绝。未改变选择窗口及其他颜色规则。玩家及日志已确认本次五连起手、正常收招转红和首招衰减通过；此前五次的唯一根因仍未单独证明。
-
-0.2.63 清理开发入口：不再注册 F8/F9/F10 或 Shift+F10，不加载直接追击验收器和测试提示；移除图标预览及纯观察事件钩子。正常战斗事件不再刷屏，失败诊断保留。离线测试继续保留。
-
-准备激发的紫条保留原配色，只向固定提亮参考色混合8%。墨黑边框采用16帧、2.4游戏秒的墨丝游动循环，三段错相插值，进入0.22秒淡入、退出0.3秒淡出，持续强度55%～100%柔和呼吸，暂停冻结。外扩范围14参考像素（2倍）、墨丝覆盖约3倍，中心透明。创建HUD时一次导入16张贴图，失败记录错误并回退静态空心框，主HUD继续工作。充金已满且仍按住防御等待松手时，也显示同套效果；松手转金后淡出。
-
-0.2.86日志复核：0.2.85曾在保护时长完全相等检查处失败，当前改为浮点误差范围校验。此版本以直接观察左右动作为目的，原生播放与防护仍待实测。
-
-0.2.89修复新动画加载：精确已加载查找未命中时，用KismetSystemLibrary的MakeSoftObjectPath→Conv_SoftObjPathToSoftObjRef→LoadAsset_Blocking，传引擎原生软引用并核对路径。与当前玩家Mesh的SkinnedAsset骨架做身份比较；对加载、类、骨架、长度、复制和属性读回分别报错。0.2.88日志证明按键收到但准备动画失败；新版加载及动画显示仍待实机验证。
-
-0.2.90闪身收尾：蒙太奇在片段结束前0.18秒开始向当前动画蓝图姿态混合，淡出时长0.18秒。架势中交回架势，普通站立时交回站姿；不强制播放另一段固定站立动画。该历史版本的调试键现已撤下，当前回正实现以页首为准。
+This release targets the stated Steam build and PBZ-specific UE4SS. Other game builds or overlapping gameplay mods need separate validation. It does not edit saves. Offline tests cover logic and file transactions, not every live combat scenario. See [testing](docs/TESTING.md), [privacy audit](docs/PRIVACY.md), and [asset notices](THIRD_PARTY_NOTICES.md).
