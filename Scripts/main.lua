@@ -1,5 +1,5 @@
--- 1.0.0
-local VERSION='1.0.0'
+-- 1.0.1-test.1
+local VERSION='1.0.1-test.1'
 local dir=assert(debug.getinfo(1,'S').source:sub(2):match('^(.*[/\\])'))
 local Config=dofile(dir..'config.lua')
 local cfg=Config.load(dir..'../config.json')
@@ -53,7 +53,7 @@ local hud=dofile(dir..'hud.lua').new(Native,cfg,nil,nil,palette)
 local Recovery=dofile(dir..'ui_recovery.lua')
 local hudRecovery=Recovery.new(Native.log)
 local idleFrames=0
-local scope,attempts,counterSignature,stanceError,counterReady=nil,0,nil,nil,false
+local scope,counterSignature,stanceError,counterReady=nil,nil,nil,false
 local dodgePollError
 local function pollStanceDodge()
     if not stance:watchDodge() or red.dance then return end
@@ -125,8 +125,9 @@ LoopInGameThreadWithDelay(50,function()
             hud:update(c,state,blue.binding)
     end)
 end)
-local startupOK,startupWhy=pcall(Native.install) -- bind equipment before the first player loads
-if not startupOK then Native.log('Startup hooks deferred: '..tostring(startupWhy))end
+local startupOK,startupResult=pcall(Native.install) -- bind equipment before the first player loads
+local pursuitReady=startupOK and startupResult==true
+if not startupOK then Native.log('Startup hooks deferred: '..tostring(startupResult))end
 LoopInGameThreadWithDelay(1000,function()
     local ok,err=pcall(function()
         dodgeTuning:update((dodgeTuning.checkedAt or 0)+1)
@@ -135,9 +136,13 @@ LoopInGameThreadWithDelay(1000,function()
         if scope~=c.scope then
             Native.restore(c)
             dodge:reset()
-            scope=c.scope;attempts=0
+            scope=c.scope;pursuitReady=false
         end
         Native.update(c)
+        -- Register shared listeners regardless of the equipped weapon. Only
+        -- unresolved sword-specific thunks wait for native first equipment.
+        -- Keep updates, cleanup and resource hooks outside this condition.
+        local holdingSword=c.alive and Native.softSword(c)==true
         if not resourceTrace.ready then
             local traceOK,traceWhy=pcall(resourceTrace.install,resourceTrace)
             if not traceOK and traceWhy~=resourceTrace.installError then
@@ -155,8 +160,8 @@ LoopInGameThreadWithDelay(1000,function()
         if not nativeStanceDodge.ready then
             nativeStanceDodge:install()
         end
-        if not stance.ready or not stance.breakHookReady or not stance.dodgeHooksReady then
-            local installed,why=pcall(function()stance:install()end)
+        if not stance.sharedReady or holdingSword and(not stance.ready or not stance.breakHookReady or not stance.dodgeHooksReady)then
+            local installed,why=pcall(function()stance:install(holdingSword)end)
             if not installed and stanceError~=tostring(why) then
                 stanceError=tostring(why)
                 Native.log('STANCE hook retry: '..stanceError)
@@ -166,8 +171,8 @@ LoopInGameThreadWithDelay(1000,function()
             if not momentum.ready then momentum:install() end
             momentum:syncPassive(c)
         end)
-        if not red.ready or not red.executionReady or not red.ultimateReady then
-            local redOK,redWhy=pcall(function()red:install(window,core)end)
+        if not red.sharedReady or holdingSword and(not red.ready or not red.executionReady or not red.ultimateReady)then
+            local redOK,redWhy=pcall(function()red:install(window,core,holdingSword)end)
             if not redOK and redWhy~=red.installError then
                 red.installError=redWhy
                 Native.log('RED install failed: '..tostring(redWhy))
@@ -197,19 +202,17 @@ LoopInGameThreadWithDelay(1000,function()
             momentum.syncError=momentumWhy
             Native.log('MOMENTUM passive or hook setup failed: '..tostring(momentumWhy))
         end
-        if attempts>=30 and counterReady then return end
-        attempts=attempts+1
-        local hooks=Native.install()
-        local counterOK,counterResult=pcall(function()return counter:install()end)
+        if not pursuitReady then pursuitReady=Native.install()==true end
+        if counter.sharedReady and(not holdingSword or counterReady)then return end
+        local counterOK,counterResult=pcall(function()return counter:install(holdingSword)end)
         counterReady=counterOK and counterResult==true
         local counterStatus=tostring(counterOK)..'/'..tostring(counterResult)
         if counterStatus~=counterSignature then
             counterSignature=counterStatus
             if not counterOK then Native.log('COUNTER hooks unavailable: '..counterStatus) end
         end
-        if hooks and counterReady then attempts=30 end
     end)
-    if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err));attempts=30 end
+    if not ok then Native.log('PREFLIGHT failed; gameplay remains gated: '..tostring(err))end
     return false
 end)
 Native.log(VERSION..' loaded')

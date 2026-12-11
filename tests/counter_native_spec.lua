@@ -115,5 +115,23 @@ return function(CN)
         w.began=nil;h[TIMELINE](p(a));eq(w.began,nil)
         h[IMPACT](p({}),p(a),p(3),p({DeflectResult={TagName='Deflect.Result.Perfect'}}));eq(w.perfected,nil)
     end)
+    test('非灵蛇只注册共享防御事件，持剑后补齐全部防反变体且不重复',function()
+        local _,n,w,_,c=setup()
+        local find=n.find;local privateReads,registered,retained=0,{},0
+        n.find=function(path)
+            if path:find('/Abilities/SlitheringSword/',1,true)then privateReads=privateReads+1 end
+            return find(path)
+        end
+        RegisterHook=function(path)eq(registered[path],nil);registered[path]=true;retained=retained+1 end
+        local counter=CN.new(n,w)
+        eq(counter:install(false),false);eq(counter.sharedReady,true);eq(privateReads,0)
+        eq(registered[TIMELINE],true);eq(registered[IMPACT],true);eq(registered[END],nil)
+        eq(counter:install(true),true);eq(registered[END],true)
+        for i=1,5 do
+            local name='GA_Hun_SlitheringSword_DB'..i
+            eq(registered['/PBZCombatAsset/ActorData/Players/Hun/Abilities/SlitheringSword/Attack/'..name..'.'..name..'_C:K2_ActivateAbility'],true)
+        end
+        local saved=retained;eq(counter:install(false),true);eq(retained,saved)
+    end)
     return rows,count
 end

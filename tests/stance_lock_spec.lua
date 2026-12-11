@@ -459,5 +459,23 @@ return function(Stance,Core,cfg)
         press(DODGE);flush();eq(d.bIsActive,true)
         p['On Stance Key Release'](p);eq(core.rawLB,false);eq(core.locked,false)
     end)
+    test('未持剑保留共享输入和加载监听，专属架势钩子延后补齐',function()
+        local old,core,c=setup()
+        local native
+        -- Capture this module's existing adapter through a minimal equivalent
+        -- environment; no native action or input is executed by installation.
+        local registrations,privateReads={},0
+        native={find=function(path)
+            if path:find('/Abilities/SlitheringSword/',1,true)then privateReads=privateReads+1 end
+            return {GetFunctionFlags=function()return path:find('/Script/',1,true)==1 and 0x400 or 0 end}
+        end,log=function()end}
+        RegisterHook=function(path)registrations[path]=true end
+        local s=Stance.new(native,core)
+        eq(s:install(false),false);eq(s.sharedReady,true);eq(privateReads,0)
+        eq(registrations[SWORD..':K2_CanActivateAbility'],nil)
+        eq(registrations['/Script/SGameInputSystem.AbilityInputUtils:TryActivateAbilitiesByTagAndInput'],true)
+        eq(s:install(true),true);eq(registrations[SWORD..':K2_CanActivateAbility'],true)
+        eq(s:install(false),true)
+    end)
     return rows,count
 end

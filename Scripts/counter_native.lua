@@ -148,17 +148,22 @@ function M.new(N,window,onGuard,onBulletInitialized)
         end
         capture('perfect',ability,data)
     end
-    function s:install()
+    function s:install(allowSword)
+        local function swordHook(path,callback)
+            if self.hooks[path]then return true end
+            if allowSword==false then return false end
+            return install(path,callback,false)
+        end
         local timeline=install('/Script/LegoAbility.LegoAbility:PlayTimeline',function(context)capture('begin',context)end,true,true)
-        local activate=install(BASE..':K2_ActivateAbility',function(context)capture('begin',context)end,false)
+        local activate=swordHook(BASE..':K2_ActivateAbility',function(context)capture('begin',context)end)
         -- Exact known variants, not runtime ability enumeration. Blueprint
         -- subclasses may override activation; each available one is retained.
         for i=1,5 do
             local name='GA_Hun_SlitheringSword_DB'..i
-            install(ROOT..name..'.'..name..'_C:K2_ActivateAbility',function(context)capture('begin',context)end,false)
+            swordHook(ROOT..name..'.'..name..'_C:K2_ActivateAbility',function(context)capture('begin',context)end)
         end
         local impactReady=install(IMPACT,impact,false)
-        local ended=install(END,function(context,cancelled)capture('end',context,nil,cancelled)end,false)
+        local ended=swordHook(END,function(context,cancelled)capture('end',context,nil,cancelled)end)
         local frameEnd=install(FRAME..':Received_ActionEnd',function(context)frameEvent(context,true)end,false)
         if frameEnd then install(FRAME..':Received_ActionBegin',function(context)frameEvent(context,false)end,false)end
         install('/Script/SGameCombatSystem.BulletModuleBase:OnBulletInitialized',
@@ -170,7 +175,8 @@ function M.new(N,window,onGuard,onBulletInitialized)
             install('/Script/SGameCombatSystem.BulletAttackModule:'..name,
                 function(context)scaleCounterBullet(context,false)end,true,true)
         end
-        return timeline and activate and impactReady and ended
+        self.sharedReady=timeline and impactReady and frameEnd
+        return self.sharedReady and activate and ended
     end
     return s
 end

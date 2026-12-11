@@ -371,11 +371,12 @@ function M.new(N,protection,playFilledSegments)
             window:chooseRed(c,offer,'IA_Execution press')
         end
     end
-    function s:install(window,live)
+    function s:install(window,live,allowSword)
         self.live=live
         local executionStarted
         local function hook(path,native,callback)
             if self.hooks[path] then return true end
+            if allowSword==false and path:sub(1,#ROOT)==ROOT then return false end
             local fn=N.find(path)
             if not fn then return false end
             assert(((fn:GetFunctionFlags()&0x400)~=0)==native,'red hook ABI changed: '..path)
@@ -422,7 +423,7 @@ function M.new(N,protection,playFilledSegments)
                 offer.input=offer.input or 'native Sword Blossom'
             end
         end)
-        if not N.resolve(self.danceClass) then self.danceClass=N.ref(loaded(DANCE)) end
+        if allowSword~=false and not N.resolve(self.danceClass) then self.danceClass=N.ref(loaded(DANCE)) end
         local danceStart=hook(DANCE..':K2_ActivateAbility',false,function(context)
             local entry=self.dance
             if not entry or entry.ability or entry.state~=window.core then return end
@@ -580,6 +581,7 @@ function M.new(N,protection,playFilledSegments)
         local execution=hook(EXEC..':Play Execution',false,executionStarted)
         local shachiExecution=hook(SHACHI_EXEC..':Play Execution',false,executionStarted)
         self.executionReady=execution and shachiExecution and endExecution and endSimple
+        self.sharedReady=timeline and phase and endHeavy and endAction and groundCost and self.executionReady
         self.ready=flowerStart and danceStart and timeline and phase and endHeavy and endAction and groundCost
         if self.ready and not self.announced then self.announced=true;N.log('RED native dance and attack hooks ready') end
     end

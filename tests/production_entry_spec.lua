@@ -2,6 +2,7 @@ return function(source,Logging,Recovery)
     local count=0
     local function eq(a,b)count=count+1;assert(a==b,tostring(a)..' ~= '..tostring(b))end
     local c={alive=true,scope='player',now=1}
+    c.sword=true
     local loaded,calls,loops,output,keys,gameQueue,objects,createdArgs={},{},{},{},{},{},{},{}
     local function object(name)
         local s={scope=c.scope,now=1,mode='purple',energy=50,armed=name=='counter_window',
@@ -11,6 +12,7 @@ return function(source,Logging,Recovery)
             s[method]=function()local key=name..'.'..method;calls[key]=(calls[key]or 0)+1;return true end
         end
         s.context=function()return c end
+        s.softSword=function()return c.sword end
         s.activeState=function()end;s.hasWork=function()return false end;s.watchDodge=function()return false end
         s.profile=function()error('production must not poll equipment only for diagnostics')end
         objects[name]=s
@@ -94,6 +96,48 @@ return function(source,Logging,Recovery)
     objects.counter_native.install=counterInstall
     loops[1000]()
     eq(#output,1)
+    -- A fresh session without sword assets must install shared listeners once,
+    -- defer private hooks, and keep native pursuit independent of the sword.
+    local shared,private={},{ }
+    c.scope='before-first-sword';c.sword=false
+    for _,name in ipairs({'stance_lock','red','counter_native'})do
+        local o=objects[name]
+        o.ready=false;o.sharedReady=false;o.executionReady=false;o.ultimateReady=false
+        o.install=function(_,a,b,allow)
+            local allowed=name=='red'and allow or name~='red'and a
+            if allowed then private[name]=(private[name]or 0)+1;o.ready=true;o.executionReady=true;o.ultimateReady=true
+            else shared[name]=(shared[name]or 0)+1 end
+            o.sharedReady=true;o.breakHookReady=o.ready;o.dodgeHooksReady=o.ready
+            return o.ready
+        end
+    end
+    local nativeTries=0
+    objects.pursuit_native.install=function()nativeTries=nativeTries+1;return nativeTries>=3 end
+    for _=1,35 do loops[1000]()end
+    for _,name in ipairs({'stance_lock','red','counter_native'})do eq(shared[name],1);eq(private[name],nil)end
+    eq(nativeTries,3)
+    c.sword=true;loops[1000]()
+    for _,name in ipairs({'stance_lock','red','counter_native'})do eq(private[name],1)end
+    c.sword=false
+    local updates=calls['red.update']or 0
+    local qteUpdates=calls['pursuit_qte.update']or 0
+    local goldSync=calls['gold.sync']or 0
+    for _=1,35 do loops[1000]();loops[50]()end
+    for _,name in ipairs({'stance_lock','red','counter_native'})do eq(shared[name],1);eq(private[name],1)end
+    eq(nativeTries,3);eq(calls['red.update'],updates+35)
+    eq(calls['pursuit_qte.update'],qteUpdates+35);eq(calls['gold.sync'],goldSync+35)
+    -- Death and a new world may still install shared hooks, but cannot expose
+    -- private sword hooks before a living player actually wields the sword.
+    c.scope='next-world';c.alive=false;c.sword=true
+    for _,name in ipairs({'stance_lock','red','counter_native'})do
+        objects[name].ready=false;objects[name].sharedReady=false
+    end
+    loops[1000]()
+    for _,name in ipairs({'stance_lock','red','counter_native'})do eq(shared[name],2);eq(private[name],1)end
+    c.alive=true;c.sword=false;loops[1000]()
+    for _,name in ipairs({'stance_lock','red','counter_native'})do eq(shared[name],2);eq(private[name],1)end
+    c.sword=true;loops[1000]()
+    for _,name in ipairs({'stance_lock','red','counter_native'})do eq(private[name],2)end
     local polled=calls['dodge_tuning.update']
     objects.pursuit_native.context=function()return nil end
     loops[1000]();eq(calls['dodge_tuning.update'],polled+1)

@@ -561,5 +561,27 @@ return function(Core,Red,Bridge,cfg,Protection)
         hooks['/MagCombatAbilities/Abilities/BP_ActionAbilityBase.BP_ActionAbilityBase_C:K2_OnEndAbility'](attack,false)
         eq(ends,1)
     end)
+    test('非灵蛇先安装共享处决监听，不读取或加载专属蓝图，持剑后补齐',function()
+        local _,state,_,_,_,_,_,_,_,window,_,_,_,native=setup()
+        local red=Red.new(native,{})
+        red.ultimate={}
+        local find,registered,privateReads=native.find,{},0
+        native.find=function(name)
+            if name:find('/Abilities/SlitheringSword/',1,true)then privateReads=privateReads+1 end
+            return find(name)
+        end
+        RegisterHook=function(name,callback)registered[name]=callback end
+        local oldLoad=LoadAsset;LoadAsset=function()error('must not force load sword before use')end
+        red:install(window,state,false)
+        eq(privateReads,0);eq(red.sharedReady,true);eq(red.ready,false);eq(red.ultimateReady,false)
+        eq(type(registered[EXEC_START]),'function')
+        eq(type(registered[EXEC..':K2_OnEndAbility']),'function')
+        eq(registered[path('DA')..':K2_ActivateAbility'],nil)
+        red:install(window,state,true)
+        eq(red.ready,true);eq(red.ultimateReady,true);eq(red.executionReady,true)
+        local retained=#red.callbacks
+        red:install(window,state,false);eq(red.ready,true);eq(#red.callbacks,retained)
+        LoadAsset=oldLoad
+    end)
     return rows,count
 end

@@ -336,7 +336,15 @@ function M.new(N,core,onGuard)
         if native then RegisterHook(path,safe,function()end)else RegisterHook(path,safe)end
         s.callbacks[#s.callbacks+1]=safe;s.hooks[path]=true;return true
     end
-    function s:install()
+    function s:install(allowSword)
+        -- Shared input/lifecycle listeners must work before the sword is used.
+        -- Its private Blueprint thunk is not executable until native equipment
+        -- has loaded it; do not look it up or try RegisterHook while deferred.
+        local function swordHook(path,callback)
+            if self.hooks[path]then return true end
+            if allowSword==false then return false end
+            return hook(path,callback)
+        end
         local down=hook(DEFLECT..'On Stance Key Down',function(context)guard(context,true)end)
         local up=hook(DEFLECT..'On Stance Key Release',function(context)guard(context,false)end)
         local give=hook(DEFLECT..'Give Perfect Window',function(context)
@@ -369,7 +377,7 @@ function M.new(N,core,onGuard)
                 or inDodge(c)or gameBlocked(c)or not has(c,'CharacterState.Space.Ground')or selectionBlocked(c)then return end
             return false
         end)
-        local stanceGate=hook(SWORD..':K2_CanActivateAbility',function(context,rawInfo)
+        local stanceGate=swordHook(SWORD..':K2_CanActivateAbility',function(context,rawInfo)
             local r=s.returnToLoop;if not r then return end
             local c=N.context();local a=N.object(context);local info=N.unwrap(rawInfo)
             if class(a)==SWORD and c and c.scope==s.scope and c.scope==r.scope
@@ -420,8 +428,9 @@ function M.new(N,core,onGuard)
             if name=='TryActivateAbilitiesByTagAndInput'then inputHooks=ok end
         end
         hook(LOADED,function()s:clearScope('loading_screen_ended')end)
-        self.ready=down and up and give and begin and ended and release and loopReturn and stanceGate
+        self.sharedReady=down and up and give and begin and ended and release and loopReturn
             and passiveGate and activeGate and dodgeGate and flower and inputHooks
+        self.ready=self.sharedReady and stanceGate
         self.breakHookReady=self.ready;self.dodgeHooksReady=self.ready
         return self.ready
     end
