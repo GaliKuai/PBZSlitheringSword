@@ -5,7 +5,7 @@ import argparse,hashlib,json,re
 R=Path(__file__).resolve().parents[1]
 p=argparse.ArgumentParser();p.add_argument('--output',type=Path,default=R/'artifacts/release');a=p.parse_args()
 O=a.output.resolve();O.mkdir(parents=True,exist_ok=True)
-version='1.0.0';name='PBZSlitheringSword';prefix=f'platform/steam/ue4ss/Mods/{name}/';payload={}
+version='1.0.1';name='PBZSlitheringSword';prefix=f'platform/steam/ue4ss/Mods/{name}/';payload={}
 for folder,patterns in [('Scripts',['*.lua']),('Audio',['*.wav','*.dll']),('UI/Ink',['*.png','manifest.json']),('配置工具',['*.exe','schema.json'])]:
     for pattern in patterns:
         for f in sorted((R/folder).glob(pattern)):
@@ -26,14 +26,14 @@ for n,data in list(payload.items()):
 schemaPath=R/'ModMenu/install-schema.json';schema=json.loads(schemaPath.read_text(encoding='utf-8'))
 schema['pluginSha256']=hashlib.sha256(payload[plugin]).hexdigest()
 schemaPath.write_text(json.dumps(schema,ensure_ascii=False,indent=2),encoding='utf-8',newline='\n')
-assert "local VERSION='1.0.0'" in payload[prefix+'Scripts/main.lua'].decode('utf-8')
+assert "local VERSION='1.0.1'" in payload[prefix+'Scripts/main.lua'].decode('utf-8')
 for n in ('Audio/MomentumAudio.dll','UI/Ink/frame15.png','配置工具/灵蛇软剑配置.exe','配置工具/schema.json'):
     assert prefix+n in payload,n
 runtime_count=sum(n.startswith(prefix) for n in payload)
 manifest={'version':version,'modId':name,'runtimeFiles':runtime_count,
           'files':{n:hashlib.sha256(data).hexdigest() for n,data in sorted(payload.items())}}
 payload['package-manifest.json']=(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n').encode('utf-8')
-archive=O/'SlitheringSword_1.0.0_Mod_Only.zip'
+archive=O/'SlitheringSword_1.0.1_Mod_Only.zip'
 with ZipFile(archive,'w',ZIP_DEFLATED,compresslevel=9) as z:
     for n,data in sorted(payload.items()):
         info=ZipInfo(n,date_time=(2026,12,10,0,0,0));info.compress_type=ZIP_DEFLATED;info.external_attr=0o644<<16

@@ -26,3 +26,10 @@ python tests/test_install_modmenu.py --mod-archive '<正式MOD ZIP>' --loader-ar
 离线通过证明指定逻辑、数据与文件事务；不证明所有原生Hook一定触发、所有敌人动作正确、所有MOD组合兼容或长时间稳定。既有战斗素材展示了主要机制，但本次1.0.0打包未把未执行的实战验收记为通过。特别是最新LT原生切入技和处决暂停红衰减等应在目标环境继续覆盖测试。
 
 The standalone Lua, menu, package and installer checks do not depend on private research files. Installer tests use isolated fake game folders and synthetic Mods Menu success fixtures, with the real MOD and UE4SS packages. They validate logic and file transactions, not universal live-game compatibility. Latest native combat paths still require scenario-specific playtesting.
+
+
+## 1.0.1 初始化卡顿修复验证
+
+316个场景、6764条断言、32个Lua语法检查覆盖共享/专属钩子分别就绪、未持剑不查找或加载专属蓝图、首次持剑补齐、切回、死亡/换域及既有资源和清理行为。旧代码在新增回归下失败。本机玩家已确认此前“未拿灵蛇卡顿，拿过一次后消失”的场景在修复版不再出现；这不代表测量了所有硬件、MOD组合或全部战斗场景。
+
+The first-use stutter fix passed 316 scenarios, 6,764 assertions and 32 Lua syntax checks. The local player confirmed the reported stutter is resolved. This is scenario-specific validation, not a frame-time benchmark or a guarantee for every hardware and MOD combination.

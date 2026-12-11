@@ -1,8 +1,10 @@
 # 灵蛇软剑 · 势能重制 / Slithering Sword — Momentum Rework
 
-本地修复测试版 `1.0.1-test.1`：修复首次持用灵蛇前专属 Hook 每秒反复初始化的问题。共享输入、追击和处决监听照常注册；灵蛇专属架势、剑舞、绝技及防反 Hook 等实际持剑时补齐，就绪后停止重试。切走灵蛇后的蓝金增伤、清理、追击暗源保护及处决结算继续执行。尚待进档先持其他武器、再切灵蛇的实机卡顿与玩法复测；公开下载及安装器目前仍指向正式版 1.0.0。
+**1.0.1 修复：** 首次持用灵蛇前，专属 Hook 不再每秒反复初始化，修复“未拿灵蛇时出现间断卡顿，先拿一次再切回就消失”的问题。本机玩家已确认该场景修复。共享输入、追击和处决监听照常注册；切刀后的蓝金状态、资源保护与清理保留。
 
-**1.0.0 · Phantom Blade Zero · Windows / Steam · UE4SS Lua MOD**
+**1.0.1 fix:** Prevents repeated sword-specific hook initialization before first use. Fixes intermittent stutter that disappeared after equipping the sword once, confirmed by the local player. Shared listeners and cross-weapon cleanup remain active.
+
+**1.0.1 · Phantom Blade Zero · Windows / Steam · UE4SS Lua MOD**
 
 把防守转成资源，再选择追击、软剑快攻、切刀增伤或一次重击爆发。常驻架势、交替闪身、三格势能和红蓝金路线组成一套完整循环。
 
@@ -10,7 +12,7 @@ Build momentum through precise defense, then spend it on a Phantom Edge follow-u
 
 ## 下载与安装 / Download & install
 
-- [最新版 Release](https://github.com/GaliKuai/PBZSlitheringSword/releases/latest)：下载 `SlitheringSword_1.0.0_Mod_Only.zip`。包内包含MOD本体、闪身动画、配置工具和本MOD的菜单插件。
+- [最新版 Release](https://github.com/GaliKuai/PBZSlitheringSword/releases/latest)：下载 `SlitheringSword_1.0.1_Mod_Only.zip`。包内包含MOD本体、闪身动画、配置工具和本MOD的菜单插件。
 - [Agent 安装说明](AGENTS.md) · [可直接复制的安装提示词](AGENT_INSTALL_PROMPT.md) · [安装与回滚](docs/INSTALL.md)
 - 前置：PBZ专用UE4SS，以及官方 [Mods Menu](https://www.nexusmods.com/phantombladezero/mods/149) 1.3.0或更新版本。安装器锁定的官方菜单下载参考为1.5.0。
 - 本包不转载 Mods Menu 框架或 `hid.dll`。缺前置时，Agent可使用官方ZIP或已有安装；Nexus登录/下载权限仍由用户账号决定。

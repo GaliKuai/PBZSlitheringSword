@@ -90,7 +90,7 @@ def fresh():
     for n,b in fixture_files.items():check((game/n).read_bytes()==b,'framework bytes differ '+n)
     code,data,msg=run(t,'Diagnose');check(code==0,msg);check(data['modMenu']['supported'],'diagnosis misses menu')
     check(len(data['animations'])==3 and all(x['matchesRelease']for x in data['animations']),'diagnosis misses animation verification')
-    put(game/steam_rel/'ue4ss/UE4SS.log',b'[PBZSlitheringSword] 1.0.0 loaded\n')
+    put(game/steam_rel/'ue4ss/UE4SS.log',b'[PBZSlitheringSword] 1.0.1 loaded\n')
     code,data,msg=run(t,'Diagnose');check(code==0 and data.get('recentModStartup')is True,'startup marker not recognized: '+msg)
     code,data,msg=run(t,'Rollback');check(code==0,msg)
     check(not(game/steam_rel/f'ue4ss/Mods/{name}').exists(),'runtime still active')

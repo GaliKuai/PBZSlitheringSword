@@ -10,17 +10,17 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $modName = 'PBZSlitheringSword'
-$version = '1.0.0'
-$modTag = 'v1.0.0'
-$modAsset = 'SlitheringSword_1.0.0_Mod_Only.zip'
-$modHash = '4dbaedd2701f1daf787dc085b927dfa276fc856cfd3e17292804731a52b7a5f0'
+$version = '1.0.1'
+$modTag = 'v1.0.1'
+$modAsset = 'SlitheringSword_1.0.1_Mod_Only.zip'
+$modHash = '18322d6b0988b88d40f179a42b833a2dfbcf4fce239861cea2e99e834ddc73a8'
 $loaderTag = 'v3.0.1-1195-g1ceefac8'
 $loaderAsset = "phantombladezero_ue4ss_$loaderTag.zip"
 $loaderHash = '0b6b7f9430502c1fbeadb09740e586063dce42fe4f7d7a3ee7be51c9bd6ca304'
 $knownGameHash = '044f0c0436ea59b09c542a06cf7efda6d79513c6694e8718c5dfff57745d4bf7'
 $knownLoaderDll = 'e1fb9a7e1d868afef6a091c2012e711c3ec47f05d100ba37f9631a4f75f31df2'
 $knownUEHelpers = '7476f02eef0c87bfeab169f2ffe2e704363faeaae4bf9f1bda574b1e34f4a0e9'
-$installerRevision = '1.0.0'
+$installerRevision = '1.0.1'
 $previousSecurityProtocol = [Net.ServicePointManager]::SecurityProtocol
 
 function Get-Sha256($Path) {
